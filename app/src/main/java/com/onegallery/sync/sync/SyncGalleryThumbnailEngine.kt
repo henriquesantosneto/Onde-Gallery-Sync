@@ -135,19 +135,17 @@ internal class SyncGalleryThumbnailEngine(
             thumbnails,
             host,
         ).materializeNonVisualThumbnails()
-        host.publishFullPendingThumbnailQueueToUi()
         host.setSyncProgress(
             SyncProgressPhase.PREFETCH_THUMBNAILS,
-            "Completando miniaturas…",
-            "Restante do índice (nuvem grande continua em 2º plano).",
+            "Miniaturas desta leva…",
+            "O restante segue em segundo plano, sem segurar o fim do sincronismo.",
             alsoUpdateLastMessage = false,
         )
-        host.runCompleteThumbnailPrefetchBeforeMetadata()
     }
 
     companion object {
-        const val LOCAL_PASS_CAP = 12_000
-        const val REMOTE_PASS_CAP = 8_000
+        const val LOCAL_PASS_CAP = 1_200
+        const val REMOTE_PASS_CAP = 400
         const val FIRST_PASS_CAP = LOCAL_PASS_CAP
     }
 }

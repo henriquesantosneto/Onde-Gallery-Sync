@@ -24,7 +24,13 @@ Sem esse acesso, cada lote de exclusão ainda exige confirmação do Android —
 
 ## Exclusão imediata
 
-`deleteItemsImmediately` — caminho rápido quando o usuário já confirmou na grade (seleção múltipla).
+`deleteItemsImmediately` — caminho quando o usuário já confirmou na grade.
+
+1. A grade esconde o item na hora (`optimisticRemovedPaths`).
+2. A linha fica com `pendingDeleteTarget` (some do índice visível mesmo se a grade republicar).
+3. A cópia no aparelho é removida nesse momento.
+4. A nuvem entra numa fila à parte (`remoteDeleteQueue`), sem esperar o pós-sync.
+5. Se a exclusão remota falhar, `pendingDeleteTarget` volta a `NONE` e o item reaparece na galeria (só nuvem, se o arquivo local já saiu). Item que já não existia na nuvem (404) conta como excluído.
 
 ## Liberar espaço local (`localReleasedForSpace`)
 

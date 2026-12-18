@@ -63,9 +63,13 @@ import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.Executors
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.debounce
@@ -118,22 +122,19 @@ data class SyncUiState(
     /** Jobs gerenciados / prefetch em 2º plano ainda sem flag de UI. */
     val extraCancellableWork: Boolean = false,
 ) {
-    /** Qualquer operação longa do sync — bloqueia “Sincronizar agora” e mostra Parar. */
+    /**
+     * Transferência / índice em primeiro plano. Miniaturas que seguem depois do sync
+     * não seguram o status: a biblioteca grande continua em segundo plano.
+     */
     val isSyncBusy: Boolean
-        get() = isRunning || prefetchingThumbnails || extraCancellableWork
+        get() = isRunning || extraCancellableWork
 
-    /** Linha principal na aba Ajustes → Sync (evita “Pronto…” durante prefetch). */
+    /** Linha principal na aba Ajustes → Sync. */
     fun settingsSyncStatusHeadline(): String {
         if (!isSyncBusy) {
             return lastMessage.lineSequence().firstOrNull()?.trim().orEmpty()
         }
-        return activityHeadline.ifBlank {
-            when {
-                prefetchingThumbnails && progressPhase == SyncProgressPhase.IDLE ->
-                    "Completando miniaturas no cache…"
-                else -> progressPhase.runningHeadlineFallback()
-            }
-        }
+        return activityHeadline.ifBlank { progressPhase.runningHeadlineFallback() }
     }
 }
 
@@ -288,6 +289,12 @@ class SyncCoordinator(
 
     /** Exclusão confirmada pelo usuário. O sync em andamento não regrava essas linhas. */
     private val userDeletedPaths = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    private val remoteDeleteQueue = Channel<String>(Channel.UNLIMITED)
+    private val remoteDeleteWorkerStarted = AtomicBoolean(false)
+    private val _userDeleteRestored = MutableSharedFlow<List<String>>(extraBufferCapacity = 16)
+
+    /** A exclusão remota falhou e o item voltou a poder aparecer na galeria. */
+    val userDeleteRestored: SharedFlow<List<String>> = _userDeleteRestored.asSharedFlow()
     private val thumbnailStatsRefreshMutex = Mutex()
     private var lastThumbnailStatsRefreshMs = 0L
     private var thumbnailStatsRefreshScheduled = false
@@ -428,12 +435,10 @@ class SyncCoordinator(
 
     private fun refreshExtraCancellableWork() {
         val extra =
-            (backgroundThumbPrefetchJob?.isActive == true) ||
-                managedSyncJobs.any { it.isActive } ||
+            managedSyncJobs.any { it.isActive } ||
                 (
                     activeLongTaskJob.get()?.isActive == true &&
-                        !_state.value.isRunning &&
-                        !_state.value.prefetchingThumbnails
+                        !_state.value.isRunning
                     )
         _state.update { state ->
             if (state.extraCancellableWork == extra) state
@@ -3027,6 +3032,9 @@ class SyncCoordinator(
                     syncMetadataDao.upsert(row.copy(pendingDeleteTarget = target))
                 }
             }
+            if (rows.isNotEmpty()) {
+                notifyGalleryDisplayRefresh()
+            }
             val needsLocalDelete = target == PendingDeleteTarget.LOCAL || target == PendingDeleteTarget.BOTH
 
             var localSkipped = false
@@ -3057,27 +3065,10 @@ class SyncCoordinator(
             var deleted = 0
             for (path in canonicalPaths) {
                 val row = syncMetadataDao.getByCanonicalPath(path) ?: continue
-                if (localSkipped && target == PendingDeleteTarget.BOTH) {
-                    row.oneDriveItemId?.let { deleteRemoteFile(it).getOrThrow() }
-                    syncMetadataDao.upsert(
-                        row.copy(
-                            oneDriveItemId = null,
-                            pendingDeleteTarget = PendingDeleteTarget.LOCAL,
-                            cloudState = if (row.localMediaId != null || !row.localContentUri.isNullOrBlank()) {
-                                CloudSyncState.LOCAL_ONLY
-                            } else {
-                                row.cloudState
-                            },
-                            lastError = "Cópia local ainda no aparelho.",
-                        ),
-                    )
-                    deleted++
-                    continue
-                }
-                executeDeleteTarget(
-                    row,
-                    target,
-                    skipLocalMediaStoreDelete = needsLocalDelete,
+                queueConfirmedRemoteDelete(
+                    row = row,
+                    target = target,
+                    localAlreadyRemoved = needsLocalDelete && !localSkipped,
                 )
                 deleted++
             }
@@ -3089,6 +3080,132 @@ class SyncCoordinator(
             }
             deleted
         }
+    }
+
+    /**
+     * A galeria já escondeu o item. A nuvem sai numa fila à parte: se falhar,
+     * [userDeleteRestored] devolve o caminho para a grade.
+     */
+    private suspend fun queueConfirmedRemoteDelete(
+        row: SyncMetadataEntity,
+        target: PendingDeleteTarget,
+        localAlreadyRemoved: Boolean,
+    ) {
+        val remoteId = row.oneDriveItemId
+        val needsRemote = target == PendingDeleteTarget.REMOTE || target == PendingDeleteTarget.BOTH
+        if (!needsRemote || remoteId.isNullOrBlank()) {
+            finishDeleteWithoutRemote(row, target, localAlreadyRemoved)
+            return
+        }
+        val queuedTarget = if (localAlreadyRemoved && target == PendingDeleteTarget.BOTH) {
+            PendingDeleteTarget.REMOTE
+        } else {
+            target
+        }
+        syncMetadataDao.upsert(
+            row.copy(
+                localMediaId = if (localAlreadyRemoved) null else row.localMediaId,
+                localContentUri = if (localAlreadyRemoved) null else row.localContentUri,
+                pendingDeleteTarget = queuedTarget,
+                cloudState = if (localAlreadyRemoved) CloudSyncState.CLOUD_ONLY else row.cloudState,
+                lastError = null,
+            ),
+        )
+        if (backgroundScope == null) {
+            completeQueuedRemoteDelete(row.canonicalPath)
+            return
+        }
+        ensureRemoteDeleteWorker()
+        remoteDeleteQueue.trySend(row.canonicalPath)
+    }
+
+    private fun ensureRemoteDeleteWorker() {
+        val scope = backgroundScope ?: return
+        if (!remoteDeleteWorkerStarted.compareAndSet(false, true)) return
+        scope.launch(Dispatchers.IO) {
+            for (path in remoteDeleteQueue) {
+                runCatching { completeQueuedRemoteDelete(path) }
+            }
+        }
+    }
+
+    private suspend fun completeQueuedRemoteDelete(path: String) {
+        val row = syncMetadataDao.getByCanonicalPath(path) ?: run {
+            userDeletedPaths.remove(path)
+            return
+        }
+        if (row.pendingDeleteTarget == PendingDeleteTarget.NONE) {
+            userDeletedPaths.remove(path)
+            return
+        }
+        val remoteId = row.oneDriveItemId
+        if (remoteId.isNullOrBlank()) {
+            finishDeleteWithoutRemote(
+                row,
+                row.pendingDeleteTarget,
+                localAlreadyRemoved = row.localMediaId == null && row.localContentUri.isNullOrBlank(),
+            )
+            return
+        }
+        val remote = deleteRemoteFile(remoteId)
+        if (remote.isFailure && !remoteDeleteAlreadyGone(remote.exceptionOrNull())) {
+            restoreGalleryAfterRemoteDeleteFailure(row, remote.exceptionOrNull()?.message)
+            return
+        }
+        val keepLocal = row.localMediaId != null || !row.localContentUri.isNullOrBlank()
+        if (keepLocal) {
+            syncMetadataDao.upsert(
+                row.copy(
+                    oneDriveItemId = null,
+                    pendingDeleteTarget = PendingDeleteTarget.LOCAL,
+                    cloudState = CloudSyncState.LOCAL_ONLY,
+                    lastError = "Cópia local ainda no aparelho.",
+                ),
+            )
+        } else {
+            mediaCacheRepository.deleteCached(path)
+            syncMetadataDao.deleteByCanonicalPath(path)
+        }
+        userDeletedPaths.remove(path)
+        notifyGalleryDisplayRefresh()
+    }
+
+    private suspend fun finishDeleteWithoutRemote(
+        row: SyncMetadataEntity,
+        target: PendingDeleteTarget,
+        localAlreadyRemoved: Boolean,
+    ) {
+        executeDeleteTarget(
+            row,
+            target,
+            skipLocalMediaStoreDelete = localAlreadyRemoved || target == PendingDeleteTarget.REMOTE,
+        )
+        userDeletedPaths.remove(row.canonicalPath)
+        notifyGalleryDisplayRefresh()
+    }
+
+    private suspend fun restoreGalleryAfterRemoteDeleteFailure(
+        row: SyncMetadataEntity,
+        reason: String?,
+    ) {
+        val stillLocal = row.localMediaId != null || !row.localContentUri.isNullOrBlank()
+        syncMetadataDao.upsert(
+            row.copy(
+                pendingDeleteTarget = PendingDeleteTarget.NONE,
+                cloudState = if (stillLocal) row.cloudState else CloudSyncState.CLOUD_ONLY,
+                lastError = reason?.take(180) ?: "Não foi possível excluir no OneDrive.",
+            ),
+        )
+        userDeletedPaths.remove(row.canonicalPath)
+        _userDeleteRestored.tryEmit(listOf(row.canonicalPath))
+        notifyGalleryDisplayRefresh()
+    }
+
+    private fun remoteDeleteAlreadyGone(error: Throwable?): Boolean {
+        val message = error?.message?.lowercase().orEmpty()
+        return message.contains("404") ||
+            message.contains("itemnotfound") ||
+            message.contains("not found")
     }
 
     private suspend fun undoUserDelete(canonicalPaths: List<String>) {
@@ -4416,7 +4533,7 @@ class SyncCoordinator(
                         } else {
                             THUMB_BACKGROUND_MAX_TOTAL_PER_PASS
                         },
-                        completeAllPending = !idleForeground,
+                        completeAllPending = false,
                         parallelSlots = if (idleForeground) {
                             PARALLEL_THUMBNAILS_FOREGROUND_IDLE
                         } else {
@@ -5433,8 +5550,8 @@ class SyncCoordinator(
         const val INDEX_STATS_SAMPLE_MS = 20_000L
         /** Espera Coil gravar JPEG antes de reindexar miniaturas na grade. */
         const val GALLERY_DISPLAY_REFRESH_AFTER_SCROLL_MS = 450L
-        const val THUMB_BACKGROUND_MAX_TOTAL_PER_PASS = 10_000
-        const val THUMB_BACKGROUND_CONTINUE_PASSES = 64
+        const val THUMB_BACKGROUND_MAX_TOTAL_PER_PASS = 800
+        const val THUMB_BACKGROUND_CONTINUE_PASSES = 6
         const val BACKGROUND_THUMB_PREFETCH_INITIAL_DELAY_MS = 600L
         const val BACKGROUND_THUMB_PREFETCH_RETRY_DELAY_MS = 1_200L
         const val THUMB_MAX_FAILURE_ATTEMPTS = 5

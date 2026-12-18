@@ -19,10 +19,10 @@ Em `app/build.gradle.kts`: `versionName`, `versionCode` (ex.: 0.8.211 / 263).
 | `ROOM_UPSERT_CHUNK` | 64 | Upsert em lote Room |
 | `THUMB_CACHE_MAX_SIDE_PX` | 1280 | Lado máx. miniatura local |
 | `THUMB_CACHE_JPEG_QUALITY` | 88 | Qualidade JPEG thumb |
-| `THUMB_PREFETCH_BATCH` | 512 | Itens por leva pós-sync |
-| `THUMB_PREFETCH_EXTRA_ROUNDS` | 8 | Rodadas extras de segurança |
-| `THUMB_PREFETCH_MAX_ROUNDS` | 36 | Teto de levas por sync |
-| `THUMB_PREFETCH_MAX_TOTAL_PER_SYNC` | 2500 | Teto de thumbs por sync |
+| `THUMB_PREFETCH_BATCH` | 512 | Itens por leva de miniatura |
+| `LOCAL_PASS_CAP` | 1200 | Fotos/vídeos locais no pós-sync imediato |
+| `REMOTE_PASS_CAP` | 400 | Itens só na nuvem no pós-sync imediato |
+| `THUMB_BACKGROUND_MAX_TOTAL_PER_PASS` | 800 | Continuação em segundo plano |
 | `GPS_BACKFILL_ROUNDS` | 8 | Passagens GPS |
 | `GPS_LOCAL_BATCH` / `GPS_CLOUD_BATCH` | 500 | Probes por passagem |
 | `PARALLEL_GPS_BACKFILL` | 3 | Análises EXIF/GPS em paralelo por passagem |

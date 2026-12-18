@@ -306,6 +306,11 @@ class GalleryViewModel(
             }
         }
         viewModelScope.launch {
+            syncCoordinator.userDeleteRestored.collect { paths ->
+                revertImmediateGalleryRemoval(paths)
+            }
+        }
+        viewModelScope.launch {
             combine(
                 syncCoordinator.galleryMetadata,
                 syncCoordinator.userAlbums,
@@ -1326,6 +1331,7 @@ class GalleryViewModel(
         }
         val latest = state.value.toGridPublication()
             .applyingRecalledOriginals(syncCoordinator.recalledOriginalFiles())
+            .withoutPaths(optimisticRemovedPaths.value)
             .withoutPaths(dropped)
         if (!samePhotoGridFrame(publishedPhotoGridBacking.value, latest)) {
             publishedPhotoGridBacking.value = latest
