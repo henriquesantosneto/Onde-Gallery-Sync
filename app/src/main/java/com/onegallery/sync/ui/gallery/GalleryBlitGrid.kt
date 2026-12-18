@@ -63,6 +63,51 @@ import kotlin.math.roundToInt
 /** A célula pede pelo menos isto, e no máximo isto, para não ampliar um JPEG minúsculo. */
 internal fun blitThumbTargetPx(cellPx: Int): Int = cellPx.coerceIn(360, 640)
 
+/** Miniatura da grade: sem alpha. Cabe o dobro na mesma memória e o desenho fica mais leve. */
+internal fun blitGridBitmapConfig(): Bitmap.Config = Bitmap.Config.RGB_565
+
+internal fun asBlitGridBitmap(decoded: Bitmap): Bitmap {
+    val rgb = if (decoded.config == blitGridBitmapConfig()) {
+        decoded
+    } else {
+        val copy = decoded.copy(blitGridBitmapConfig(), false)
+        if (copy != null && copy !== decoded) decoded.recycle()
+        copy ?: decoded
+    }
+    if (rgb.config == Bitmap.Config.HARDWARE) return rgb
+    val hardware = runCatching { rgb.copy(Bitmap.Config.HARDWARE, false) }.getOrNull()
+    if (hardware != null && hardware !== rgb) {
+        if (!rgb.isRecycled) rgb.recycle()
+        return hardware
+    }
+    return rgb
+}
+
+internal fun blitBitmapBytes(bitmap: Bitmap): Int {
+    val allocated = bitmap.allocationByteCount
+    if (allocated > 0) return allocated
+    val pixels = bitmap.width.toLong() * bitmap.height.toLong()
+    val bytesPerPixel = if (bitmap.config == Bitmap.Config.RGB_565) 2L else 4L
+    return (pixels * bytesPerPixel).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+}
+
+/**
+ * Durante o embalo a barra de data não acompanha cada linha.
+ * Com o dedo parado, cada mudança de índice publica na hora.
+ */
+internal fun shouldPublishBlitScrollIndex(
+    scrolling: Boolean,
+    index: Int,
+    lastPublished: Int,
+    nowMs: Long,
+    lastPublishMs: Long,
+    minIntervalMs: Long = BLIT_SCROLL_INDEX_INTERVAL_MS,
+): Boolean {
+    if (index == lastPublished) return false
+    if (!scrolling) return true
+    return nowMs - lastPublishMs >= minIntervalMs
+}
+
 /**
  * A pinça não pode deixar a seleção que este mesmo gesto acabou de abrir.
  * Seleção que já existia antes do dedo descer continua.
@@ -99,7 +144,8 @@ internal fun blitThumbCoversTarget(bitmapEdge: Int, targetPx: Int): Boolean =
     bitmapEdge >= targetPx - 32
 
 private const val BLIT_SESSION_PROTECT_SLOTS = 6
-private const val BLIT_PREFETCH_WAVE = 96
+private const val BLIT_PREFETCH_WAVE = 32
+private const val BLIT_SCROLL_INDEX_INTERVAL_MS = 48L
 
 /**
  * Ordem de pré-carga: o que está na tela, depois as páginas abaixo, e só então o que ficou para cima.
@@ -581,6 +627,7 @@ internal class GalleryBlitGridView(
     }
 
     override fun onDraw(canvas: Canvas) {
+        bitmapPaint.isFilterBitmap = !scrollActive
         canvas.drawColor(pageColor)
         if (slots.isEmpty()) return
         val bottom = contentOffset + height
@@ -772,6 +819,7 @@ internal class GalleryBlitGridView(
             onUserScrollActive(false)
         }
         trimSession()
+        publishFirstIndex(force = true)
         scheduleDecode()
         scheduleBadgeResolve()
         maybeLoadMore()
@@ -781,7 +829,7 @@ internal class GalleryBlitGridView(
         val index = blitFirstVisibleIndex(slots, contentOffset)
         if (index != firstVisible) {
             firstVisible = index
-            onFirstIndex(index)
+            publishFirstIndex(force = false)
         }
         val start = contentOffset <= 0
         val end = contentOffset >= maxScroll() - 1
@@ -790,6 +838,27 @@ internal class GalleryBlitGridView(
             atEnd = end
             onEdges(start, end)
         }
+    }
+
+    private var lastPublishedFirstIndex: Int = Int.MIN_VALUE
+    private var lastFirstIndexPublishMs: Long = Long.MIN_VALUE
+
+    private fun publishFirstIndex(force: Boolean) {
+        val now = android.os.SystemClock.uptimeMillis()
+        val scrolling = scrollActive || coast.flinging
+        if (!force && !shouldPublishBlitScrollIndex(
+                scrolling = scrolling,
+                index = firstVisible,
+                lastPublished = lastPublishedFirstIndex,
+                nowMs = now,
+                lastPublishMs = lastFirstIndexPublishMs,
+            )
+        ) {
+            return
+        }
+        lastPublishedFirstIndex = firstVisible
+        lastFirstIndexPublishMs = now
+        onFirstIndex(firstVisible)
     }
 
     private fun maybeLoadMore() {
@@ -998,7 +1067,7 @@ internal class GalleryBlitGridView(
         if (scrollActive || pinchActive || released || slots.isEmpty() || width == 0) return
         val generation = ++decodeGeneration
         val target = blitThumbTargetPx(cellSize.coerceAtLeast(cellMinPx))
-        val estimate = target.toLong() * target.toLong() * 4L
+        val estimate = target.toLong() * target.toLong() * 2L
         val jobs = ArrayList<DecodeJob>(BLIT_PREFETCH_WAVE)
         val first = blitFirstVisibleIndex(slots, contentOffset)
         var last = first
@@ -1100,10 +1169,10 @@ internal class GalleryBlitGridView(
         synchronized(cacheLock) {
             val previous = session.put(path, bitmap)
             if (previous != null && previous !== bitmap && !previous.isRecycled) {
-                sessionByteCount = (sessionByteCount - previous.byteCount).coerceAtLeast(0)
+                sessionByteCount = (sessionByteCount - blitBitmapBytes(previous)).coerceAtLeast(0)
                 previous.recycle()
             }
-            if (previous !== bitmap) sessionByteCount += bitmap.byteCount
+            if (previous !== bitmap) sessionByteCount += blitBitmapBytes(bitmap)
         }
         trimSession()
     }
@@ -1136,7 +1205,7 @@ internal class GalleryBlitGridView(
                 if (sessionByteCount <= sessionBudgetBytes) return
                 val bitmap = session.remove(path) ?: continue
                 if (!bitmap.isRecycled) {
-                    sessionByteCount = (sessionByteCount - bitmap.byteCount).coerceAtLeast(0)
+                    sessionByteCount = (sessionByteCount - blitBitmapBytes(bitmap)).coerceAtLeast(0)
                     bitmap.recycle()
                 }
             }
@@ -1158,7 +1227,9 @@ internal class GalleryBlitGridView(
             val edge = blitThumbTargetPx(cellSize.coerceAtLeast(cellMinPx))
             val options = BitmapFactory.Options().apply {
                 inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, edge)
-                inPreferredConfig = Bitmap.Config.ARGB_8888
+                inPreferredConfig = blitGridBitmapConfig()
+                inScaled = false
+                inDither = true
             }
             val decoded = if (job.file != null) {
                 BitmapFactory.decodeFile(job.file.absolutePath, options)
@@ -1168,10 +1239,7 @@ internal class GalleryBlitGridView(
                     BitmapFactory.decodeStream(input, null, options)
                 }
             } ?: return null
-            if (!decoded.isMutable && decoded.config == Bitmap.Config.ARGB_8888) return decoded
-            val immutable = decoded.copy(Bitmap.Config.ARGB_8888, false)
-            if (immutable != null && immutable !== decoded) decoded.recycle()
-            immutable ?: decoded
+            asBlitGridBitmap(decoded)
         }.getOrNull()
     }
 

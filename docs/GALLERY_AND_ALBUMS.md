@@ -52,6 +52,16 @@ Ao terminar uma leva de prefetch, refresh final + `flushPendingAlbumCoverRevisio
 - CRUD via `SyncCoordinator` + `UserAlbumEntity`.
 - **Mover** fotos entre álbuns altera só `userAlbumName` — **não move** arquivo no OneDrive.
 
+## Rolagem da grade
+
+A grade (`GalleryBlitGridView`) desenha numa view só. Com o dedo na tela ou no embalo:
+
+- copia miniaturas que já estão na memória, sem decodificar;
+- desliga o filtro bilinear e liga de novo quando a lista para;
+- a barra de data atualiza no máximo a cada 48 ms.
+
+A miniatura residente é RGB_565 e, quando o aparelho aceita, vira bitmap de hardware — o mesmo tipo de textura que a galeria do sistema usa para o movimento ficar leve. O decode espera o dedo parar, em levas de 32.
+
 ## Telas principais
 
 | Tela | Arquivo | Função |

@@ -1,5 +1,6 @@
 package com.onegallery.sync.ui.gallery
 
+import android.graphics.Bitmap
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -86,6 +87,47 @@ class GalleryBlitLayoutTest {
         assertEquals(360, blitThumbTargetPx(120))
         assertEquals(480, blitThumbTargetPx(480))
         assertEquals(640, blitThumbTargetPx(1_200))
+        assertEquals(Bitmap.Config.RGB_565, blitGridBitmapConfig())
+    }
+
+    @Test
+    fun scrollIndexPublishesImmediatelyWhenIdleAndCoalescesWhileMoving() {
+        assertTrue(
+            shouldPublishBlitScrollIndex(
+                scrolling = false,
+                index = 4,
+                lastPublished = 3,
+                nowMs = 100,
+                lastPublishMs = 90,
+            ),
+        )
+        assertFalse(
+            shouldPublishBlitScrollIndex(
+                scrolling = true,
+                index = 8,
+                lastPublished = 4,
+                nowMs = 120,
+                lastPublishMs = 100,
+            ),
+        )
+        assertTrue(
+            shouldPublishBlitScrollIndex(
+                scrolling = true,
+                index = 8,
+                lastPublished = 4,
+                nowMs = 160,
+                lastPublishMs = 100,
+            ),
+        )
+        assertFalse(
+            shouldPublishBlitScrollIndex(
+                scrolling = false,
+                index = 8,
+                lastPublished = 8,
+                nowMs = 200,
+                lastPublishMs = 100,
+            ),
+        )
     }
 
     @Test
