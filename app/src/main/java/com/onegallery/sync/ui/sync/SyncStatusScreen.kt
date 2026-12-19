@@ -105,7 +105,7 @@ fun SyncStatusScreen(
     var clearingErrors by remember { mutableStateOf(false) }
     val syncBusy = coordinatorState.isSyncBusy
     val showLiveActivity = syncBusy
-    val showLiveQueue = syncBusy || coordinatorState.prefetchingThumbnails
+    val showLiveQueue = syncBusy
     val queueForUi = remember(
         showLiveQueue,
         coordinatorState.runQueue,

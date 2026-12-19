@@ -53,7 +53,7 @@ Helpers em `OneGalleryApp.kt`: `openGalleryTab`, `openAlbumsTab`, `openMainTab`,
 - **Transferências em paralelo:** lista `activeItems` com `SyncActiveTransferRow` + barra de progresso.
 - Fila: `runQueue` durante o sync e durante o prefetch de miniaturas; `syncQueue` do Room quando a tela está parada. Cada item concluído sai e os seguintes sobem.
 - Estatísticas derivadas de metadata (problemas, pendentes).
-- Botões: **Sincronizar agora**, **Parar** enquanto o sync roda, limpar avisos antigos, confirmar exclusões.
+- Botões: **Sincronizar agora**, **Parar** enquanto o sync ou o download de preview roda, limpar avisos antigos, confirmar exclusões.
 
 ## SettingsScreen
 

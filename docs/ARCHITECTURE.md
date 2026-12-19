@@ -69,7 +69,7 @@ O coordinator concentra:
 - Estado `SyncUiState` (fase, fila, transferências ativas, mensagens)
 - Flows: `galleryMetadata`, `albumCoverRevisions`, `galleryDisplayRefreshEpoch`
 - Na indexação do sync, lê GPS local do MediaStore/EXIF quando o item ainda não tem coordenadas.
-- Depois do sync: miniaturas, capas e datas em segundo plano. A leitura de GPS na nuvem fica em `refreshPhotoLocations`.
+- Depois do sync: o download de preview mantém a tela em rodando. Capas e datas seguem em segundo plano. A leitura de GPS na nuvem fica em `refreshPhotoLocations`.
 - APIs de UI: álbuns usuário, mover itens, download original, exclusões
 
 Concorrência:

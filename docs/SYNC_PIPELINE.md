@@ -8,7 +8,7 @@ O motor central é `SyncCoordinator` (`app/src/main/java/com/onegallery/sync/syn
 |--------|-----|
 | `runBidirectionalSync(userInitiated)` | Sync completo aparelho ↔ nuvem |
 | `indexLocalLibrary()` | Só reindexar MediaStore → Room |
-| Miniaturas e data de captura | Seguem em segundo plano depois que o status do sync encerra |
+| Miniaturas e data de captura | O preview em curso mantém a tela em rodando. A data de captura segue depois que o status do sync encerra |
 | `ensureThumbnailCached(path)` | Uma miniatura (grade, detalhe, prefetch) |
 | `downloadOriginalOnDemand` / `recallOriginalToDevice` | Original completo |
 | `resolvePendingDelete` / `requestDelete` | Propagação de exclusões após confirmação |
@@ -29,7 +29,7 @@ flowchart TD
     F --> G[SANITIZING_INDEX]
     G --> H[FINISHING]
     H --> M[IDLE]
-    M --> J[miniaturas em 2º plano]
+    M --> J[preview: tela segue em rodando]
     M --> L[data de captura em 2º plano]
 ```
 
@@ -83,12 +83,12 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 ### 7. Finalização e pós-sync
 
 - `FINISHING`: mensagem resumida, contagem de pendentes.
-- Assim que envio, download e índice terminam, o status do sincronismo encerra. A comparação com a nuvem não lê GPS.
+- Assim que envio, download e índice terminam, `isRunning` encerra. Se o preview ainda baixa, a tela continua em rodando e **Sincronizar agora** fica indisponível. A comparação com a nuvem não lê GPS.
 
 #### Depois que o status solta
 
 1. Exclusões já confirmadas que ainda estavam na fila são aplicadas.
-2. A leva curta de miniaturas (fotos locais, vídeos locais, nuvem, capas) e a contagem do que falta seguem em segundo plano. O índice grande não segura o status.
+2. A leva de miniaturas (fotos locais, vídeos locais, nuvem, capas) e a contagem do que falta seguem com a tela em rodando, até o preview terminar.
 3. **`backfillMissingCaptureTimes`**: ordenação por data de captura, também depois do status livre.
 4. O sync já lê o GPS local na indexação, quando o item ainda não tem coordenadas. A leitura de GPS nos arquivos da nuvem fica em `refreshPhotoLocations` (`BACKFILL_GPS`, até 48 passagens). A tela Sync hoje não mostra um botão separado para essa leitura; o texto de fim de sync ainda cita “indexar GPS”.
 
@@ -97,7 +97,7 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 - **`activityHeadline` / `activityDetail`**: texto principal da fase. Enquanto o sync está ocupado, a tela não volta para “Pronto para sincronizar.” O nome da nuvem nesses textos e na notificação é o provedor em uso: Dropbox ou OneDrive.
 - Se as miniaturas ainda seguram o mutex, o status diz que está aguardando e o sync começa quando essa etapa solta.
 - **`activeItems`**: até N transferências ativas com bytes (lista autoritativa em memória + publish coalescido na main thread).
-- **`runQueue`**: fila da leva atual (miniaturas / residual). Cada item concluído sai da lista e os seguintes sobem. As saídas são publicadas a cada `RUN_QUEUE_UI_COALESCE_MS` (250 ms); um item que termina em seguida não reinicia essa espera. O texto de progresso e as transferências ativas não recolocam na fila um item que já saiu. Durante o prefetch de miniaturas a tela Sync mostra essa fila viva, mesmo com o status do sync já livre.
+- **`runQueue`**: fila da leva atual (miniaturas / residual). Cada item concluído sai da lista e os seguintes sobem. As saídas são publicadas a cada `RUN_QUEUE_UI_COALESCE_MS` (250 ms); um item que termina em seguida não reinicia essa espera. O texto de progresso e as transferências ativas não recolocam na fila um item que já saiu. Durante o prefetch de miniaturas a tela Sync mostra essa fila viva, com o status em rodando e **Parar** disponível.
 
 ## Cancelamento e limites automáticos
 

@@ -128,11 +128,11 @@ data class SyncUiState(
     val extraCancellableWork: Boolean = false,
 ) {
     /**
-     * Transferência / índice em primeiro plano. Miniaturas que seguem depois do sync
-     * não seguram o status: a biblioteca grande continua em segundo plano.
+     * Sync, jobs gerenciados ou download de preview em curso.
+     * Enquanto isso a tela fica em rodando e **Sincronizar agora** espera.
      */
     val isSyncBusy: Boolean
-        get() = isRunning || extraCancellableWork
+        get() = isRunning || extraCancellableWork || prefetchingThumbnails
 
     /** Operação em curso: transferência atual, ou a fase do sync. */
     fun currentSyncOperationName(): String {
