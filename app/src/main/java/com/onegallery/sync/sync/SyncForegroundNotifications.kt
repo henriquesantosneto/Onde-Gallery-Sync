@@ -13,7 +13,12 @@ import androidx.work.ForegroundInfo
 import com.onegallery.sync.MainActivity
 import com.onegallery.sync.R
 
-/** Notificação compartilhada: serviço em 1º plano e [androidx.work.CoroutineWorker.setForeground]. */
+/**
+ * Notificação compartilhada: serviço em 1º plano e [androidx.work.CoroutineWorker.setForeground].
+ * Com o serviço já promovido, a atualização usa [NotificationManager.notify] e não chama
+ * startForegroundService de novo. Um start novo a cada mudança de percentual estoura o
+ * prazo do Android se a thread principal estiver ocupada com a grade.
+ */
 object SyncForegroundNotifications {
     /** v2: IMPORTANCE_DEFAULT para aparecer na barra de status (v1 era LOW). */
     const val CHANNEL_ID = "onegallery_sync_v2"

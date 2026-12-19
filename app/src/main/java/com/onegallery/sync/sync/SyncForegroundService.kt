@@ -96,13 +96,23 @@ class SyncForegroundService : Service() {
     }
 
     private fun promote(message: String) {
-        try {
-            SyncForegroundNotifications.ensureChannel(this)
-            val notification = SyncForegroundNotifications.buildNotification(
-                this,
-                message,
-                currentSyncPercent(),
-            )
+        SyncForegroundNotifications.ensureChannel(this)
+        val immediate = message.ifBlank { getString(R.string.sync_notification_message) }
+        if (!postForeground(immediate, percent = null)) {
+            foregroundReady.set(false)
+            return
+        }
+        foregroundReady.set(true)
+        val live = syncNotificationMessage(message)
+        val percent = currentSyncPercent()
+        if (live != immediate || percent != null) {
+            postForeground(live, percent)
+        }
+    }
+
+    private fun postForeground(message: String, percent: Int?): Boolean {
+        return try {
+            val notification = SyncForegroundNotifications.buildNotification(this, message, percent)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
                     SyncForegroundNotifications.NOTIFICATION_ID,
@@ -112,11 +122,10 @@ class SyncForegroundService : Service() {
             } else {
                 startForeground(SyncForegroundNotifications.NOTIFICATION_ID, notification)
             }
-            foregroundReady.set(true)
+            true
         } catch (error: RuntimeException) {
             Log.e(TAG, "startForeground falhou", error)
-            foregroundReady.set(false)
-            stopSelf()
+            false
         }
     }
 
@@ -143,6 +152,10 @@ class SyncForegroundService : Service() {
         private val foregroundReady = AtomicBoolean(false)
 
         fun start(context: Context, message: String? = null) {
+            if (foregroundReady.get()) {
+                publishRunningNotification(context, message)
+                return
+            }
             val gen = generation.incrementAndGet()
             val intent = Intent(context, SyncForegroundService::class.java).apply {
                 putExtra(EXTRA_GENERATION, gen)
@@ -153,6 +166,27 @@ class SyncForegroundService : Service() {
             } catch (error: RuntimeException) {
                 Log.w(TAG, "startForegroundService recusado", error)
             }
+        }
+
+        private fun publishRunningNotification(context: Context, message: String?) {
+            val app = context.applicationContext as? OneGalleryApplication
+            val live = if (app != null && app.isSyncCoordinatorReady()) {
+                app.syncCoordinator.syncNotificationStatusText()
+            } else {
+                message
+            }
+            val text = live?.takeIf { it.isNotBlank() }
+                ?: message?.takeIf { it.isNotBlank() }
+                ?: context.getString(R.string.sync_notification_message)
+            val percent = if (app != null && app.isSyncCoordinatorReady()) {
+                app.syncCoordinator.state.value.syncProgressPercent
+            } else {
+                null
+            }
+            SyncForegroundNotifications.ensureChannel(context)
+            val notification = SyncForegroundNotifications.buildNotification(context, text, percent)
+            context.getSystemService(android.app.NotificationManager::class.java)
+                ?.notify(SyncForegroundNotifications.NOTIFICATION_ID, notification)
         }
 
         fun stop(
