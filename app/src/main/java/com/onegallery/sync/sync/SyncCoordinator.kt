@@ -1966,7 +1966,10 @@ class SyncCoordinator(
                 coroutineContext.ensureActive()
                 yield()
             }
-            if (_state.value.isRunning && (index == 0 || index % 400 == 0)) {
+            if (!lightMetadataOnly &&
+                _state.value.isRunning &&
+                (index == 0 || index % 400 == 0)
+            ) {
                 setSyncProgress(
                     SyncProgressPhase.INDEXING_LOCAL,
                     "Indexando biblioteca do aparelho…",
@@ -2210,15 +2213,7 @@ class SyncCoordinator(
                         preparingAccountDetail(),
                         indeterminate = true,
                     )
-                    try {
-                        withTimeout(CLOUD_VALIDATION_TIMEOUT_MS) {
-                            validateCloudSyncReady().getOrThrow()
-                        }
-                    } catch (_: TimeoutCancellationException) {
-                        throw IllegalStateException(
-                            "A conta da nuvem não respondeu a tempo. Tente sincronizar de novo.",
-                        )
-                    }
+                    validateCloudSyncReady().getOrThrow()
                     setSyncProgress(
                         SyncProgressPhase.PREPARING,
                         "Verificando pendências antigas…",
@@ -6419,7 +6414,6 @@ class SyncCoordinator(
         const val BACKGROUND_THUMB_PREFETCH_RETRY_DELAY_MS = 1_200L
         const val THUMB_MAX_FAILURE_ATTEMPTS = 5
         const val THUMB_MAX_FAILURE_ATTEMPTS_VIDEO = 5
-        const val CLOUD_VALIDATION_TIMEOUT_MS = 45_000L
         /** Por item na fila de miniaturas (fotos locais / JPEG rápido). */
         const val THUMB_PREFETCH_ITEM_TIMEOUT_MS = 30_000L
         /** MediaStore / retriever em MP4 local durante prefetch. */
