@@ -590,7 +590,6 @@ fun OneGalleryApp(
         LaunchedEffect(showDetail, gridExpandVisible, gridExpandClosing) {
             if (!showDetail || !gridExpandVisible || gridExpandClosing) return@LaunchedEffect
             androidx.compose.runtime.withFrameNanos { }
-            androidx.compose.runtime.withFrameNanos { }
             if (!gridExpandClosing) gridExpandVisible = false
         }
         Box(modifier = Modifier.fillMaxSize()) {

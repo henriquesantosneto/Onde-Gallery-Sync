@@ -5,15 +5,11 @@ import android.graphics.Paint
 import android.graphics.Rect
 import android.graphics.RectF
 import android.view.View
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.tween
+import android.view.animation.PathInterpolator
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -40,33 +36,17 @@ internal fun GridCellExpandOverlay(
         LaunchedEffect(origin.canonicalPath, closing) { onFinished() }
         return
     }
-    val motion = remember(origin.canonicalPath, closing) { Animatable(if (closing) 1f else 0f) }
-    LaunchedEffect(origin.canonicalPath, closing) {
-        motion.snapTo(if (closing) 1f else 0f)
-        motion.animateTo(
-            if (closing) 0f else 1f,
-            tween(durationMillis = GRID_EXPAND_MS, easing = FastOutSlowInEasing),
-        )
-    }
-    val progress = motion.value
-    LaunchedEffect(progress, closing) {
-        val done = if (closing) progress <= 0f else progress >= 1f
-        if (done) {
-            withFrameNanos { }
-            onFinished()
-        }
-    }
     AndroidView(
         modifier = modifier.fillMaxSize(),
         factory = { context -> CellExpandView(context) },
         update = { view ->
             view.bitmap = bitmap
-            view.fraction = progress
             view.originLeft = origin.left.toFloat()
             view.originTop = origin.top.toFloat()
             view.originRight = (origin.left + origin.width).toFloat()
             view.originBottom = (origin.top + origin.height).toFloat()
-            view.invalidate()
+            view.onAnimationEnd = onFinished
+            view.play(origin.canonicalPath, closing)
         },
     )
 }
@@ -107,11 +87,44 @@ private class CellExpandView(context: android.content.Context) : View(context) {
     var originTop: Float = 0f
     var originRight: Float = 0f
     var originBottom: Float = 0f
+    var onAnimationEnd: (() -> Unit)? = null
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
     private val dst = RectF()
     private val src = Rect()
+    private val easing = PathInterpolator(0.4f, 0f, 0.2f, 1f)
+    private var playingKey: String? = null
+    private var closing: Boolean = false
+    private var startNs: Long = 0L
+    private var running: Boolean = false
+    private var ended: Boolean = false
+
+    fun play(path: String, closing: Boolean) {
+        val key = "$path:$closing"
+        if (playingKey == key) return
+        playingKey = key
+        this.closing = closing
+        fraction = if (closing) 1f else 0f
+        startNs = 0L
+        running = true
+        ended = false
+        postInvalidateOnAnimation()
+    }
 
     override fun onDraw(canvas: android.graphics.Canvas) {
+        if (running) {
+            val now = System.nanoTime()
+            if (startNs == 0L) startNs = now
+            val raw = ((now - startNs) / 1_000_000f / GRID_EXPAND_MS).coerceIn(0f, 1f)
+            val eased = easing.getInterpolation(raw)
+            fraction = if (closing) 1f - eased else eased
+            if (raw < 1f) {
+                postInvalidateOnAnimation()
+            } else if (!ended) {
+                ended = true
+                running = false
+                post { onAnimationEnd?.invoke() }
+            }
+        }
         val bmp = bitmap
         val widthPx = width.toFloat()
         val heightPx = height.toFloat()
