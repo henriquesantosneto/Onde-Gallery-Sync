@@ -2210,7 +2210,15 @@ class SyncCoordinator(
                         preparingAccountDetail(),
                         indeterminate = true,
                     )
-                    validateCloudSyncReady().getOrThrow()
+                    try {
+                        withTimeout(CLOUD_VALIDATION_TIMEOUT_MS) {
+                            validateCloudSyncReady().getOrThrow()
+                        }
+                    } catch (_: TimeoutCancellationException) {
+                        throw IllegalStateException(
+                            "A conta da nuvem não respondeu a tempo. Tente sincronizar de novo.",
+                        )
+                    }
                     setSyncProgress(
                         SyncProgressPhase.PREPARING,
                         "Verificando pendências antigas…",
@@ -5230,7 +5238,8 @@ class SyncCoordinator(
     }
 
     /**
-     * Índice, metadados locais e miniaturas do aparelho, antes da validação da nuvem.
+     * Índice e metadados locais, antes da validação da nuvem.
+     * As miniaturas seguem depois, sem segurar essa checagem.
      * @return se a biblioteca local mudou nesta passagem.
      */
     private suspend fun prepareDeviceLibraryBeforeCloudValidation(): Boolean {
@@ -5251,55 +5260,7 @@ class SyncCoordinator(
         )
         rewriteDropboxRateLimitErrors()
         clearLegacyPendingDownloadStates()
-        prepareLocalThumbnailsBeforeCloudValidation()
         return localLibraryMutated
-    }
-
-    /** Gera as miniaturas que o aparelho já consegue criar, com progresso, antes de ir à nuvem. */
-    private suspend fun prepareLocalThumbnailsBeforeCloudValidation() {
-        val totalAtStart = countLocalMissingThumbnails()
-        if (totalAtStart == 0) return
-        var stalledPasses = 0
-        while (true) {
-            ensureNotCancelled()
-            val remaining = countLocalMissingThumbnails()
-            if (remaining == 0) return
-            val done = (totalAtStart - remaining).coerceAtLeast(0)
-            setSyncProgress(
-                SyncProgressPhase.PREFETCH_THUMBNAILS,
-                "Miniaturas locais no cache…",
-                "$done/$totalAtStart · faltam $remaining",
-                alsoUpdateLastMessage = false,
-                done = done,
-                total = totalAtStart,
-            )
-            ensureLocalMediaThumbnailsEarly(
-                maxPerRun = ThumbnailSyncPipeline.LOCAL_THUMB_EARLY_POST_SYNC_MAX,
-                showProgress = true,
-            )
-            val after = countLocalMissingThumbnails()
-            if (after >= remaining) {
-                stalledPasses++
-                if (stalledPasses >= 2) return
-            } else {
-                stalledPasses = 0
-            }
-        }
-    }
-
-    private suspend fun countLocalMissingThumbnails(): Int {
-        return syncMetadataDao.getAll().count { row ->
-            galleryThumbnailService.canBuildThumbnail(row) &&
-                galleryThumbnailService.hasLocalThumbnailSource(row) &&
-                galleryThumbnailService.needsThumbnailPrefetch(row)
-        }
-    }
-
-    private suspend fun ensureLocalMediaThumbnailsEarly(
-        maxPerRun: Int = ThumbnailSyncPipeline.LOCAL_THUMB_EARLY_POST_SYNC_MAX,
-        showProgress: Boolean = true,
-    ) {
-        thumbnailSyncPipeline.ensureLocalMediaThumbnailsEarly(maxPerRun, showProgress)
     }
 
     private suspend fun ensureCloudThumbnailsPrefetch(
@@ -6411,8 +6372,7 @@ class SyncCoordinator(
         const val BACKGROUND_THUMB_PREFETCH_RETRY_DELAY_MS = 1_200L
         const val THUMB_MAX_FAILURE_ATTEMPTS = 5
         const val THUMB_MAX_FAILURE_ATTEMPTS_VIDEO = 5
-        const val LOCAL_THUMB_EARLY_DURING_SYNC_MAX = 4_000
-        const val LOCAL_THUMB_EARLY_POST_SYNC_MAX = 6_000
+        const val CLOUD_VALIDATION_TIMEOUT_MS = 45_000L
         /** Por item na fila de miniaturas (fotos locais / JPEG rápido). */
         const val THUMB_PREFETCH_ITEM_TIMEOUT_MS = 30_000L
         /** MediaStore / retriever em MP4 local durante prefetch. */
