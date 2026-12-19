@@ -71,6 +71,7 @@ fun buildMediaDetailInfo(
     entity: SyncMetadataEntity,
     display: GalleryDisplayItem,
     context: Context? = null,
+    cloudName: String = "nuvem",
 ): MediaDetailInfo {
     val kindLabel = when (display.kind) {
         MediaKind.VIDEO -> "Vídeo"
@@ -128,9 +129,9 @@ fun buildMediaDetailInfo(
                 add("Arquivo em cache" to "${file.name} (${formatFileSize(file.length())})")
             }
         }
-        add("Caminho OneDrive" to entity.canonicalPath)
+        add("Caminho $cloudName" to entity.canonicalPath)
         entity.localMediaId?.let { add("ID no aparelho" to it.toString()) }
-        entity.oneDriveItemId?.takeIf { it.isNotBlank() }?.let { add("ID OneDrive" to it) }
+        entity.oneDriveItemId?.takeIf { it.isNotBlank() }?.let { add("ID $cloudName" to it) }
         entity.lastError?.takeIf { it.isNotBlank() }?.let { add("Último erro" to it) }
     }
 

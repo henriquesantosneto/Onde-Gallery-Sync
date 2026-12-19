@@ -459,6 +459,7 @@ fun GalleryScreen(
         val selectedCount = selectedPaths.size
         DeleteSelectionDialog(
             count = selectedCount,
+            cloudName = syncCoordinator.cloudServiceName(),
             onDismiss = { showDeleteConfirm = false },
             onConfirm = {
                 showDeleteConfirm = false
@@ -517,6 +518,7 @@ fun GalleryScreen(
     if (showMoveDialog) {
         MoveToAlbumDialog(
             userAlbumTitles = state.userAlbums.map { it.title },
+            cloudName = syncCoordinator.cloudServiceName(),
             onDismiss = { showMoveDialog = false },
             onMove = { album ->
                 showMoveDialog = false

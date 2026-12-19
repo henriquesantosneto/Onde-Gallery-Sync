@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun MoveToAlbumDialog(
     userAlbumTitles: List<String>,
+    cloudName: String,
     onDismiss: () -> Unit,
     onMove: (String?) -> Unit,
     onCreateAlbum: (String) -> Unit,
@@ -31,7 +32,7 @@ fun MoveToAlbumDialog(
         text = {
             Column {
                 Text(
-                    "Organização só no app — o caminho no OneDrive não muda.",
+                    "Organização só no app — o caminho no $cloudName não muda.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(bottom = 8.dp),
@@ -79,6 +80,7 @@ fun MoveToAlbumDialog(
 @Composable
 fun DeleteSelectionDialog(
     count: Int,
+    cloudName: String,
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
@@ -87,7 +89,7 @@ fun DeleteSelectionDialog(
         title = { Text("Excluir $count item(ns)?") },
         text = {
             Text(
-                "Os arquivos serão removidos no aparelho e no OneDrive quando houver cópia na nuvem. " +
+                "Os arquivos serão removidos no aparelho e no $cloudName quando houver cópia na nuvem. " +
                     "Esta ação não pode ser desfeita.",
             )
         },

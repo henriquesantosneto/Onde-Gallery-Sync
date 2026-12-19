@@ -401,7 +401,7 @@ fun AlbumsScreen(
             text = {
                 Column {
                     Text(
-                        "Álbuns personalizados organizam a galeria; o OneDrive mantém a pasta original.",
+                        "Álbuns personalizados organizam a galeria; o ${viewModel.cloudServiceName()} mantém a pasta original.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 12.dp),

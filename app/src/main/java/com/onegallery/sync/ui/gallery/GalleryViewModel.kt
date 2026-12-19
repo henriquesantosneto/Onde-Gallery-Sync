@@ -127,6 +127,8 @@ class GalleryViewModel(
     private val userMessages: AppUserMessages,
     private val appContext: Context,
 ) : ViewModel() {
+    fun cloudServiceName(): String = syncCoordinator.cloudServiceName()
+
 
     private data class PendingLocalMediaRemoval(
         val paths: List<String>,
@@ -2009,12 +2011,12 @@ class GalleryViewModel(
             syncCoordinator.releaseLocalSpace(paths)
                 .onSuccess { count ->
                     if (onSingleDone != null) {
-                        toast("Cópia local removida; miniatura no app e arquivo no OneDrive mantidos.")
+                        toast("Cópia local removida; miniatura no app e arquivo no ${syncCoordinator.cloudServiceName()} mantidos.")
                         onSingleDone()
                     } else {
                         toast(
                             "$count item(ns): só a cópia local foi removida; miniatura no app e " +
-                                "arquivo no OneDrive mantidos.",
+                                "arquivo no ${syncCoordinator.cloudServiceName()} mantidos.",
                         )
                         clearSelection()
                     }

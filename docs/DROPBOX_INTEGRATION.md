@@ -29,7 +29,7 @@ O Dropbox usa o mesmo motor da galeria: índice Room, miniaturas, recall do orig
 - GPS e data de captura na nuvem leem até 512 KiB do início e, se precisar, do fim do arquivo.
 - A comparação de conteúdo usa `content_hash` e tamanho. O OneDrive continua com QuickXorHash.
 - A data de modificação do Dropbox entra no índice em segundos, igual ao restante do app. Arquivo que está só no aparelho entra na fila de envio mesmo se a linha ainda guardar um id antigo. Um sync seguinte não pula a comparação enquanto houver arquivo local ainda não confirmado na nuvem.
-- A página Sync, a fila e a notificação dizem Dropbox enquanto esse for o provedor.
+- A página Sync, a fila, a notificação, os Ajustes, a exclusão e o detalhe da foto dizem Dropbox enquanto esse for o provedor. A notificação lê o modo atual na hora de aparecer, então não fica um texto antigo de OneDrive.
 
 ## Onde está no código
 

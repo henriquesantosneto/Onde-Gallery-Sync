@@ -598,6 +598,7 @@ fun MediaDetailScreen(
         if (deleteCount > 0) {
             DeleteSelectionDialog(
                 count = deleteCount,
+                cloudName = syncCoordinator.cloudServiceName(),
                 onDismiss = { showDeleteConfirm = false },
                 onConfirm = {
                     showDeleteConfirm = false
@@ -693,6 +694,7 @@ fun MediaDetailScreen(
     if (showMoveDialog) {
         MoveToAlbumDialog(
             userAlbumTitles = state.userAlbums.map { it.title },
+            cloudName = syncCoordinator.cloudServiceName(),
             onDismiss = { showMoveDialog = false },
             onMove = { album ->
                 showMoveDialog = false

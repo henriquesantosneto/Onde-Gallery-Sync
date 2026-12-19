@@ -71,6 +71,7 @@ import com.onegallery.sync.auth.MsalAuthManager
 import com.onegallery.sync.data.local.MediaStorageAccess
 import com.onegallery.sync.sync.SyncMode
 import com.onegallery.sync.sync.SyncPreferences
+import com.onegallery.sync.sync.cloudServiceName
 import com.onegallery.sync.sync.runningHeadlineFallback
 import com.onegallery.sync.ui.theme.ZeroScaffoldContentInsets
 import com.onegallery.sync.sync.SyncTaskLauncher
@@ -196,6 +197,7 @@ fun SettingsScreen(
     }
 
     val dropboxState by app.dropboxAuthManager.state.collectAsStateWithLifecycle()
+    val cloudName = syncPreferences.syncMode.cloudServiceName()
     val cloudConnectionTitle = when (syncPreferences.syncMode) {
         SyncMode.ONEDRIVE_GRAPH -> "OneDrive"
         SyncMode.DROPBOX -> "Dropbox"
@@ -413,7 +415,7 @@ fun SettingsScreen(
                                 settingsInfo = SettingsInfoDialog(
                                     title = "Espaço local",
                                     body = "Você pode usar as duas opções abaixo juntas ou só uma. " +
-                                        "Miniatura no app e arquivo no OneDrive sempre permanecem. " +
+                                        "Miniatura no app e arquivo no $cloudName sempre permanecem. " +
                                         "Liberar espaço no aparelho exige “Acesso a todos os arquivos” " +
                                         "na seção Permissões.",
                                 )
@@ -428,7 +430,7 @@ fun SettingsScreen(
                     summary = "Remove cópia local na hora",
                     info = SettingsInfoDialog(
                         title = "Após backup",
-                        body = "Só para itens enviados neste sync para o OneDrive — apaga a cópia na galeria " +
+                        body = "Só para itens enviados neste sync para o $cloudName — apaga a cópia na galeria " +
                             "depois do upload. Não remove fotos que já estavam sincronizadas antes. " +
                             "Abrir de novo faz recall da nuvem.",
                     ),
@@ -458,7 +460,7 @@ fun SettingsScreen(
                         title = "Por inatividade",
                         body = "Usa a última vez que você abriu no app; se nunca abriu, a data de captura " +
                             "ou de criação local (como na galeria). Só remove a cópia após o prazo — " +
-                            "o OneDrive permanece.",
+                            "o $cloudName permanece.",
                     ),
                     checked = autoFreeLocalWhenIdle,
                     onInfoClick = { settingsInfo = it },
@@ -521,7 +523,7 @@ fun SettingsScreen(
                     info = SettingsInfoDialog(
                         title = "Espelhar exclusão",
                         body = "Sem confirmação — quando você apaga na galeria do sistema, o app tenta " +
-                            "apagar também no OneDrive.",
+                            "apagar também no $cloudName.",
                     ),
                     checked = autoDeleteRemote,
                     onInfoClick = { settingsInfo = it },
@@ -683,7 +685,7 @@ fun SettingsScreen(
                             settingsInfo = SettingsInfoDialog(
                                 title = "Zerar índice e recomeçar",
                                 body = "Apaga só a base de dados do app (índice + miniaturas em cache). " +
-                                    "Suas fotos na galeria e no OneDrive permanecem. Em seguida roda um sync " +
+                                    "Suas fotos na galeria e no $cloudName permanecem. Em seguida roda um sync " +
                                     "completo para montar tudo de novo.",
                             )
                         },
@@ -970,7 +972,7 @@ fun SettingsScreen(
             text = {
                 Text(
                     "O app esquece o índice atual (pastas, estados de sync, miniaturas em cache) e " +
-                        "sincroniza de novo com a galeria do aparelho e a pasta escolhida no OneDrive.\n\n" +
+                        "sincroniza de novo com a galeria do aparelho e a pasta escolhida no $cloudName.\n\n" +
                         "Não apaga fotos ou vídeos na Samsung/Galeria nem arquivos na nuvem.",
                 )
             },

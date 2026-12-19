@@ -49,7 +49,7 @@ Helpers em `OneGalleryApp.kt`: `openGalleryTab`, `openAlbumsTab`, `openMainTab`,
 ## SyncStatusScreen
 
 - Aberta a partir de **Ajustes → Sync** (rota `settings/sync`).
-- Card de status (conexão, fase, headline/detail). Com Dropbox configurado, o status, a listagem e as miniaturas falam em Dropbox.
+- Card de status (conexão, fase, headline/detail). Com Dropbox configurado, o status, a listagem, as miniaturas e a notificação falam em Dropbox. Com OneDrive, essas mesmas frases falam em OneDrive. Ajustes, exclusão, liberar espaço e o detalhe da foto usam o nome da nuvem em uso.
 - **Transferências em paralelo:** lista `activeItems` com `SyncActiveTransferRow` + barra de progresso.
 - Fila: `runQueue` durante o sync e durante o prefetch de miniaturas; `syncQueue` do Room quando a tela está parada. Cada item concluído sai e os seguintes sobem.
 - Estatísticas derivadas de metadata (problemas, pendentes).

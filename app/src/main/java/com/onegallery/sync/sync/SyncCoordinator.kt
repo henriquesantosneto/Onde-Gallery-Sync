@@ -222,7 +222,7 @@ class SyncCoordinator(
 
     private fun usesCloudApi(): Boolean = syncPreferences.syncMode.usesCloudApi()
 
-    private fun cloudServiceName(): String = syncPreferences.syncMode.cloudServiceName()
+    fun cloudServiceName(): String = syncPreferences.syncMode.cloudServiceName()
 
     private fun syncingMessage(): String = syncPreferences.syncMode.syncingMessage()
 
@@ -1001,7 +1001,7 @@ class SyncCoordinator(
             return
         }
         if (!uiBackgroundKeepAlive.compareAndSet(false, true)) return
-        foregroundGuard.enter(message)
+        foregroundGuard.enter(message ?: syncingMessage())
     }
 
     fun releaseForegroundIfIdle() {
@@ -1799,6 +1799,12 @@ class SyncCoordinator(
                 lastMessage = syncingMessage(),
             )
         }
+        refreshSyncNotification()
+    }
+
+    private fun refreshSyncNotification() {
+        if (!foregroundGuard.holdsForeground()) return
+        SyncForegroundService.start(appContext, syncingMessage())
     }
 
     private fun clearSyncStartingStatus(message: String) {
@@ -1845,7 +1851,7 @@ class SyncCoordinator(
         when (syncPreferences.syncMode) {
             SyncMode.LOCAL_ONLY -> {
                 indexLocalLibrary()
-                clearSyncStartingStatus("Modo só galeria local. Conecte OneDrive em Ajustes.")
+                clearSyncStartingStatus("Modo só galeria local. Conecte uma nuvem em Ajustes.")
                 return Result.failure(IllegalStateException("Sync na nuvem desativada"))
             }
             SyncMode.ONEDRIVE_FOLDER -> if (!saOneDriveRepository.isConnected()) {
@@ -1948,6 +1954,7 @@ class SyncCoordinator(
                     activityHeadline = "Preparando sincronismo…",
                     activityDetail = preparingAccountDetail(),
                 )
+                refreshSyncNotification()
                 runCatching {
                     ensureNotCancelled()
                     setSyncProgress(
@@ -2664,7 +2671,7 @@ class SyncCoordinator(
         }
 
         val itemId = row.oneDriveItemId
-            ?: return Result.failure(IllegalStateException("Sem referência OneDrive"))
+            ?: return Result.failure(IllegalStateException("Sem referência na ${cloudServiceName()}"))
 
         val target = mediaCacheRepository.originalFile(canonicalPath)
         if (target.isFile && target.length() > 0L) {
@@ -3057,7 +3064,7 @@ class SyncCoordinator(
             val withoutCloud = rows.filter { it.oneDriveItemId == null }
             if (withoutCloud.isNotEmpty()) {
                 error(
-                    "Só é possível liberar espaço de itens já no OneDrive. " +
+                    "Só é possível liberar espaço de itens já no ${cloudServiceName()}. " +
                         "Sincronize antes ou escolha outro item.",
                 )
             }
@@ -3493,7 +3500,7 @@ class SyncCoordinator(
             row.copy(
                 pendingDeleteTarget = PendingDeleteTarget.NONE,
                 cloudState = if (stillLocal) row.cloudState else CloudSyncState.CLOUD_ONLY,
-                lastError = reason?.take(180) ?: "Não foi possível excluir no OneDrive.",
+                lastError = reason?.take(180) ?: "Não foi possível excluir no ${cloudServiceName()}.",
             ),
         )
         userDeletedPaths.remove(row.canonicalPath)

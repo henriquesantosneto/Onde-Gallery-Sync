@@ -721,7 +721,7 @@ private fun connectionHeadline(mode: SyncMode, coordinator: SyncCoordinator): St
         ?: "Dropbox — escolha a pasta em Ajustes"
     SyncMode.ONEDRIVE_FOLDER -> "Modo legado: pasta local (migre para Graph em Ajustes)"
     SyncMode.ONEDRIVE_LOCAL_MIRROR -> "Modo legado: espelho em Pictures (migre para Graph em Ajustes)"
-    SyncMode.LOCAL_ONLY -> "Somente galeria local — conecte OneDrive em Ajustes"
+    SyncMode.LOCAL_ONLY -> "Somente galeria local — conecte uma nuvem em Ajustes"
 }
 
 private fun cloudStateLabel(state: CloudSyncState): String = when (state) {

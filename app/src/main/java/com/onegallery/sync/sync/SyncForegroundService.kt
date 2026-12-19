@@ -27,13 +27,11 @@ class SyncForegroundService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        promote(syncNotificationMessage())
+        promote(syncNotificationMessage(null))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val message = intent?.getStringExtra(EXTRA_MESSAGE)
-            ?: syncNotificationMessage()
-        promote(message)
+        promote(syncNotificationMessage(intent?.getStringExtra(EXTRA_MESSAGE)))
         if (!foregroundReady.get()) {
             return START_NOT_STICKY
         }
@@ -69,12 +67,14 @@ class SyncForegroundService : Service() {
         super.onDestroy()
     }
 
-    private fun syncNotificationMessage(): String {
+    private fun syncNotificationMessage(requested: String?): String {
+        val thumbnails = getString(R.string.sync_notification_thumbnails_message)
+        if (requested == thumbnails) return thumbnails
         val prefs = (application as? OneGalleryApplication)?.syncPreferencesOrNull()
         if (prefs != null) {
             return prefs.syncMode.syncingMessage()
         }
-        return getString(R.string.sync_notification_message)
+        return requested?.takeIf { it.isNotBlank() } ?: getString(R.string.sync_notification_message)
     }
 
     private fun promote(message: String) {

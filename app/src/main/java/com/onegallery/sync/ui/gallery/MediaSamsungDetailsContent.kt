@@ -38,7 +38,7 @@ suspend fun loadMediaDetailInfos(
         val entity = syncCoordinator.getMetadata(path) ?: return@mapNotNull null
         val display = displayItems.find { it.canonicalPath == path }
             ?: GalleryMapper.toDisplayItem(entity, mediaCacheRepository)
-        buildMediaDetailInfo(entity, display, context)
+        buildMediaDetailInfo(entity, display, context, syncCoordinator.cloudServiceName())
     }
 }
 
