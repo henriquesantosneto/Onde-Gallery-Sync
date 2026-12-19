@@ -47,7 +47,7 @@ O sync começa pelo que já está no aparelho, antes da validação da nuvem.
 - Caminhos WhatsApp e pastas do usuário são normalizados em `SyncPaths`.
 - GPS e data de captura locais entram nessa indexação.
 - Em seguida o app gera as miniaturas que o aparelho já consegue criar. Essa etapa se chama **Miniaturas locais no cache…** e mostra percentual.
-- Depois completa, só no aparelho, a data de captura e o GPS que ainda faltarem. A nuvem entra só quando essa geração local termina.
+- Depois completa, só no aparelho, a data de captura e o GPS que ainda faltarem. Cada arquivo local é lido uma vez nessa passagem. Se o arquivo não tiver GPS, o índice segue sem coordenadas e a nuvem entra em seguida. A contagem mostra quantos arquivos já foram lidos, sem passar do total.
 
 ### 2. Preparação (`PREPARING`)
 

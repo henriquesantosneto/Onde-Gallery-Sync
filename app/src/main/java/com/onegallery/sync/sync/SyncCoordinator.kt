@@ -4327,14 +4327,18 @@ class SyncCoordinator(
     private suspend fun publishFullPendingGpsQueueToUi(localOnly: Boolean = false): Int {
         if (!shouldPublishSyncActivityUi()) return 0
         val rows = allPendingGpsEntitiesForUi(localOnly)
-        val total = rows.size
+        publishGpsQueueRows(rows)
+        return rows.size
+    }
+
+    private suspend fun publishGpsQueueRows(rows: List<SyncMetadataEntity>) {
+        if (!shouldPublishSyncActivityUi()) return
         val capped = if (rows.size > GPS_RUN_QUEUE_UI_CAP) {
             rows.take(GPS_RUN_QUEUE_UI_CAP)
         } else {
             rows
         }
         setRunQueueFromEntities(capped, gpsQueue = true)
-        return total
     }
 
     private fun gpsQueueStatusLabel(row: SyncMetadataEntity): String {
@@ -5434,12 +5438,14 @@ class SyncCoordinator(
         }
         var totalIndexed = 0
         var totalAnalyzed = 0
-        var hitLimit = false
+        val attemptedPaths = HashSet<String>()
         try {
             repeat(maxRounds) {
-                if (countIndexedMissingGps(localOnly) == 0) return@repeat
+                val pending = allPendingGpsEntitiesForUi(localOnly)
+                    .filter { it.canonicalPath !in attemptedPaths }
+                if (pending.isEmpty()) return@repeat
                 if (_state.value.runQueue.isEmpty()) {
-                    publishFullPendingGpsQueueToUi(localOnly)
+                    publishGpsQueueRows(pending)
                 }
                 val outcome = backfillMissingGpsLocationsOnce(
                     maxLocalProbesPerRun = GPS_LOCAL_BATCH,
@@ -5447,29 +5453,26 @@ class SyncCoordinator(
                     globalTotalAtStart = globalTotalAtStart,
                     analyzedBeforeBatch = totalAnalyzed,
                     localOnly = localOnly,
+                    skipPaths = attemptedPaths,
                 )
+                attemptedPaths.addAll(outcome.attemptedPaths)
                 totalIndexed += outcome.indexed
-                totalAnalyzed += outcome.probesAttempted
-                hitLimit = hitLimit || outcome.hitProbeLimit
-                if (!outcome.hitProbeLimit && outcome.probesAttempted == 0) return@repeat
+                totalAnalyzed = attemptedPaths.size.coerceAtMost(globalTotalAtStart)
+                if (outcome.probesAttempted == 0) return@repeat
             }
             if (totalIndexed > 0 || totalAnalyzed > 0) {
-                val remaining = countIndexedMissingGps(localOnly)
-                val queueLeft = _state.value.runQueue.size
-                val suffix = when {
-                    remaining > 0 && hitLimit ->
-                        " · $remaining ainda sem GPS no índice (sincronize de novo ou permissão de mídia)."
-                    remaining > 0 ->
-                        " · $remaining sem GPS nos arquivos ou na nuvem."
-                    else -> "."
+                val withoutGps = (globalTotalAtStart - totalIndexed).coerceAtLeast(0)
+                val suffix = if (withoutGps > 0) {
+                    " · $withoutGps sem GPS no arquivo."
+                } else {
+                    "."
                 }
                 setSyncProgress(
                     SyncProgressPhase.BACKFILL_GPS,
                     "Localização GPS",
                     "$totalAnalyzed/$globalTotalAtStart analisados · " +
-                        "$totalIndexed com GPS · " +
-                        (if (queueLeft > 0) "~$queueLeft ainda na fila · " else "") +
-                        suffix.trim(),
+                        "$totalIndexed com GPS" +
+                        suffix,
                     done = totalAnalyzed,
                     total = globalTotalAtStart,
                 )
@@ -5484,6 +5487,7 @@ class SyncCoordinator(
         val indexed: Int,
         val hitProbeLimit: Boolean,
         val probesAttempted: Int,
+        val attemptedPaths: Set<String> = emptySet(),
     )
 
     private data class GpsBackfillWorkItem(
@@ -5537,8 +5541,10 @@ class SyncCoordinator(
         globalTotalAtStart: Int = 0,
         analyzedBeforeBatch: Int = 0,
         localOnly: Boolean = false,
+        skipPaths: Set<String> = emptySet(),
     ): GpsBackfillBatchOutcome {
         val rows = allPendingGpsEntitiesForUi(localOnly)
+            .filter { it.canonicalPath !in skipPaths }
         if (rows.isEmpty()) return GpsBackfillBatchOutcome(0, false, 0)
         val sorted = rows.sortedWith(gpsBackfillComparator)
         val startCursor = syncPreferences.gpsBackfillCursor % sorted.size
@@ -5577,18 +5583,18 @@ class SyncCoordinator(
                                 },
                             )
                             val index = analyzedCount.incrementAndGet()
-                            val analyzedOverall = analyzedBeforeBatch + index
-                            val queueLeft = _state.value.runQueue.size
+                            val totalLabel = globalTotalAtStart.takeIf { it > 0 } ?: rows.size
+                            val analyzedOverall = (analyzedBeforeBatch + index).coerceAtMost(totalLabel)
+                            val remaining = (totalLabel - analyzedOverall).coerceAtLeast(0)
                             if ((index % 8 == 0 || index == candidates) &&
                                 (_state.value.isRunning || shouldPublishSyncActivityUi())
                             ) {
-                                val totalLabel = globalTotalAtStart.takeIf { it > 0 } ?: rows.size
                                 setSyncProgress(
                                     SyncProgressPhase.BACKFILL_GPS,
                                     "Indexando localização (GPS)…",
                                     "$analyzedOverall/$totalLabel analisados · " +
                                         "${indexedCount.get()} com GPS · " +
-                                        "~$queueLeft na fila · " +
+                                        "faltam $remaining · " +
                                         "até $PARALLEL_GPS_BACKFILL em paralelo.",
                                     alsoUpdateLastMessage = false,
                                     done = analyzedOverall,
@@ -5625,7 +5631,12 @@ class SyncCoordinator(
         val probesAttempted = work.size
         val hitLimit = localProbes >= maxLocalProbesPerRun ||
             (maxCloudProbesPerRun > 0 && cloudProbes >= maxCloudProbesPerRun)
-        return GpsBackfillBatchOutcome(indexed, hitLimit, probesAttempted)
+        return GpsBackfillBatchOutcome(
+            indexed = indexed,
+            hitProbeLimit = hitLimit,
+            probesAttempted = probesAttempted,
+            attemptedPaths = work.map { it.row.canonicalPath }.toSet(),
+        )
     }
 
     private enum class GpsBackfillProbeKind {
