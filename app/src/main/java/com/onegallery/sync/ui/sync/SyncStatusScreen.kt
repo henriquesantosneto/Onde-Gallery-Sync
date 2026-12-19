@@ -192,7 +192,12 @@ fun SyncStatusScreen(
                                 )
                             }
                             val syncPercent = coordinatorState.syncProgressPercent
-                            if (coordinatorState.isRunning && syncPercent != null) {
+                            val showPercent = syncPercent != null && (
+                                coordinatorState.isRunning ||
+                                    coordinatorState.prefetchingThumbnails ||
+                                    coordinatorState.progressPhase != SyncProgressPhase.IDLE
+                                )
+                            if (showPercent && syncPercent != null) {
                                 Text(
                                     syncProgressStatusText(
                                         coordinatorState.currentSyncOperationName(),

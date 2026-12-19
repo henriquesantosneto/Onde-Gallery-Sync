@@ -33,6 +33,8 @@ internal interface ThumbnailPrefetchHost {
         headline: String,
         detail: String,
         alsoUpdateLastMessage: Boolean = true,
+        done: Int? = null,
+        total: Int? = null,
     )
     suspend fun missingThumbnailCountForProgress(): Int
     fun thumbnailOperationLabel(row: SyncMetadataEntity): String
@@ -102,6 +104,8 @@ internal class ThumbnailPrefetchRunner(
                     "$globalDone/$globalTotalAtStart · faltam ~$remaining · leva ${index + 1}/${chunks.size} ok · " +
                         "preparando próxima…",
                     alsoUpdateLastMessage = false,
+                    done = globalDone,
+                    total = globalTotalAtStart,
                 )
             }
         }
@@ -226,6 +230,8 @@ internal class ThumbnailPrefetchRunner(
                                             cloudSourcesOnly,
                                         ),
                                     alsoUpdateLastMessage = false,
+                                    done = globalDone,
+                                    total = globalTotalAtStart,
                                 )
                             }
                             if (hit) 1 else 0

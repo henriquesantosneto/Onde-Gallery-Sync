@@ -27,6 +27,14 @@ class SyncOverallProgressTest {
     }
 
     @Test
+    fun previewDownloadHasItsOwnPercent() {
+        assertEquals(0, operationProgressPercent(SyncProgressPhase.PREFETCH_THUMBNAILS, 0, 40))
+        assertEquals(50, operationProgressPercent(SyncProgressPhase.PREFETCH_THUMBNAILS, 20, 40))
+        assertEquals(99, operationProgressPercent(SyncProgressPhase.PREFETCH_THUMBNAILS, 40, 40))
+        assertNull(operationProgressPercent(SyncProgressPhase.RECONCILING_LOCAL, 1, 2))
+    }
+
+    @Test
     fun statusTextKeepsOperationAndPercent() {
         assertEquals(
             "Enviando para Dropbox… 42%",

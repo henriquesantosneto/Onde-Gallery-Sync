@@ -40,6 +40,27 @@ internal fun reconcileComparePercent(done: Int, total: Int): Int {
     return (36 + (68 - 36) * fraction).toInt().coerceIn(36, 68)
 }
 
+/**
+ * Percentual da operação em curso (preview, GPS, data de captura).
+ * Essas fases seguem depois do sync e usam a própria contagem.
+ */
+internal fun operationProgressPercent(
+    phase: SyncProgressPhase,
+    done: Int?,
+    total: Int?,
+): Int? {
+    val counted = when (phase) {
+        SyncProgressPhase.PREFETCH_THUMBNAILS,
+        SyncProgressPhase.BACKFILL_GPS,
+        SyncProgressPhase.BACKFILL_CAPTURE_DATE,
+        -> true
+        else -> false
+    }
+    if (!counted) return null
+    if (done == null || total == null || total <= 0) return 0
+    return ((done * 100L) / total).toInt().coerceIn(0, 99)
+}
+
 /** Texto da notificação e da tela Sync: operação genérica e percentual. */
 internal fun syncProgressStatusText(operation: String, percent: Int?): String {
     val name = operation.trim().ifBlank { "Sincronizando…" }

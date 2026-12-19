@@ -481,12 +481,15 @@ class SyncCoordinator(
     ) {
         if (syncCancelRequested.get()) return
         if (syncEpoch.get() != uiEpoch.get()) return
-        val computed = percentOverride ?: syncOverallPercent(phase, done, total)
+        val operationPercent = operationProgressPercent(phase, done, total)
+        val computed = percentOverride ?: operationPercent ?: syncOverallPercent(phase, done, total)
         var statusChanged = false
         _state.update { state ->
-            val nextPercent = computed?.let { value ->
-                maxOf(state.syncProgressPercent ?: 0, value)
-            } ?: state.syncProgressPercent
+            val nextPercent = when {
+                operationPercent != null -> operationPercent
+                computed != null -> maxOf(state.syncProgressPercent ?: 0, computed)
+                else -> state.syncProgressPercent
+            }
             statusChanged = nextPercent != state.syncProgressPercent ||
                 headline != state.activityHeadline
             state.copy(
@@ -5187,6 +5190,8 @@ class SyncCoordinator(
                                         "leva $index/$candidates · " +
                                         "até $PARALLEL_GPS_BACKFILL em paralelo.",
                                     alsoUpdateLastMessage = false,
+                                    done = analyzedOverall,
+                                    total = totalLabel,
                                 )
                             }
                             val resolved = when (item.probeKind) {
@@ -5293,12 +5298,14 @@ class SyncCoordinator(
                 if (index % 16 == 0) {
                     ensureNotCancelled()
                     coroutineContext.ensureActive()
-                    if (_state.value.isRunning) {
+                    if (_state.value.isRunning || shouldPublishSyncActivityUi()) {
                         setSyncProgress(
                             SyncProgressPhase.BACKFILL_CAPTURE_DATE,
                             "Indexando data de captura…",
                             "Analisados $index/$candidates · $indexed datas encontradas · " +
                                 "nuvem $cloudProbes/${maxCloudProbesPerRun}.",
+                            done = index,
+                            total = candidates,
                             alsoUpdateLastMessage = false,
                         )
                     }
@@ -5781,6 +5788,24 @@ class SyncCoordinator(
             alsoUpdateLastMessage: Boolean,
         ) {
             this@SyncCoordinator.setSyncProgress(phase, headline, detail, alsoUpdateLastMessage)
+        }
+
+        override suspend fun setSyncProgress(
+            phase: SyncProgressPhase,
+            headline: String,
+            detail: String,
+            alsoUpdateLastMessage: Boolean,
+            done: Int?,
+            total: Int?,
+        ) {
+            this@SyncCoordinator.setSyncProgress(
+                phase,
+                headline,
+                detail,
+                alsoUpdateLastMessage,
+                done,
+                total,
+            )
         }
 
         override suspend fun missingThumbnailCountForProgress(): Int =
