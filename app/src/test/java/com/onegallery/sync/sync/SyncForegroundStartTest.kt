@@ -82,6 +82,20 @@ class SyncForegroundStartTest {
     fun notification_onlyWhileSyncOrItsWorker() {
         assertTrue(shouldHoldSyncNotification(syncRunning = true, syncWorkerSession = false))
         assertTrue(shouldHoldSyncNotification(syncRunning = false, syncWorkerSession = true))
+        assertTrue(
+            shouldHoldSyncNotification(
+                syncRunning = false,
+                syncWorkerSession = false,
+                prefetchingThumbnails = true,
+            ),
+        )
+        assertTrue(
+            shouldHoldSyncNotification(
+                syncRunning = false,
+                syncWorkerSession = false,
+                indexingCaptureDate = true,
+            ),
+        )
         assertFalse(shouldHoldSyncNotification(syncRunning = false, syncWorkerSession = false))
     }
 

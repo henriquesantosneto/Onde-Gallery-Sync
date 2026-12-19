@@ -126,13 +126,15 @@ data class SyncUiState(
     val prefetchingThumbnails: Boolean = false,
     /** Jobs gerenciados / prefetch em 2º plano ainda sem flag de UI. */
     val extraCancellableWork: Boolean = false,
+    /** Leitura de data de captura depois do sync. */
+    val indexingCaptureDate: Boolean = false,
 ) {
     /**
-     * Sync, jobs gerenciados ou download de preview em curso.
+     * Sync, jobs gerenciados, preview ou data de captura em curso.
      * Enquanto isso a tela fica em rodando e **Sincronizar agora** espera.
      */
     val isSyncBusy: Boolean
-        get() = isRunning || extraCancellableWork || prefetchingThumbnails
+        get() = isRunning || extraCancellableWork || prefetchingThumbnails || indexingCaptureDate
 
     /** Operação em curso: transferência atual, ou a fase do sync. */
     fun currentSyncOperationName(): String {
@@ -810,6 +812,7 @@ class SyncCoordinator(
             return Result.failure(denied.exceptionOrNull() ?: IllegalStateException("Sync pausado"))
         }
         return longTaskMutex.withLock {
+            withSyncForeground {
             withContext(Dispatchers.Default) {
                 try {
                     prepareSyncSession(userInitiated)
@@ -818,15 +821,18 @@ class SyncCoordinator(
                 }
                 runCatching {
                     bindActiveLongTaskJob()
+                    uiEpoch.set(syncEpoch.get())
                     _state.value = _state.value.copy(
                         isRunning = true,
                         progressPhase = SyncProgressPhase.SANITIZING_INDEX,
                         activityHeadline = "Verificando índice da galeria…",
-                        activityDetail = "",
+                        activityDetail = "Lendo o aparelho e conferindo entradas órfãs.",
                         lastMessage = "Verificando índice da galeria…",
+                        syncProgressPercent = 1,
                         runQueue = emptyList(),
                         activeItems = emptyList(),
                     )
+                    refreshSyncNotification()
                     val rebuilt = applyPendingIndexRebuildIfNeeded()
                     val items = localMediaRepository.loadAllMedia()
                     indexPassLocalItemsById = items.associateBy { it.id }
@@ -835,6 +841,12 @@ class SyncCoordinator(
                     val seenPaths = indexPass.seenPaths
                     reconcileMissingLocalItems(seenPaths)
                     healAllStaleLocalCopyMetadata()
+                    setSyncProgress(
+                        SyncProgressPhase.SANITIZING_INDEX,
+                        "Verificando índice da galeria…",
+                        "Conferindo a pasta na nuvem.",
+                        percentOverride = 60,
+                    )
                     val remoteListingAvailable: Boolean
                     val remotePaths: Set<String> = when (syncPreferences.syncMode) {
                         SyncMode.LOCAL_ONLY -> {
@@ -862,6 +874,7 @@ class SyncCoordinator(
                         progressPhase = SyncProgressPhase.IDLE,
                         activityHeadline = "",
                         activityDetail = "",
+                        syncProgressPercent = null,
                         lastMessage = buildSanitizeMessage(rebuilt, sanitized),
                     )
                     sanitized.copy(fullRebuild = rebuilt || sanitized.fullRebuild)
@@ -875,6 +888,7 @@ class SyncCoordinator(
                         progressPhase = SyncProgressPhase.IDLE,
                         activityHeadline = "",
                         activityDetail = "",
+                        syncProgressPercent = null,
                         lastMessage = when {
                             cancelled -> cancellationResultMessage()
                             else -> error.message ?: "Falha na manutenção do índice."
@@ -884,6 +898,7 @@ class SyncCoordinator(
                         resetSyncCancel()
                     }
                 }
+            }
             }
         }
     }
@@ -1097,7 +1112,16 @@ class SyncCoordinator(
      * sistema fecha o app se a thread principal estiver ocupada.
      */
     fun holdForegroundIfBackgrounded(message: String? = null) {
-        if (!shouldHoldSyncNotification(_state.value.isRunning, syncWorkerSession.get())) return
+        val ui = _state.value
+        if (!shouldHoldSyncNotification(
+                ui.isRunning,
+                syncWorkerSession.get(),
+                ui.prefetchingThumbnails,
+                ui.indexingCaptureDate,
+            )
+        ) {
+            return
+        }
         if (!shouldStartForegroundKeepAlive(
                 appInForeground = appForegroundState.isInForeground(),
                 alreadyTracked = uiBackgroundKeepAlive.get(),
@@ -1110,19 +1134,28 @@ class SyncCoordinator(
     }
 
     fun releaseForegroundIfIdle() {
-        if (_state.value.isRunning) return
-        if (syncWorkerSession.get()) return
+        if (holdsLongOperationNotification()) return
         releaseUiBackgroundKeepAlive()
         dismissIdleSyncNotification()
     }
 
     /** Tira notificação que ficou de um processo anterior, se o sync já não está rodando. */
     fun dismissIdleSyncNotification() {
-        if (_state.value.isRunning || syncWorkerSession.get() || foregroundGuard.holdsForeground()) return
+        if (holdsLongOperationNotification() || foregroundGuard.holdsForeground()) return
         SyncForegroundService.stop(appContext) {
-            !_state.value.isRunning && !syncWorkerSession.get() && !foregroundGuard.holdsForeground()
+            !holdsLongOperationNotification() && !foregroundGuard.holdsForeground()
         }
         SyncForegroundNotifications.cancel(appContext)
+    }
+
+    private fun holdsLongOperationNotification(): Boolean {
+        val ui = _state.value
+        return shouldHoldSyncNotification(
+            ui.isRunning,
+            syncWorkerSession.get(),
+            ui.prefetchingThumbnails,
+            ui.indexingCaptureDate,
+        )
     }
 
     private fun releaseUiBackgroundKeepAlive() {
@@ -1132,12 +1165,11 @@ class SyncCoordinator(
     }
 
     private suspend inline fun <T> withSyncForeground(crossinline block: suspend () -> T): T {
-        val holdNow = !appForegroundState.isInForeground()
-        if (holdNow) foregroundGuard.enter()
+        foregroundGuard.enter(syncNotificationStatusText())
         return try {
             block()
         } finally {
-            if (holdNow) foregroundGuard.leave()
+            foregroundGuard.leave()
             if (!syncWorkerSession.get()) {
                 releaseUiBackgroundKeepAlive()
             }
@@ -1434,7 +1466,9 @@ class SyncCoordinator(
     }
 
     private fun shouldPublishSyncActivityUi(): Boolean =
-        _state.value.isRunning || _state.value.prefetchingThumbnails
+        _state.value.isRunning ||
+            _state.value.prefetchingThumbnails ||
+            _state.value.indexingCaptureDate
 
     private fun refreshThumbnailPrefetchUiFlag() {
         val active = bulkThumbnailPrefetchDepth.get() > 0
@@ -1470,13 +1504,18 @@ class SyncCoordinator(
     }
 
     private suspend inline fun <T> withThumbnailPrefetchUi(block: suspend () -> T): T {
-        bulkThumbnailPrefetchDepth.incrementAndGet()
+        val outermost = bulkThumbnailPrefetchDepth.getAndIncrement() == 0
         refreshThumbnailPrefetchUiFlag()
+        if (outermost) foregroundGuard.enter(syncNotificationStatusText())
         try {
             return block()
         } finally {
             bulkThumbnailPrefetchDepth.decrementAndGet()
             refreshThumbnailPrefetchUiFlag()
+            if (outermost) {
+                foregroundGuard.leave()
+                releaseForegroundIfIdle()
+            }
         }
     }
 
@@ -5452,7 +5491,7 @@ class SyncCoordinator(
         }
     }
 
-    /** Data de captura depois que o status do sync já soltou. Não reabre o sincronismo. */
+    /** Data de captura depois que o status do sync já soltou. */
     private fun scheduleCaptureTimeBackfillAfterSync() {
         val scope = backgroundScope ?: return
         scope.launch {
@@ -5462,7 +5501,47 @@ class SyncCoordinator(
                 if (!longTaskMutex.tryLock()) return@repeat
                 try {
                     if (_state.value.isRunning) return@launch
-                    backfillMissingCaptureTimes()
+                    _state.update {
+                        it.copy(
+                            indexingCaptureDate = true,
+                            progressPhase = SyncProgressPhase.BACKFILL_CAPTURE_DATE,
+                            activityHeadline = "Indexando data de captura…",
+                            activityDetail = "Lendo a data das fotos e dos vídeos.",
+                            syncProgressPercent = 0,
+                        )
+                    }
+                    foregroundGuard.enter(syncNotificationStatusText())
+                    try {
+                        backfillMissingCaptureTimes()
+                    } finally {
+                        foregroundGuard.leave()
+                        _state.update {
+                            it.copy(
+                                indexingCaptureDate = false,
+                                progressPhase = if (it.isRunning || it.prefetchingThumbnails) {
+                                    it.progressPhase
+                                } else {
+                                    SyncProgressPhase.IDLE
+                                },
+                                activityHeadline = if (it.isRunning || it.prefetchingThumbnails) {
+                                    it.activityHeadline
+                                } else {
+                                    ""
+                                },
+                                activityDetail = if (it.isRunning || it.prefetchingThumbnails) {
+                                    it.activityDetail
+                                } else {
+                                    ""
+                                },
+                                syncProgressPercent = if (it.isRunning || it.prefetchingThumbnails) {
+                                    it.syncProgressPercent
+                                } else {
+                                    null
+                                },
+                            )
+                        }
+                        releaseForegroundIfIdle()
+                    }
                 } finally {
                     longTaskMutex.unlock()
                 }

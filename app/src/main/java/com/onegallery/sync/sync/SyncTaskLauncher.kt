@@ -45,11 +45,7 @@ class SyncTaskLauncher(
     ) {
         launchManaged {
             coordinator.connectGraphSyncFolder(itemId, driveRelativePath, label)
-            if (userInitiated) {
-                BackgroundSyncScheduler.enqueueUserRequestedSync(app, app.syncPreferences)
-            } else {
-                BackgroundSyncScheduler.enqueueSyncSoon(app, app.syncPreferences, delaySeconds = 0L)
-            }
+            startSyncAfterFolderChoice(userInitiated)
         }
     }
 
@@ -60,11 +56,18 @@ class SyncTaskLauncher(
     ) {
         launchManaged {
             coordinator.connectDropboxSyncFolder(path, label)
-            if (userInitiated) {
-                BackgroundSyncScheduler.enqueueUserRequestedSync(app, app.syncPreferences)
-            } else {
-                BackgroundSyncScheduler.enqueueSyncSoon(app, app.syncPreferences, delaySeconds = 0L)
-            }
+            startSyncAfterFolderChoice(userInitiated)
+        }
+    }
+
+    private suspend fun startSyncAfterFolderChoice(userInitiated: Boolean) {
+        if (userInitiated && app.appForegroundState.isInForeground()) {
+            BackgroundSyncScheduler.enqueueRunningSyncHandoff(app, app.syncPreferences)
+            coordinator.runBidirectionalSync(userInitiated = true)
+        } else if (userInitiated) {
+            BackgroundSyncScheduler.enqueueUserRequestedSync(app, app.syncPreferences)
+        } else {
+            BackgroundSyncScheduler.enqueueSyncSoon(app, app.syncPreferences, delaySeconds = 0L)
         }
     }
 

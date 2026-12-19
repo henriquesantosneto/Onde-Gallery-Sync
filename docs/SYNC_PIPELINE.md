@@ -9,7 +9,7 @@ O motor central é `SyncCoordinator` (`app/src/main/java/com/onegallery/sync/syn
 | `runBidirectionalSync(userInitiated)` | Sync completo aparelho ↔ nuvem |
 | `resetSyncIndexForFreshStart` | Zera o índice e o cache; a tela e a notificação mostram **Zerando índice…** com percentual |
 | `indexLocalLibrary()` | Só reindexar MediaStore → Room |
-| Miniaturas e data de captura | O preview em curso mantém a tela em rodando. A data de captura segue depois que o status do sync encerra |
+| Miniaturas e data de captura | Preview e data de captura mantêm a tela em rodando e a notificação até terminarem |
 | `ensureThumbnailCached(path)` | Uma miniatura (grade, detalhe, prefetch) |
 | `downloadOriginalOnDemand` / `recallOriginalToDevice` | Original completo |
 | `resolvePendingDelete` / `requestDelete` | Propagação de exclusões após confirmação |
@@ -37,7 +37,7 @@ flowchart TD
 ### 1. Preparação (`PREPARING`)
 
 - Verifica modo configurado (`SyncMode`), sessão da nuvem ativa (Graph ou Dropbox), rede, política **só Wi‑Fi** e a regra de bateria (ligada por padrão, **30%**, ajustável nos Ajustes; com o carregador ligado o sync segue).
-- `SyncForegroundGuard` mostra a notificação de sincronizando só enquanto esse sync está em andamento. O texto traz a operação genérica em curso e o percentual, de 0 a 99, sem o nome do arquivo. A tela Sync mostra a mesma linha com uma barra. Baixar preview, GPS e data de captura mostram o percentual do total geral da operação. Ao terminar, a notificação sai; as miniaturas seguem depois, sem ela.
+- `SyncForegroundGuard` mostra a notificação enquanto o sync, o preview ou a data de captura estão em andamento. O texto traz a operação genérica em curso e o percentual, de 0 a 99, sem o nome do arquivo. A tela Sync mostra a mesma linha com uma barra. Baixar preview, GPS e data de captura mostram o percentual do total geral da operação.
 - Flush de exclusões legadas pendentes, rebuild de índice se a pasta raiz na nuvem mudou.
 
 ### 2. Indexação local (`INDEXING_LOCAL`)
@@ -90,7 +90,7 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 
 1. Exclusões já confirmadas que ainda estavam na fila são aplicadas.
 2. A leva de miniaturas (fotos locais, vídeos locais, nuvem, capas) e a contagem do que falta seguem com a tela em rodando, até o preview terminar.
-3. **`backfillMissingCaptureTimes`**: ordenação por data de captura, também depois do status livre.
+3. **`backfillMissingCaptureTimes`**: ordenação por data de captura, com status, percentual e notificação.
 4. O sync já lê o GPS local na indexação, quando o item ainda não tem coordenadas. A leitura de GPS nos arquivos da nuvem fica em `refreshPhotoLocations` (`BACKFILL_GPS`, até 48 passagens). A tela Sync hoje não mostra um botão separado para essa leitura; o texto de fim de sync ainda cita “indexar GPS”.
 
 ## UI de progresso (tela Sync)

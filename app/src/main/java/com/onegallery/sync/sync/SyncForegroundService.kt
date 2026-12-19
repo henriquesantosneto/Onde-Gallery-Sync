@@ -58,8 +58,11 @@ class SyncForegroundService : Service() {
 
     override fun onTimeout(startId: Int) {
         val app = applicationContext as? OneGalleryApplication
-        val running = app?.syncCoordinator?.state?.value?.isRunning == true
-        if (app != null && running) {
+        val ui = app?.syncCoordinator?.state?.value
+        val running = ui?.isRunning == true ||
+            ui?.prefetchingThumbnails == true ||
+            ui?.indexingCaptureDate == true
+        if (app != null && ui?.isRunning == true) {
             BackgroundSyncScheduler.enqueueRunningSyncHandoff(app, app.syncPreferences)
         }
         shutdown(removeNotification = !running)
@@ -194,11 +197,13 @@ class SyncForegroundService : Service() {
  * (ForegroundServiceDidNotStartInTimeException). Com a tela visível o processo já vive;
  * em segundo plano o [SyncForegroundService] promove dentro do onStartCommand.
  */
-/** A notificação de sincronizando só acompanha o sync, ou o worker que vai iniciá-lo. */
+/** A notificação acompanha o sync, o worker, o preview e a data de captura. */
 internal fun shouldHoldSyncNotification(
     syncRunning: Boolean,
     syncWorkerSession: Boolean,
-): Boolean = syncRunning || syncWorkerSession
+    prefetchingThumbnails: Boolean = false,
+    indexingCaptureDate: Boolean = false,
+): Boolean = syncRunning || syncWorkerSession || prefetchingThumbnails || indexingCaptureDate
 
 internal fun shouldStartForegroundKeepAlive(
     appInForeground: Boolean,
