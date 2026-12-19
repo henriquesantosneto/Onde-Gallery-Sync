@@ -25,7 +25,7 @@ class SyncWorker(
         }
         val userInitiated = inputData.getBoolean(KEY_USER_INITIATED, false)
         val handoff = inputData.getBoolean(KEY_HANDOFF, false)
-        if (!userInitiated && app.syncCoordinator.syncWorkProtected()) {
+        if (!userInitiated && app.syncCoordinator.state.value.isRunning) {
             return Result.success()
         }
         app.syncCoordinator.setWorkerForegroundSession(true)

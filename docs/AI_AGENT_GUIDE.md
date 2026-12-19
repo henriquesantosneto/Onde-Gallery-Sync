@@ -22,7 +22,7 @@ Graph / Dropbox / SAF ├──► SyncCoordinator ──► sync_metadata (Room
 | Invariante | Implementação |
 |------------|----------------|
 | Um pipeline longo principal | `SyncCoordinator.longTaskMutex` |
-| Auto-sync não compete | `shouldDeferAutomaticBidirectionalSync()` — usado por `SyncWorker` e `runBidirectionalSync` |
+| Auto-sync não compete | `shouldDeferAutomaticBidirectionalSync()` — usado por `SyncWorker` e `runBidirectionalSync`. Miniaturas em andamento não fazem o worker desistir; o sync espera o mutex. |
 | Intervalo mínimo auto bidirecional | `SyncPreferences.AUTO_BIDIRECTIONAL_MIN_INTERVAL_MS` (12 min) |
 | Cooldown pós-cancelamento | `CANCEL_COOLDOWN_MS` |
 | Fim do sync | Envio, download e índice encerram `isRunning`. Preview e data de captura seguem no mesmo processo (`groupedSyncProcess`). Enquanto as miniaturas baixam, `thumbnailWorkActive` também mantém `isSyncBusy`. A tela fica em rodando, a notificação mostra o percentual do processo inteiro e **Sincronizar agora** espera. |

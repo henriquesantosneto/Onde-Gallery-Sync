@@ -38,6 +38,9 @@ Manter o índice `sync_metadata` alinhado com o MediaStore e com a nuvem ativa (
 - `isAutoSyncPaused()` (usuário pausou)
 - `shouldDeferBackgroundSyncByTime()` (cooldown pós-cancelamento / intervalo mínimo entre auto-sync)
 - regra de bateria ligada e nível no percentual dos Ajustes ou abaixo, sem carregar (`pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, padrão 30%)
+- um sincronismo bidirecional já em andamento (`isRunning`)
+
+Miniaturas em andamento, com a notificação ainda visível, não impedem o próximo sync automático. O sync espera o mutex e começa quando a leva atual solta.
 
 ## Boot e atualização do app
 

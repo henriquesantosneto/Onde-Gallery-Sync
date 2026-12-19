@@ -5211,6 +5211,13 @@ class SyncCoordinator(
                         )
                     }
                 }
+                if (groupedSyncProcess &&
+                    !_state.value.isRunning &&
+                    !_state.value.indexingCaptureDate &&
+                    countIndexedMissingThumbnails() == 0
+                ) {
+                    endGroupedSyncProcess()
+                }
                 releaseForegroundIfIdle()
                 refreshExtraCancellableWork()
                 if (keepGoingInBackground) {
