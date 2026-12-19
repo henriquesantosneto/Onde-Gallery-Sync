@@ -58,7 +58,7 @@ A grade usa a última lista já montada e, em seguida, o índice do Room. Nessa 
 
 ## Abrir a foto
 
-O toque abre a foto já no tamanho em que ela cabe na tela. A pinça na grade não impede o toque seguinte de abrir. A pinça na foto amplia, e o deslize horizontal troca para a foto ao lado (o mesmo dia, mês ou álbum que estava aberto). Uma exclusão sai da grade na hora e não volta por uma lista antiga. A faixa só começa a buscar miniaturas depois que a foto já abriu.
+O toque abre a foto já no tamanho em que ela cabe na tela. A pinça na grade não impede o toque seguinte de abrir. A pinça na foto amplia, e o deslize horizontal troca para a foto ao lado (o mesmo dia, mês ou álbum que estava aberto). Uma exclusão sai da grade na hora, inclusive quando a biblioteca é grande e a lista ainda está sendo remontada, e não volta por uma lista antiga. A faixa só começa a buscar miniaturas depois que a foto já abriu.
 
 ## Rolagem da grade
 

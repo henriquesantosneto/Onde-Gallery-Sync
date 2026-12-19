@@ -167,10 +167,23 @@ fun GalleryScreen(
             )
         }
     }
-    val fullBrowseGridItems = when {
+    val resolvedBrowseGridItems = when {
         !sortOffMainThread -> inlineBrowseGridItems.orEmpty()
         deferredBrowseGridItems != null -> deferredBrowseGridItems!!
         else -> libraryForGrid
+    }
+    // Biblioteca grande recalcula a lista fora da tela. A exclusão já saiu da publicação
+    // e não pode esperar esse recálculo para sumir da grade.
+    val fullBrowseGridItems = if (gridFrame.libraryItems.isEmpty()) {
+        resolvedBrowseGridItems
+    } else {
+        val published = HashSet<String>(gridFrame.libraryItems.size)
+        for (item in gridFrame.libraryItems) published.add(item.canonicalPath)
+        if (resolvedBrowseGridItems.all { it.canonicalPath in published }) {
+            resolvedBrowseGridItems
+        } else {
+            resolvedBrowseGridItems.filter { it.canonicalPath in published }
+        }
     }
     val gridItems = remember(fullBrowseGridItems, state.gridWindowLimit) {
         fullBrowseGridItems.take(state.gridWindowLimit)

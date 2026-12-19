@@ -3230,10 +3230,11 @@ class SyncCoordinator(
 
     private fun deleteLocalFilesWithAllFilesAccess(rows: List<SyncMetadataEntity>) {
         rows.forEach { row ->
-            val item = row.localMediaId?.let { localMediaRepository.findById(it) } ?: return@forEach
-            val rel = item.relativePath?.trim('/') ?: return@forEach
+            val rel = row.localGalleryRelativePath?.trim('/')?.takeIf { it.isNotEmpty() }
+                ?: row.localMediaId?.let { localMediaRepository.findById(it)?.relativePath?.trim('/') }
+                ?: return@forEach
             val file = android.os.Environment.getExternalStorageDirectory()
-                .resolve("$rel/${item.displayName}")
+                .resolve("$rel/${row.displayName}")
             runCatching {
                 if (file.isFile) file.delete()
             }
