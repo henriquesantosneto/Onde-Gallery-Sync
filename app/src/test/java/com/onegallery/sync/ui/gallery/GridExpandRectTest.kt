@@ -45,4 +45,24 @@ class GridExpandRectTest {
         assertEquals(155f, rect.right, 0.01f)
         assertEquals(210f, rect.bottom, 0.01f)
     }
+
+    @Test
+    fun inlineVideoFillsTheSameSquareAsTheThumbnail() {
+        val wide = inlineVideoCenterCropScale(
+            viewWidth = 200,
+            viewHeight = 200,
+            videoWidth = 1920,
+            videoHeight = 1080,
+        )
+        assertEquals(1920f / 1080f, wide.first, 0.01f)
+        assertEquals(1f, wide.second, 0.01f)
+        val tall = inlineVideoCenterCropScale(
+            viewWidth = 200,
+            viewHeight = 200,
+            videoWidth = 1080,
+            videoHeight = 1920,
+        )
+        assertEquals(1f, tall.first, 0.01f)
+        assertEquals(1920f / 1080f, tall.second, 0.01f)
+    }
 }

@@ -1485,13 +1485,16 @@ internal fun GalleryBlitPhotoGrid(
     var scrollGeneration by remember { mutableIntStateOf(0) }
     var userScrolling by remember { mutableStateOf(false) }
     var inlinePreview by remember { mutableStateOf<GridVideoPreviewTarget?>(null) }
+    var inlinePreviewFrameReady by remember { mutableStateOf(false) }
     LaunchedEffect(scrollGeneration, selectionMode) {
         inlinePreview = null
+        inlinePreviewFrameReady = false
         if (userScrolling || selectionMode || scrollGeneration == 0) return@LaunchedEffect
         if (!holdGridVideoPreview(GRID_INLINE_VIDEO_IDLE_MS)) return@LaunchedEffect
         val targets = viewRef[0]?.localVideosOnScreen().orEmpty()
         for (target in targets) {
             if (!GalleryGridScrollGate.inlineVideoPreviewEnabled) break
+            inlinePreviewFrameReady = false
             inlinePreview = target
             if (!holdGridVideoPreview(GRID_INLINE_VIDEO_PLAY_MS)) break
         }
@@ -1581,11 +1584,19 @@ internal fun GalleryBlitPhotoGrid(
                 view.zeroDecodeWhileScrolling = zeroDecodeWhileScrolling
                 view.bindSelection(selectionMode, selectedPaths)
                 view.bindEntries(entries)
-                view.inlineVideoPreviewPath = inlinePreview?.canonicalPath
+                view.inlineVideoPreviewPath =
+                    inlinePreview?.canonicalPath?.takeIf { inlinePreviewFrameReady }
             },
         )
         inlinePreview?.let { target ->
-            GridInlineVideoPreview(target)
+            GridInlineVideoPreview(
+                target = target,
+                onFirstFrame = {
+                    if (inlinePreview?.canonicalPath == target.canonicalPath) {
+                        inlinePreviewFrameReady = true
+                    }
+                },
+            )
         }
         if (dateTimeline) {
             BlitGridChrome(
