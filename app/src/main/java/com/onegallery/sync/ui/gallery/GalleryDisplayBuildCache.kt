@@ -19,7 +19,7 @@ class GalleryDisplayBuildCache(
 ) {
     companion object {
         /** Bump quando a montagem de [GalleryDisplayItem] mudar (ex.: URI local). */
-        const val DISPLAY_ITEM_BUILD_VERSION = 16
+        const val DISPLAY_ITEM_BUILD_VERSION = 17
     }
     private data class Entry(val signature: Long, val item: GalleryDisplayItem)
 
@@ -82,6 +82,9 @@ class GalleryDisplayBuildCache(
         h = h * 31L + pendingDeleteTarget.ordinal
         h = h * 31L + localReleasedForSpace.hashCode()
         h = h * 31L + (capturedAtSeconds ?: 0L)
+        h = h * 31L + (latitude?.toBits() ?: 0L)
+        h = h * 31L + (longitude?.toBits() ?: 0L)
+        h = h * 31L + (locationLabel?.hashCode()?.toLong() ?: 0L)
         h = h * 31L + DISPLAY_ITEM_BUILD_VERSION
         return h
     }

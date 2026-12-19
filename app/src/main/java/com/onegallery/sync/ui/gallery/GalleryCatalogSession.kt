@@ -258,6 +258,7 @@ class GalleryCatalogSession {
             coverRevisionStamp = coverRevisionStamp,
             catalogHead = catalogItems.firstOrNull()?.canonicalPath,
             catalogTail = catalogItems.lastOrNull()?.canonicalPath,
+            locationChecksum = locationChecksumOf(catalogItems),
         )
         if (placeAlbumsCacheKey == key && cachedPlaceAlbums.isNotEmpty()) {
             return cachedPlaceAlbums
@@ -326,7 +327,18 @@ class GalleryCatalogSession {
         val catalogTail: String?,
         /** Invalida cache após mudança de agrupamento de locais (~3 km / rótulo). */
         val placeGroupingVersion: Int = PLACE_ALBUM_GROUPING_VERSION,
+        val locationChecksum: Long = 0L,
     )
+
+    private fun locationChecksumOf(items: List<GalleryDisplayItem>): Long {
+        var locations = 0L
+        for (item in items) {
+            locations = locations * 31L + (item.latitude?.toBits() ?: 0L)
+            locations = locations * 31L + (item.longitude?.toBits() ?: 0L)
+            locations = locations * 31L + (item.locationLabel?.hashCode()?.toLong() ?: 0L)
+        }
+        return locations
+    }
 
     companion object {
         const val PLACE_ALBUM_GROUPING_VERSION = 4

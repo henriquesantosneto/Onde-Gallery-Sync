@@ -9,10 +9,14 @@ data class GalleryCatalogFingerprint(
     val pathChecksum: Long,
     /** Legado/gravação em spill; não entra em [matchesIndex]. */
     val maxModifiedSeconds: Long = 0L,
+    /** GPS e rótulo de lugar. Sem isto a grade ignora a leitura de localização. */
+    val locationChecksum: Long = 0L,
 ) {
     /** Igualdade de índice para cache/spill — ignorar maxModified e ordem SQLite. */
     fun matchesIndex(other: GalleryCatalogFingerprint): Boolean =
-        rowCount == other.rowCount && pathChecksum == other.pathChecksum
+        rowCount == other.rowCount &&
+            pathChecksum == other.pathChecksum &&
+            locationChecksum == other.locationChecksum
 
     companion object {
         fun fromDisplayPaths(paths: List<String>): GalleryCatalogFingerprint {
@@ -34,16 +38,21 @@ data class GalleryCatalogFingerprint(
             }
             var maxMod = 0L
             var checksum = 0L
+            var locations = 0L
             for (row in metadata) {
                 val mod = row.localModifiedAt ?: row.remoteModifiedAt ?: 0L
                 if (mod > maxMod) maxMod = mod
                 checksum = checksum xor row.canonicalPath.hashCode().toLong()
                 checksum = checksum * 31L + row.cloudState.ordinal
+                locations = locations * 31L + (row.latitude?.toBits() ?: 0L)
+                locations = locations * 31L + (row.longitude?.toBits() ?: 0L)
+                locations = locations * 31L + (row.locationLabel?.hashCode()?.toLong() ?: 0L)
             }
             return GalleryCatalogFingerprint(
                 rowCount = metadata.size,
                 pathChecksum = checksum,
                 maxModifiedSeconds = maxMod,
+                locationChecksum = locations,
             )
         }
 

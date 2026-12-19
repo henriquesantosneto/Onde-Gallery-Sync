@@ -2,6 +2,7 @@ package com.onegallery.sync.data.local
 
 import android.content.Context
 import android.location.Geocoder
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
@@ -15,10 +16,10 @@ class MediaLocationResolver(context: Context) {
     private val appContext = context.applicationContext
     private val geocodeCache = LruCache<String, String>(512)
 
-    /** Só as colunas do MediaStore. Não abre o arquivo (vídeo não passa no decodificador). */
+    /** Colunas do MediaStore e, se faltarem, a localização gravada no vídeo. */
     fun resolveStoredCoordinates(uri: Uri): MediaLocation? {
         if (!MediaAccessPermissions.hasMediaLocationAccess(appContext)) return null
-        val coordinates = readGpsFromMediaStore(uri) ?: return null
+        val coordinates = readGpsFromMediaStore(uri) ?: readGpsFromVideoMetadata(uri) ?: return null
         return coordinatesToLocation(coordinates.first, coordinates.second)
     }
 
@@ -27,7 +28,7 @@ class MediaLocationResolver(context: Context) {
         readGpsFromMediaStore(uri)?.let { (lat, lon) ->
             return coordinatesToLocation(lat, lon)
         }
-        val coordinates = readGpsCoordinates(uri) ?: return null
+        val coordinates = readGpsCoordinates(uri) ?: readGpsFromVideoMetadata(uri) ?: return null
         return coordinatesToLocation(coordinates.first, coordinates.second)
     }
 
@@ -47,9 +48,42 @@ class MediaLocationResolver(context: Context) {
     }
 
     private fun readGpsCoordinates(uri: Uri): Pair<Double, Double>? {
-        readGpsFromFileDescriptor(uri)?.let { return it }
-        readGpsFromInputStream(uri)?.let { return it }
+        val original = originalMediaUri(uri)
+        readGpsFromFileDescriptor(original)?.let { return it }
+        readGpsFromInputStream(original)?.let { return it }
         return null
+    }
+
+    /**
+     * No Android 10+ o arquivo aberto sem isto vem com o GPS apagado,
+     * mesmo com ACCESS_MEDIA_LOCATION concedida.
+     */
+    private fun originalMediaUri(uri: Uri): Uri {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return uri
+        if (uri.scheme != "content") return uri
+        return runCatching { MediaStore.setRequireOriginal(uri) }.getOrDefault(uri)
+    }
+
+    private fun readGpsFromVideoMetadata(uri: Uri): Pair<Double, Double>? {
+        if (!MediaAccessPermissions.hasMediaLocationAccess(appContext)) return null
+        val retriever = MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(appContext, originalMediaUri(uri))
+            parseIso6709(retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION))
+        } catch (_: Throwable) {
+            null
+        } finally {
+            runCatching { retriever.release() }
+        }
+    }
+
+    private fun parseIso6709(raw: String?): Pair<Double, Double>? {
+        val text = raw?.trim().orEmpty()
+        if (text.isEmpty()) return null
+        val match = ISO_6709.find(text) ?: return null
+        val lat = match.groupValues[1].toDoubleOrNull() ?: return null
+        val lon = match.groupValues[2].toDoubleOrNull() ?: return null
+        return normalizeCoordinates(lat, lon)
     }
 
     /** Preferível: EXIF completo (GPS) sem exigir mark/reset no stream. */
@@ -162,5 +196,9 @@ class MediaLocationResolver(context: Context) {
 
     private fun roundCoord(value: Double): String {
         return ((value * 100.0).roundToInt() / 100.0).toString()
+    }
+
+    private companion object {
+        val ISO_6709 = Regex("""([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)""")
     }
 }

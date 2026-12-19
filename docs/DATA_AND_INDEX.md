@@ -92,6 +92,8 @@ sync_metadata (Room)
 galleryMetadata Flow (debounce 450ms)
         ↓
 GalleryMapper → GalleryDisplayItem
+        (latitude, longitude e locationLabel entram na assinatura;
+         mudança de GPS remonta a grade e os locais)
         ↓
 GalleryViewModel (filtros, álbuns, mapa)
         ↓

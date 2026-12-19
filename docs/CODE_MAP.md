@@ -51,6 +51,7 @@ Caminhos relativos à raiz do repo: `app/src/main/java/com/onegallery/sync/`.
 | MediaStore scan | `data/local/LocalMediaRepository.kt` |
 | Cache thumbs/originals | `data/local/MediaCacheRepository.kt` |
 | GPS / label | `data/local/MediaLocationResolver.kt`, `MediaLocation.kt` |
+| Locais na galeria | `ui/gallery/GalleryCatalogFingerprint.kt`, `GalleryDisplayBuildCache.kt`, `GalleryCatalogSession.kt`, `data/local/PlaceAlbumGroups.kt` |
 | Data captura | `data/local/MediaCaptureTimeResolver.kt` |
 | Thumb vídeo | `data/local/VideoThumbnailHelper.kt` |
 | Delete Android 11+ | `data/local/MediaDeleteRequestRouter.kt` |

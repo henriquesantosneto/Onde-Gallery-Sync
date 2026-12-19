@@ -47,7 +47,7 @@ O sync começa pelo que já está no aparelho, antes da validação da nuvem.
 - GPS e data de captura locais entram nessa indexação.
 - O passo se chama **Indexando e gerando miniaturas…**. A fila da tela Sync lista os arquivos do aparelho. O item em leitura fica no topo; quando a indexação e a miniatura terminam, ele sai e os seguintes sobem. O índice grava no Room em lotes pequenos, a miniatura local sai nesse mesmo lote, e a grade relê o índice a cada poucos décimos de segundo. O item entra na grade quando a miniatura já está no cache.
 - Se ainda faltar miniatura local depois dessa passagem, o app completa o restante antes da validação da nuvem.
-- Depois completa, só no aparelho, a data de captura e o GPS que ainda faltarem. Cada arquivo local é lido uma vez nessa passagem. Se o arquivo não tiver GPS, o índice segue sem coordenadas e a nuvem entra em seguida. A contagem mostra quantos arquivos já foram lidos, sem passar do total. A fila da data de captura e a do GPS também sobem conforme cada arquivo termina.
+- Depois completa, só no aparelho, a data de captura e o GPS que ainda faltarem. Cada arquivo local é lido uma vez nessa passagem. A leitura abre o arquivo original para o EXIF trazer o GPS, e o vídeo usa a localização gravada nele. Se o arquivo não tiver GPS, o índice segue sem coordenadas e a nuvem entra em seguida. A contagem mostra quantos arquivos já foram lidos, sem passar do total. A fila da data de captura e a do GPS também sobem conforme cada arquivo termina. Quando o GPS entra no índice, a aba Locais remonta.
 
 ### 2. Preparação (`PREPARING`)
 

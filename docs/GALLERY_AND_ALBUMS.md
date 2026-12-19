@@ -29,6 +29,7 @@ Quando o pós-sync baixa milhares de miniaturas:
 - **`notifyGalleryDisplayRefresh()`** imediato fora do bulk.
 - **Dentro do bulk:** refresh da galeria **coalescido a cada 20 s** (`GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS`). Fora do prefetch, o agrupamento é **2 s** (`GALLERY_DISPLAY_REFRESH_COALESCE_MS`).
 - **Na indexação com miniaturas** (aparelho e itens só na nuvem) e na data de captura e no GPS locais: a grade relê o índice e o cache a cada **450 ms** (`GALLERY_METADATA_DEBOUNCE_MS`). O item continua aparecendo só com miniatura já gravada.
+- Quando o GPS ou o rótulo de lugar muda no índice, a grade e a aba Locais remontam. A assinatura do catálogo e o item em memória incluem latitude, longitude e `locationLabel`.
 - **Capas de álbum:** revisão por caminho com debounce **280 ms** (`scheduleAlbumCoverRevisionForPath`).
 
 Ao terminar uma leva de prefetch, refresh final + `flushPendingAlbumCoverRevisions`.
@@ -47,6 +48,7 @@ Ao trazer um arquivo da nuvem, `SyncPaths.galleryFolderFromCanonicalForImport` g
 ## Álbuns de lugar
 
 - Agrupamento por célula geográfica (~3 km, `PLACE_CLUSTER_RADIUS_KM`) quando há GPS; sem GPS, rótulo legado. Título do álbum = endereço mais completo do grupo (capa incluída na escolha).
+- O GPS do arquivo no aparelho é lido do MediaStore e, se faltar, do EXIF do arquivo original (`MediaStore.setRequireOriginal`) ou da localização gravada no vídeo. Sem essa leitura o álbum de lugar não monta.
 - Mesma mecânica de capa com prefixo `place:` no `bucketId`.
 
 ## Álbuns do usuário
