@@ -9,6 +9,7 @@
 - `galleryDisplayRefreshEpoch` — invalida mapeamento quando cache muda
 - `albumCoverRevisions` — força recomputar capas por `bucketId`
 - Preferências locais: ordenação, filtros, seleção múltipla
+- Ordem por data: captura (EXIF / `DATE_TAKEN`); se faltar, a data no nome do arquivo; se o nome também não tiver data, a modificação. “Captura (recentes)” fica do mais novo para o mais antigo.
 
 Não há ViewModels separados por tela; Sync e Settings falam direto com `SyncCoordinator`.
 

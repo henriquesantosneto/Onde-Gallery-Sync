@@ -103,10 +103,12 @@ object GalleryMapper {
                     mediaCacheRepository.isDisplayableGalleryThumbFile(placeholderThumb) &&
                     !mediaCacheRepository.isSyncFailurePlaceholderThumbnail(placeholderThumb)
         }
-        val sort = entity.capturedAtSeconds?.takeIf { it > 0L }
-            ?: entity.remoteModifiedAt?.takeIf { it > 0L }
-            ?: entity.localModifiedAt?.takeIf { it > 0L }
-            ?: 0L
+        val sort = gallerySortTimestamp(
+            capturedAtSeconds = entity.capturedAtSeconds,
+            displayName = entity.displayName,
+            remoteModifiedAt = entity.remoteModifiedAt,
+            localModifiedAt = entity.localModifiedAt,
+        )
         return GalleryDisplayItem(
             canonicalPath = entity.canonicalPath,
             displayName = entity.displayName,
@@ -161,10 +163,12 @@ object GalleryMapper {
         } else {
             mediaCacheRepository.displayableThumbnailIfCached(canonical, null)
         }
-        val sort = item.dateTakenSeconds?.takeIf { it > 0L }
-            ?: item.dateAddedSeconds.takeIf { it > 0L }
-            ?: item.dateModifiedSeconds.takeIf { it > 0L }
-            ?: 0L
+        val sort = gallerySortTimestamp(
+            capturedAtSeconds = item.dateTakenSeconds,
+            displayName = item.displayName,
+            remoteModifiedAt = item.dateAddedSeconds,
+            localModifiedAt = item.dateModifiedSeconds,
+        )
         return GalleryDisplayItem(
             canonicalPath = canonical,
             displayName = item.displayName,

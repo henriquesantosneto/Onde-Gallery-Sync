@@ -19,7 +19,7 @@ Chave primária: **`canonicalPath`** — caminho lógico estável que espelha a 
 | `localMediaId` / `localContentUri` | Ligação MediaStore |
 | `oneDriveItemId` | Id do item na nuvem ativa (Graph ou Dropbox) |
 | `localModifiedAt` / `remoteModifiedAt` | Segundos epoch |
-| `capturedAtSeconds` | Data de captura (EXIF / DATE_TAKEN) |
+| `capturedAtSeconds` | Data de captura (EXIF / DATE_TAKEN). Na grade, se ela faltar, a ordem usa a data no nome do arquivo e só depois a modificação. |
 | `localQuickXorHash` / `remoteQuickXorHash` | Hash para decidir upload: QuickXorHash no OneDrive, `content_hash` no Dropbox |
 | `localGalleryRelativePath` | Pasta original no MediaStore, usada ao devolver o arquivo para a galeria |
 | `localSizeBytes` / `remoteSizeBytes` | Tamanhos |
