@@ -584,17 +584,14 @@ fun OneGalleryApp(
     if (viewerPath != null) {
         val expand = gridExpand
         var showDetail by remember(viewerPath) { mutableStateOf(expand == null) }
-        LaunchedEffect(viewerPath, expand?.canonicalPath, gridExpandClosing) {
-            if (gridExpandClosing) {
-                showDetail = false
-                return@LaunchedEffect
-            }
-            if (expand == null) {
-                showDetail = true
-                return@LaunchedEffect
-            }
+        LaunchedEffect(viewerPath, gridExpandClosing) {
+            if (gridExpandClosing) showDetail = false
+        }
+        LaunchedEffect(showDetail, gridExpandVisible, gridExpandClosing) {
+            if (!showDetail || !gridExpandVisible || gridExpandClosing) return@LaunchedEffect
             androidx.compose.runtime.withFrameNanos { }
-            showDetail = true
+            androidx.compose.runtime.withFrameNanos { }
+            if (!gridExpandClosing) gridExpandVisible = false
         }
         Box(modifier = Modifier.fillMaxSize()) {
             if (showDetail && !gridExpandClosing) {
@@ -626,7 +623,11 @@ fun OneGalleryApp(
                     revealContent = showDetail,
                     closing = gridExpandClosing,
                     onFinished = {
-                        if (gridExpandClosing) finishViewer() else gridExpandVisible = false
+                        if (gridExpandClosing) {
+                            finishViewer()
+                        } else {
+                            showDetail = true
+                        }
                     },
                 )
             }

@@ -49,8 +49,8 @@ internal fun GridCellExpandOverlay(
         )
     }
     val progress = motion.value
-    LaunchedEffect(progress, revealContent, closing) {
-        val done = if (closing) progress <= 0f else progress >= 1f && revealContent
+    LaunchedEffect(progress, closing) {
+        val done = if (closing) progress <= 0f else progress >= 1f
         if (done) {
             withFrameNanos { }
             onFinished()
