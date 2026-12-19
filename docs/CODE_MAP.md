@@ -113,6 +113,7 @@ Ver [MULTICLOUD.md](../docs/MULTICLOUD.md).
 | Ajustes | `ui/settings/SettingsScreen.kt` |
 | Álbuns grid | `ui/albums/AlbumsScreen.kt` |
 | Welcome | `ui/welcome/WelcomeScreen.kt` |
+| Escolha da nuvem | `ui/cloud/CloudConnectionScreen.kt` |
 
 ## Manifest / build
 

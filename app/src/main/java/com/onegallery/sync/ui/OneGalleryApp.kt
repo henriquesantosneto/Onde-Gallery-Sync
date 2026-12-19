@@ -170,6 +170,7 @@ private enum class CloudSetupStep {
     Browse,
     DropboxSignIn,
     DropboxBrowse,
+    ChooseProvider,
 }
 
 @Composable
@@ -188,6 +189,7 @@ fun OneGalleryApp(
     var postSignInStepOrdinal by rememberSaveable {
         mutableStateOf(CloudSetupStep.Browse.ordinal)
     }
+    var cloudSetupReturnsToChooser by rememberSaveable { mutableStateOf(false) }
     val cloudSetupStep = CloudSetupStep.entries[
         cloudSetupStepOrdinal.coerceIn(CloudSetupStep.entries.indices)
     ]
@@ -234,9 +236,19 @@ fun OneGalleryApp(
         }
     }
 
-    fun openMicrosoftSignIn() {
-        postSignInStepOrdinal = CloudSetupStep.Hidden.ordinal
-        setCloudSetupStep(CloudSetupStep.SignIn)
+    fun openCloudChooser() {
+        cloudSetupReturnsToChooser = true
+        setCloudSetupStep(CloudSetupStep.ChooseProvider)
+    }
+
+    fun leaveProviderSetup() {
+        setCloudSetupStep(
+            if (cloudSetupReturnsToChooser) {
+                CloudSetupStep.ChooseProvider
+            } else {
+                CloudSetupStep.Hidden
+            },
+        )
     }
 
     fun openCloudFolderPicker() {
@@ -247,10 +259,40 @@ fun OneGalleryApp(
     LaunchedEffect(Unit) {
         authManager.interactionRequired.collect {
             if (cloudSetupStepOrdinal == CloudSetupStep.Hidden.ordinal) {
+                cloudSetupReturnsToChooser = false
                 postSignInStepOrdinal = CloudSetupStep.Hidden.ordinal
                 setCloudSetupStep(CloudSetupStep.SignIn)
             }
         }
+    }
+
+    if (cloudSetupStep == CloudSetupStep.ChooseProvider) {
+        OneGalleryEdgeToEdgeEffect(currentRoute = null)
+        com.onegallery.sync.ui.cloud.CloudConnectionScreen(
+            currentMode = syncPreferences.syncMode,
+            onOneDrive = { openCloudFolderPicker() },
+            onDropbox = {
+                setCloudSetupStep(
+                    if (app.dropboxAuthManager.state.value.signedIn) {
+                        CloudSetupStep.DropboxBrowse
+                    } else {
+                        CloudSetupStep.DropboxSignIn
+                    },
+                )
+            },
+            onLocalOnly = {
+                syncCoordinator.useLocalOnlyMode()
+                setupDone = true
+                cloudSetupReturnsToChooser = false
+                setCloudSetupStep(CloudSetupStep.Hidden)
+                app.rescheduleBackgroundSync()
+            },
+            onBack = {
+                cloudSetupReturnsToChooser = false
+                setCloudSetupStep(CloudSetupStep.Hidden)
+            },
+        )
+        return
     }
 
     if (cloudSetupStep == CloudSetupStep.DropboxBrowse) {
@@ -258,11 +300,12 @@ fun OneGalleryApp(
         com.onegallery.sync.ui.dropbox.DropboxCloudBrowserScreen(
             dropboxRepository = app.dropboxRepository,
             onFolderSelected = { path, label ->
+                cloudSetupReturnsToChooser = false
                 setCloudSetupStep(CloudSetupStep.Hidden)
                 setupDone = true
                 syncTasks.connectDropboxSyncFolderAndSync(path, label, userInitiated = true)
             },
-            onBack = { setCloudSetupStep(CloudSetupStep.Hidden) },
+            onBack = { leaveProviderSetup() },
         )
         return
     }
@@ -275,7 +318,7 @@ fun OneGalleryApp(
                 scope.launch { app.dropboxRepository.refreshAccountLabel() }
                 setCloudSetupStep(CloudSetupStep.DropboxBrowse)
             },
-            onBack = { setCloudSetupStep(CloudSetupStep.Hidden) },
+            onBack = { leaveProviderSetup() },
         )
         return
     }
@@ -285,11 +328,12 @@ fun OneGalleryApp(
         OneDriveCloudBrowserScreen(
             oneDriveRepository = oneDriveRepository,
             onFolderSelected = { itemId, path, label ->
+                cloudSetupReturnsToChooser = false
                 setCloudSetupStep(CloudSetupStep.Hidden)
                 setupDone = true
                 syncTasks.connectGraphSyncFolderAndSync(itemId, path, label, userInitiated = true)
             },
-            onBack = { setCloudSetupStep(CloudSetupStep.Hidden) },
+            onBack = { leaveProviderSetup() },
         )
         return
     }
@@ -308,7 +352,7 @@ fun OneGalleryApp(
                     }
                 }
             },
-            onBack = { setCloudSetupStep(CloudSetupStep.Hidden) },
+            onBack = { leaveProviderSetup() },
             onSignedIn = { setCloudSetupStep(CloudSetupStep.Browse) },
         )
         return
@@ -323,8 +367,7 @@ fun OneGalleryApp(
                 setupDone = true
                 appContext.rescheduleBackgroundSync()
             },
-            onConnectOneDriveCloud = { openCloudFolderPicker() },
-            onConnectDropbox = { setCloudSetupStep(CloudSetupStep.DropboxSignIn) },
+            onConnectCloud = { openCloudChooser() },
         )
         return
     }
@@ -589,29 +632,7 @@ fun OneGalleryApp(
                     authManager = authManager,
                     syncPreferences = syncPreferences,
                     galleryPreferences = galleryPreferences,
-                    onOpenCloudFolderPicker = {
-                        if (syncPreferences.syncMode == SyncMode.DROPBOX) {
-                            setCloudSetupStep(
-                                if (app.dropboxAuthManager.state.value.signedIn) {
-                                    CloudSetupStep.DropboxBrowse
-                                } else {
-                                    CloudSetupStep.DropboxSignIn
-                                },
-                            )
-                        } else {
-                            openCloudFolderPicker()
-                        }
-                    },
-                    onMicrosoftSignIn = { openMicrosoftSignIn() },
-                    onConnectDropbox = {
-                        setCloudSetupStep(
-                            if (app.dropboxAuthManager.state.value.signedIn) {
-                                CloudSetupStep.DropboxBrowse
-                            } else {
-                                CloudSetupStep.DropboxSignIn
-                            },
-                        )
-                    },
+                    onReconfigureCloud = { openCloudChooser() },
                     onOpenSyncStatus = {
                         navController.navigate(SYNC_STATUS_ROUTE) {
                             launchSingleTop = true

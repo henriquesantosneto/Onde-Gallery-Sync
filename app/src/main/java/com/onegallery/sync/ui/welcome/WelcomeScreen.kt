@@ -19,18 +19,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.onegallery.sync.BuildConfig
-import com.onegallery.sync.auth.MsalBuiltInConfig
 import com.onegallery.sync.sync.SyncCoordinator
 
 @Composable
 fun WelcomeScreen(
     syncCoordinator: SyncCoordinator,
     onFinished: () -> Unit,
-    onConnectOneDriveCloud: () -> Unit,
-    onConnectDropbox: () -> Unit,
+    onConnectCloud: () -> Unit,
 ) {
-    val msalReady = MsalBuiltInConfig.isEmbeddedClientConfigured()
-
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -53,37 +49,23 @@ fun WelcomeScreen(
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Text(
-                    "OneDrive na nuvem",
+                    "Galeria na nuvem",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                 )
                 Text(
-                    "Entre com sua conta Microsoft, escolha a pasta no OneDrive e sincronize " +
-                        "fotos e vídeos com a galeria do aparelho.",
+                    "Escolha OneDrive ou Dropbox, entre na conta e sincronize fotos e vídeos " +
+                        "com a galeria do aparelho.",
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(top = 8.dp),
                 )
             }
         }
         Button(
-            onClick = onConnectOneDriveCloud,
+            onClick = onConnectCloud,
             modifier = Modifier.fillMaxWidth(),
         ) {
-            Text("Conectar OneDrive (login Microsoft)")
-        }
-        OutlinedButton(
-            onClick = onConnectDropbox,
-            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-        ) {
-            Text("Conectar Dropbox")
-        }
-        if (!msalReady) {
-            Text(
-                "Configure o Client ID do Azure na próxima tela.",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.error,
-                modifier = Modifier.padding(top = 8.dp),
-            )
+            Text("Conectar nuvem")
         }
         OutlinedButton(
             onClick = {

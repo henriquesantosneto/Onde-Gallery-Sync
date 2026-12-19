@@ -68,7 +68,6 @@ import com.onegallery.sync.ui.debug.DebugCrashScreen
 import com.onegallery.sync.R
 import com.onegallery.sync.OneGalleryApplication
 import com.onegallery.sync.auth.MsalAuthManager
-import com.onegallery.sync.auth.MsalBuiltInConfig
 import com.onegallery.sync.data.local.MediaStorageAccess
 import com.onegallery.sync.sync.SyncMode
 import com.onegallery.sync.sync.SyncPreferences
@@ -90,9 +89,7 @@ fun SettingsScreen(
     authManager: MsalAuthManager,
     syncPreferences: SyncPreferences,
     galleryPreferences: GalleryPreferences,
-    onOpenCloudFolderPicker: () -> Unit,
-    onMicrosoftSignIn: () -> Unit,
-    onConnectDropbox: () -> Unit = {},
+    onReconfigureCloud: () -> Unit,
     onOpenSyncStatus: () -> Unit,
     onGalleryBrowseFilterChanged: () -> Unit = {},
 ) {
@@ -194,10 +191,32 @@ fun SettingsScreen(
         }
     }
 
-    val cloudFolderLabel = when (syncPreferences.syncMode) {
-        SyncMode.ONEDRIVE_GRAPH -> syncCoordinator.graphSyncRootLabel() ?: "Pasta na nuvem não escolhida"
-        SyncMode.DROPBOX -> syncCoordinator.dropboxSyncRootLabel() ?: "Pasta do Dropbox não escolhida"
-        else -> "Conecte a conta e escolha a pasta na nuvem"
+    val dropboxState by app.dropboxAuthManager.state.collectAsStateWithLifecycle()
+    val cloudConnectionTitle = when (syncPreferences.syncMode) {
+        SyncMode.ONEDRIVE_GRAPH -> "OneDrive"
+        SyncMode.DROPBOX -> "Dropbox"
+        SyncMode.LOCAL_ONLY -> "Só galeria local"
+        SyncMode.ONEDRIVE_FOLDER -> "Pasta local do OneDrive"
+        SyncMode.ONEDRIVE_LOCAL_MIRROR -> "Espelho local do OneDrive"
+    }
+    val cloudConnectionDetail = when (syncPreferences.syncMode) {
+        SyncMode.ONEDRIVE_GRAPH -> {
+            val account = when {
+                authState.isSignedIn -> authState.displayName ?: "Conta Microsoft"
+                authState.isCheckingStoredAccount -> "Verificando conta salva…"
+                else -> "Conta Microsoft não conectada"
+            }
+            val folder = syncCoordinator.graphSyncRootLabel() ?: "Pasta não escolhida"
+            "$account · $folder"
+        }
+        SyncMode.DROPBOX -> {
+            val account = dropboxState.accountLabel
+                ?: if (dropboxState.signedIn) "Conta Dropbox" else "Conta Dropbox não conectada"
+            val folder = syncCoordinator.dropboxSyncRootLabel() ?: "Pasta não escolhida"
+            "$account · $folder"
+        }
+        SyncMode.LOCAL_ONLY -> "As fotos ficam só no aparelho"
+        else -> "Reconfigure para escolher OneDrive ou Dropbox"
     }
 
     debugReport?.let { report ->
@@ -244,32 +263,23 @@ fun SettingsScreen(
                 contentPadding = PaddingValues(bottom = 16.dp),
             ) {
             item {
-                SettingsSectionTitle("OneDrive (Microsoft Graph)", Icons.Outlined.Cloud)
+                SettingsSectionTitle("Nuvem", Icons.Outlined.Cloud)
             }
             item {
                 ListItem(
-                    headlineContent = {
-                        Text(
-                            when {
-                                authState.isSignedIn ->
-                                    authState.displayName ?: "Conta Microsoft"
-                                authState.isCheckingStoredAccount ->
-                                    "Verificando conta salva…"
-                                else -> "Não conectado"
-                            },
-                        )
-                    },
+                    headlineContent = { Text(cloudConnectionTitle) },
                     supportingContent = {
                         Column {
                             Text(
-                                if (MsalBuiltInConfig.isEmbeddedClientConfigured()) {
-                                    cloudFolderLabel
-                                } else {
-                                    "Client ID não embutido no APK — veja docs/BUILTIN_MSAL.md"
-                                },
+                                cloudConnectionDetail,
                                 style = MaterialTheme.typography.bodySmall,
                             )
-                            authState.lastError?.let { err ->
+                            val connectionError = when (syncPreferences.syncMode) {
+                                SyncMode.DROPBOX -> dropboxState.lastError
+                                SyncMode.ONEDRIVE_GRAPH -> authState.lastError
+                                else -> null
+                            }
+                            connectionError?.let { err ->
                                 Text(
                                     err,
                                     style = MaterialTheme.typography.bodySmall,
@@ -283,37 +293,23 @@ fun SettingsScreen(
             }
             item {
                 Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    if (
-                        syncPreferences.syncMode == SyncMode.ONEDRIVE_GRAPH &&
-                        !authState.isSignedIn &&
-                        !authState.isCheckingStoredAccount
-                    ) {
-                        Button(
-                            onClick = onMicrosoftSignIn,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(stringResource(R.string.auth_sign_in))
-                        }
-                    }
-                    OutlinedButton(
-                        onClick = onOpenCloudFolderPicker,
+                    Button(
+                        onClick = onReconfigureCloud,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Text("Escolher pasta na nuvem")
+                        Text(
+                            if (syncPreferences.syncMode == SyncMode.LOCAL_ONLY) {
+                                "Configurar nuvem"
+                            } else {
+                                "Reconfigurar nuvem"
+                            },
+                        )
                     }
                     TextButton(
                         onClick = {
                             settingsInfo = SettingsInfoDialog(
                                 title = "Pasta na nuvem",
-                                body = if (
-                                    syncPreferences.syncMode == SyncMode.ONEDRIVE_GRAPH &&
-                                    !authState.isSignedIn &&
-                                    !authState.isCheckingStoredAccount
-                                ) {
-                                    "Entre na Microsoft antes de escolher ou alterar a pasta de sync."
-                                } else {
-                                    cloudFolderReindexHint
-                                },
+                                body = cloudFolderReindexHint,
                             )
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -327,53 +323,21 @@ fun SettingsScreen(
                             Text("Sobre a pasta de sync", modifier = Modifier.padding(start = 6.dp))
                         }
                     }
-                    TextButton(
-                        onClick = { scope.launch { authManager.signOut() } },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = authState.isSignedIn,
-                    ) {
-                        Text(stringResource(R.string.auth_sign_out))
+                    if (syncPreferences.syncMode == SyncMode.ONEDRIVE_GRAPH && authState.isSignedIn) {
+                        TextButton(
+                            onClick = { scope.launch { authManager.signOut() } },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Sair da conta Microsoft")
+                        }
                     }
-                }
-            }
-
-            item {
-                SettingsSectionTitle("Dropbox", Icons.Outlined.Cloud)
-            }
-            item {
-                val dropboxState by app.dropboxAuthManager.state.collectAsStateWithLifecycle()
-                Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    Text(
-                        when {
-                            syncPreferences.syncMode == SyncMode.DROPBOX ->
-                                syncCoordinator.dropboxSyncRootLabel() ?: "Pasta do Dropbox não escolhida"
-                            dropboxState.signedIn -> dropboxState.accountLabel ?: "Conta Dropbox conectada"
-                            else -> "Não conectado"
-                        },
-                        style = MaterialTheme.typography.bodyMedium,
-                    )
-                    dropboxState.lastError?.let { err ->
-                        Text(
-                            err,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.error,
-                            modifier = Modifier.padding(top = 6.dp),
-                        )
-                    }
-                    Button(
-                        onClick = onConnectDropbox,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                    ) {
-                        Text(if (dropboxState.signedIn) "Escolher pasta no Dropbox" else "Conectar Dropbox")
-                    }
-                    TextButton(
-                        onClick = { app.dropboxAuthManager.signOut() },
-                        modifier = Modifier.fillMaxWidth(),
-                        enabled = dropboxState.signedIn,
-                    ) {
-                        Text("Sair do Dropbox")
+                    if (syncPreferences.syncMode == SyncMode.DROPBOX && dropboxState.signedIn) {
+                        TextButton(
+                            onClick = { app.dropboxAuthManager.signOut() },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Sair da conta Dropbox")
+                        }
                     }
                 }
             }

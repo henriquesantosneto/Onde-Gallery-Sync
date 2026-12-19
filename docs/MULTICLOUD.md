@@ -12,7 +12,7 @@
 |------|----------|--------|
 | **1** | `CloudSyncBackend`, `RemoteCloudFile`, adapter Graph | **Em curso** — list/upload/download/delete via backend |
 | **2** | `DropboxBackend` (OAuth PKCE, cursor, content_hash) | Implementado |
-| **3** | UX escolher provedor + pasta | Dropbox na boas-vindas e em Ajustes |
+| **3** | UX escolher provedor + pasta | Um caminho só: escolher a nuvem e reconfigurar em Ajustes |
 | **4** | Paridade completa no coordinator (menos `when (syncMode)`) | Pendente |
 | **5** | App Console Dropbox, rate limits | Pendente |
 | **6** | Room: `cloudProvider` + `remoteItemId` (migração) | Pendente |

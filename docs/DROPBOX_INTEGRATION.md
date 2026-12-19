@@ -1,6 +1,6 @@
 # Integração Dropbox
 
-O Dropbox usa o mesmo motor da galeria: índice Room, miniaturas, recall do original, exclusão com confirmação e sync em segundo plano. Um aparelho fica com um provedor de nuvem por vez.
+O Dropbox usa o mesmo motor da galeria: índice Room, miniaturas, recall do original, exclusão com confirmação e sync em segundo plano. Um aparelho fica com um provedor de nuvem por vez. A entrada é um caminho só: **Conectar nuvem** ou **Reconfigurar nuvem**, e daí a escolha entre OneDrive, Dropbox e só galeria local.
 
 ## Conta e pasta
 

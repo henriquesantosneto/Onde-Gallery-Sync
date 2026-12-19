@@ -72,14 +72,16 @@ Implementação em `OneDriveRepository`:
 
 ```mermaid
 flowchart TD
-    W[WelcomeScreen] --> M{Modo}
-    M -->|Graph| S[SignInGate]
+    W[WelcomeScreen] --> C[CloudConnectionScreen]
+    C -->|OneDrive| S[SignInGate]
     S --> B[OneDriveCloudBrowserScreen]
     B --> G[connectGraphSyncFolder + sync]
-    M -->|SAF| P[OneDriveSafBrowserScreen]
-    M -->|Espelho| L[useOneDriveLocalMirrorMode]
-    M -->|Local| LO[useLocalOnlyMode]
+    C -->|Dropbox| D[DropboxSignInGate]
+    D --> DB[DropboxCloudBrowserScreen]
+    C -->|Local| LO[useLocalOnlyMode]
 ```
+
+Em Ajustes, **Reconfigurar nuvem** abre a mesma `CloudConnectionScreen`.
 
 ## Diagnóstico
 

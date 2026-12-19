@@ -2,7 +2,7 @@
 
 ## Valores do APK GitHub (`OneGallerySync-debug.apk`)
 
-Cada build calcula hash e URI a partir do **keystore de debug** usado na compilação (Gradle → manifest + MSAL). Abra o app **0.5.4+** → **Conectar OneDrive** e copie o card **“Registre no Azure”** — é a fonte da verdade do APK instalado.
+Cada build calcula hash e URI a partir do **keystore de debug** usado na compilação (Gradle → manifest + MSAL). Abra o app **0.5.4+** → **Conectar nuvem** → **OneDrive** e copie o card **“Registre no Azure”** — é a fonte da verdade do APK instalado.
 
 Build deste repositório (CI / keystore debug padrão do ambiente):
 
@@ -71,7 +71,7 @@ msauth://com.onegallery.sync/pH93hJ0fsCAwFF5NxVPK0Snx6Ws=
 
 ## Conferir no celular
 
-No app → **Conectar OneDrive** → card **“Cole no Azure → Android”**: pacote, hash e redirect do **APK instalado** devem coincidir com o portal.
+No app → **Conectar nuvem** → **OneDrive** → card **“Cole no Azure → Android”**: pacote, hash e redirect do **APK instalado** devem coincidir com o portal.
 
 Hash de outro APK (compilado no seu PC):
 

@@ -186,7 +186,8 @@ class SyncCoordinator(
     }
 
     suspend fun connectGraphSyncFolder(itemId: String, driveRelativePath: String, label: String) {
-        if (oneDriveRepository.isDifferentSyncRoot(itemId, driveRelativePath)) {
+        val switchingProvider = syncPreferences.syncMode != SyncMode.ONEDRIVE_GRAPH
+        if (switchingProvider || oneDriveRepository.isDifferentSyncRoot(itemId, driveRelativePath)) {
             scheduleIndexRebuild()
             applyPendingIndexRebuildIfNeeded()
         }
@@ -199,7 +200,8 @@ class SyncCoordinator(
     fun dropboxSyncRootLabel(): String? = dropboxRepository.syncRootLabel()
 
     suspend fun connectDropboxSyncFolder(path: String, label: String) {
-        if (dropboxRepository.isDifferentSyncRoot(path)) {
+        val switchingProvider = syncPreferences.syncMode != SyncMode.DROPBOX
+        if (switchingProvider || dropboxRepository.isDifferentSyncRoot(path)) {
             scheduleIndexRebuild()
             applyPendingIndexRebuildIfNeeded()
         }

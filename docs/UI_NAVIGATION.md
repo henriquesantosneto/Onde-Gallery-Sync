@@ -17,6 +17,7 @@ Controlado por `SyncPreferences.hasCompletedSetup` e passos de nuvem:
 | Etapa | Composable |
 |-------|------------|
 | Boas-vindas | `WelcomeScreen` |
+| Escolher a nuvem | `CloudConnectionScreen` |
 | Login Microsoft | `SignInGate` |
 | Escolher pasta Graph | `OneDriveCloudBrowserScreen` |
 | Login Dropbox | `DropboxSignInGate` |
@@ -55,7 +56,7 @@ Helpers em `OneGalleryApp.kt`: `openGalleryTab`, `openAlbumsTab`, `openMainTab`,
 
 ## SettingsScreen
 
-- Modo sync, Wi‑Fi only, background always on, auto-release, conta Microsoft, pasta Graph, diagnóstico.
+- Uma seção **Nuvem** mostra o provedor, a conta e a pasta atuais. **Configurar nuvem** ou **Reconfigurar nuvem** abre `CloudConnectionScreen` (OneDrive, Dropbox ou só galeria local). Voltar do login ou da pasta retorna a essa escolha. Sair da conta aparece só para o provedor em uso. Também: Wi‑Fi only, background, liberar espaço e diagnóstico.
 
 ## Tema
 
