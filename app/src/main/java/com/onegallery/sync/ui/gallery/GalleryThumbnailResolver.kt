@@ -18,8 +18,14 @@ object GalleryThumbnailResolver {
         val isVideo = item.kind == MediaKind.VIDEO
         val filmstripVideo = isVideo && style == GalleryThumbnailStyle.Filmstrip
         val gridFastThumb = style == GalleryThumbnailStyle.Grid
-        if (gridFastThumb || filmstripVideo) {
+        val filmstripPhoto = style == GalleryThumbnailStyle.Filmstrip && !isVideo
+        if (gridFastThumb || filmstripVideo || filmstripPhoto) {
             cachedDisplayableThumb(item, mediaCacheRepository)?.let { return it }
+        }
+        if (filmstripPhoto) {
+            item.cachedPlaceholderThumb?.let { thumb ->
+                if (mediaCacheRepository.isDisplayableGalleryThumbFile(thumb)) return thumb
+            }
         }
         if (!filmstripVideo && !gridFastThumb) {
             item.localUri?.let { uri -> return uri }

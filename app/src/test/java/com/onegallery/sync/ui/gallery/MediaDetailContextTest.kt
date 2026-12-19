@@ -112,4 +112,11 @@ class MediaDetailContextTest {
 
         assertEquals(listOf("a1", "a2"), paths)
     }
+
+    @Test
+    fun openedFilmstripPhotoStaysCentered() {
+        assertEquals(164, filmstripSidePaddingPx(viewportPx = 400, itemPx = 72))
+        assertEquals(-164, filmstripCenterScrollOffset(viewportPx = 400, itemPx = 72))
+        assertEquals(0, filmstripCenterScrollOffset(viewportPx = 40, itemPx = 72))
+    }
 }
