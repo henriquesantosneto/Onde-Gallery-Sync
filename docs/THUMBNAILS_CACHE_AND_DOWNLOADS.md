@@ -24,11 +24,11 @@ Parâmetros de qualidade local:
 |-----------|--------|
 | Itens por leva | 512 |
 | Paralelismo | **3** (`PARALLEL_THUMBNAILS`) |
-| Máx. fotos locais nesta sessão | 1.200 |
-| Máx. itens só na nuvem nesta sessão | 400 |
-| Continuação em segundo plano | levas de 800, algumas passagens; o status de sync já ficou livre |
+| Máx. fotos locais na leva depois do sync | 1.200 |
+| Máx. itens só na nuvem nessa leva | 400 |
+| Continuação em segundo plano | levas de 800, algumas passagens |
 
-O sincronismo **termina** com miniaturas ainda pendentes. Elas seguem fora do spinner principal.
+O sincronismo **termina** quando os envios e o índice acabam. A contagem e o restante das miniaturas seguem em segundo plano, fora do spinner principal.
 
 ### UI durante prefetch
 

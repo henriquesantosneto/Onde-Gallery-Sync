@@ -8,7 +8,7 @@ O motor central é `SyncCoordinator` (`app/src/main/java/com/onegallery/sync/syn
 |--------|-----|
 | `runBidirectionalSync(userInitiated)` | Sync completo aparelho ↔ nuvem |
 | `indexLocalLibrary()` | Só reindexar MediaStore → Room |
-| `runPostSyncEnrichment` (interno/agendado) | Miniaturas, capas, GPS, datas após o núcleo |
+| Miniaturas e data de captura | Seguem em segundo plano depois que o status do sync encerra |
 | `ensureThumbnailCached(path)` | Uma miniatura (grade, detalhe, prefetch) |
 | `downloadOriginalOnDemand` / `recallOriginalToDevice` | Original completo |
 | `resolvePendingDelete` / `requestDelete` | Propagação de exclusões após confirmação |
@@ -28,11 +28,9 @@ flowchart TD
     E --> F[REGISTERING_CLOUD_ONLY]
     F --> G[SANITIZING_INDEX]
     G --> H[FINISHING]
-    H --> I[schedulePostSyncEnrichment]
-    I --> J[PREFETCH_THUMBNAILS]
-    J --> K[BACKFILL_GPS]
-    K --> L[BACKFILL_CAPTURE_DATE]
-    L --> M[IDLE]
+    H --> M[IDLE]
+    M --> J[miniaturas em 2º plano]
+    M --> L[data de captura em 2º plano]
 ```
 
 ### 1. Preparação (`PREPARING`)
@@ -81,16 +79,14 @@ Uploads em lote: **`PARALLEL_UPLOADS = 3`**, com barras de progresso na aba Sync
 ### 7. Finalização e pós-sync
 
 - `FINISHING`: mensagem resumida, contagem de pendentes.
-- **Pós-sync inline:** miniaturas/GPS rodam **na mesma sessão** do sync (mutex + foreground service), para não parar ao minimizar o app entre o núcleo e as miniaturas.
+- Assim que envio, download e índice terminam, o status do sincronismo encerra. A comparação com a nuvem não lê GPS.
 
-#### Pós-sync (`runPostSyncEnrichmentInternal`)
+#### Depois que o status solta
 
-1. Fila residual (exclusões pendentes, itens sem miniatura).
-2. **`drainRemainingRunQueueBeforePrefetch`**: confirma exclusões; miniaturas da fila em levas com **`runMissingThumbnailPrefetch`** (3 em paralelo), não uma a uma.
-3. **`ensureAlbumCoverThumbnails`**: uma miniatura prioritária por álbum.
-4. **Miniaturas no pós-sync:** uma leva curta (fotos locais, vídeos locais, nuvem). O índice grande **não** é esgotado nessa sessão — o restante segue em segundo plano e **não** deixa o status de sync ocupado.
-5. **`backfillMissingGpsLocations`**: EXIF local + probe na nuvem (~512 KiB).
-6. **`backfillMissingCaptureTimes`**: ordenação por data de captura na galeria.
+1. Exclusões já confirmadas que ainda estavam na fila são aplicadas.
+2. A leva curta de miniaturas (fotos locais, vídeos locais, nuvem, capas) e a contagem do que falta seguem em segundo plano. O índice grande não segura o status.
+3. **`backfillMissingCaptureTimes`**: ordenação por data de captura, também depois do status livre.
+4. GPS (EXIF local + probe na nuvem) só na ação **indexar GPS**, em levas limitadas.
 
 ## UI de progresso (aba Sync)
 

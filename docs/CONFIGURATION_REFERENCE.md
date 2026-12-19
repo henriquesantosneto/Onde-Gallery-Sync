@@ -20,8 +20,8 @@ Em `app/build.gradle.kts`: `versionName`, `versionCode` (ex.: 0.8.211 / 263).
 | `THUMB_CACHE_MAX_SIDE_PX` | 1280 | Lado máx. miniatura local |
 | `THUMB_CACHE_JPEG_QUALITY` | 88 | Qualidade JPEG thumb |
 | `THUMB_PREFETCH_BATCH` | 512 | Itens por leva de miniatura |
-| `LOCAL_PASS_CAP` | 1200 | Fotos/vídeos locais no pós-sync imediato |
-| `REMOTE_PASS_CAP` | 400 | Itens só na nuvem no pós-sync imediato |
+| `LOCAL_PASS_CAP` | 1200 | Fotos/vídeos locais na leva de miniaturas depois que o status do sync solta |
+| `REMOTE_PASS_CAP` | 400 | Itens só na nuvem nessa mesma leva |
 | `THUMB_BACKGROUND_MAX_TOTAL_PER_PASS` | 800 | Continuação em segundo plano |
 | `GPS_BACKFILL_ROUNDS` | 8 | Passagens GPS |
 | `GPS_LOCAL_BATCH` / `GPS_CLOUD_BATCH` | 500 | Probes por passagem |

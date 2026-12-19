@@ -66,7 +66,7 @@ Uma classe (~3500 linhas) concentra:
 - Reconciliação upload/download/delete **lógico**
 - Estado `SyncUiState` (fase, fila, transferências ativas, mensagens)
 - Flows: `galleryMetadata`, `albumCoverRevisions`, `galleryDisplayRefreshEpoch`
-- Pós-sync: miniaturas, capas, GPS, datas
+- Depois do sync: miniaturas, capas e datas em segundo plano. GPS fica na ação de indexar GPS.
 - APIs de UI: álbuns usuário, mover itens, download original, exclusões
 
 Concorrência:

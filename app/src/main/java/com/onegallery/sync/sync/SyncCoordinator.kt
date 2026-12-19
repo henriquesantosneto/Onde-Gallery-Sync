@@ -1799,7 +1799,8 @@ class SyncCoordinator(
                     for (incoming in rowsProcessingOrder) {
                         ensureSyncMayContinue()
                         if (incoming.canonicalPath in userDeletedPaths) continue
-                        val row = rowWithGps(incoming)
+                        // A comparação não lê GPS. Isso fica na ação de indexar GPS.
+                        val row = incoming
                         localPassIndex++
                         var keepInRunQueue = false
                         markSyncProcessingItem(row, "Comparando com a nuvem…")
@@ -2067,7 +2068,8 @@ class SyncCoordinator(
                             append("\nManutenção: ${sanitized.removedRows} entrada(s) obsoleta(s) removida(s).")
                         }
                         append(
-                            "\nEm seguida: miniaturas, capas e metadados (mesma sessão de sync).",
+                            "\nMiniaturas que faltam continuam em 2º plano. " +
+                                "GPS fica em Sync → indexar GPS.",
                         )
                     }
                     _state.value = _state.value.copy(
@@ -2082,10 +2084,8 @@ class SyncCoordinator(
                         )
                     }
                     ensureNotCancelled()
-                    // Mesmo mutex + foreground service até terminar miniaturas/GPS (não perder ao minimizar).
-                    runPostSyncEnrichmentInternal(
-                        coreSyncMessagePrefix = coreSyncMessage.substringBefore("\n"),
-                    )
+                    // Envios e índice já fecharam. O status solta aqui; miniaturas e a contagem seguem depois.
+                    finishBidirectionalSyncAndRelease(coreSyncMessage)
                     SyncSummary(uploaded, pendingDownloadPlaceholders, cloudOnly)
                 }.onFailure { error ->
                     val cancelled = error is CancellationException
@@ -3298,7 +3298,7 @@ class SyncCoordinator(
                 )
                 return 0
             }
-            val prepared = rowWithGps(row, temp)
+            val prepared = rowWithGps(row, temp, probeCloud = false)
             return withTimeout(UPLOAD_SINGLE_FILE_TIMEOUT_MS) {
                 runCatching {
                     val localHash = ContentFingerprint.quickXorHashBase64(temp!!)
@@ -3414,44 +3414,54 @@ class SyncCoordinator(
         }
     }
 
-    /** Exclusões pendentes na fila; miniaturas ficam para [runMissingThumbnailPrefetch]. */
-    private suspend fun drainRemainingRunQueueBeforePrefetch() {
+    /** Exclusões já confirmadas que ainda estão na fila. Miniaturas seguem em segundo plano. */
+    private suspend fun drainConfirmedDeletesFromRunQueue() {
         val snapshot = _state.value.runQueue
         if (snapshot.isEmpty()) return
-        val thumbRows = mutableListOf<SyncMetadataEntity>()
         for (displayRow in snapshot) {
             val path = displayRow.canonicalPath
-            val row = syncMetadataDao.getByCanonicalPath(path)
-            if (row == null) {
-                removeFromRunQueue(path)
-                continue
-            }
-            when {
-                row.pendingDeleteTarget != PendingDeleteTarget.NONE -> {
-                    deleteItemsImmediately(listOf(path), row.pendingDeleteTarget)
-                    removeFromRunQueue(path)
-                }
-                row.oneDriveItemId != null &&
-                    rowNeedsThumbnailPrefetch(row) -> {
-                    thumbRows.add(row)
-                }
-                else -> removeFromRunQueue(path)
-            }
-        }
-        if (thumbRows.isEmpty()) return
-        setSyncProgress(
-            SyncProgressPhase.PREFETCH_THUMBNAILS,
-            "Miniaturas da fila…",
-            "${thumbRows.size} item(ns) · até $PARALLEL_THUMBNAILS em paralelo.",
-            alsoUpdateLastMessage = false,
-        )
-        thumbRows.chunked(ThumbnailPostSyncEngine.THUMB_PREFETCH_BATCH).forEach { batch ->
-            ensureNotCancelled()
-            withThumbnailPrefetchUi {
-                runMissingThumbnailPrefetch(batch, honorSyncCancel = true)
-            }
+            val row = syncMetadataDao.getByCanonicalPath(path) ?: continue
+            if (row.pendingDeleteTarget == PendingDeleteTarget.NONE) continue
+            deleteItemsImmediately(listOf(path), row.pendingDeleteTarget)
+            removeFromRunQueue(path)
         }
     }
+
+    /**
+     * Fecha o sincronismo assim que envio, download e índice terminam.
+     * A contagem das miniaturas e o restante do cache seguem em segundo plano.
+     */
+    private suspend fun finishBidirectionalSyncAndRelease(coreSyncMessage: String) {
+        drainConfirmedDeletesFromRunQueue()
+        flushLegacyPendingDeletes()
+        healStalePendingDownloads(remoteByPath = null)
+        healAllStaleLocalCopyMetadata()
+        indexPassLocalItemsById = emptyMap()
+        val pendingCount = syncMetadataDao.countPendingOperations()
+        val transferPending = syncMetadataDao.countPendingUploadOperations() +
+            syncMetadataDao.countPendingDownloadOperations()
+        syncPreferences.lastBidirectionalSyncCompletedAtMs = System.currentTimeMillis()
+        syncPreferences.cachedPendingTransferCount = transferPending
+        _state.value = _state.value.copy(
+            isRunning = false,
+            activeItems = emptyList(),
+            runQueue = emptyList(),
+            pendingOperations = pendingCount,
+            progressPhase = SyncProgressPhase.IDLE,
+            activityHeadline = "",
+            activityDetail = "",
+            lastMessage = coreSyncMessage,
+        )
+        scheduleThumbnailStatsRefresh(
+            debounceMs = if (appForegroundState.isInForeground()) 30_000L else 0L,
+        )
+        scheduleBackgroundThumbnailPrefetchIfNeeded()
+        scheduleCaptureTimeBackfillAfterSync()
+        if (syncPreferences.cachedPendingTransferCount > 0) {
+            BackgroundSyncScheduler.enqueueDeferredAutoSync(appContext, syncPreferences)
+        }
+    }
+
 
     private fun rowCanBuildThumbnail(row: SyncMetadataEntity): Boolean =
         galleryThumbnailService.canBuildThumbnail(row)
@@ -3557,7 +3567,7 @@ class SyncCoordinator(
         val counted: Boolean = false,
     )
 
-    /** Um arquivo que está no OneDrive e não no aparelho. A leitura de EXIF corre em paralelo. */
+    /** Um arquivo que está no OneDrive e não no aparelho. O GPS fica para a ação de indexar. */
     private suspend fun registerOneCloudOnlyItem(
         path: String,
         remote: RemoteDriveFile,
@@ -3565,23 +3575,21 @@ class SyncCoordinator(
     ): CloudOnlyRegistration {
         if (path !in existingByPath) {
             return CloudOnlyRegistration(
-                row = rowWithGps(
-                    SyncMetadataEntity(
-                        canonicalPath = path,
-                        displayName = remote.name,
-                        albumName = AlbumGroupKeys.fromPaths(canonicalPath = path),
-                        localMediaId = null,
-                        localContentUri = null,
-                        oneDriveItemId = remote.itemId,
-                        localModifiedAt = null,
-                        remoteModifiedAt = remote.modifiedAtEpoch,
-                        remoteQuickXorHash = remote.quickXorHash,
-                        remoteSizeBytes = remote.sizeBytes,
-                        cloudState = CloudSyncState.CLOUD_ONLY,
-                        cachedFilePath = null,
-                        pendingDeleteTarget = PendingDeleteTarget.NONE,
-                        lastError = null,
-                    ),
+                row = SyncMetadataEntity(
+                    canonicalPath = path,
+                    displayName = remote.name,
+                    albumName = AlbumGroupKeys.fromPaths(canonicalPath = path),
+                    localMediaId = null,
+                    localContentUri = null,
+                    oneDriveItemId = remote.itemId,
+                    localModifiedAt = null,
+                    remoteModifiedAt = remote.modifiedAtEpoch,
+                    remoteQuickXorHash = remote.quickXorHash,
+                    remoteSizeBytes = remote.sizeBytes,
+                    cloudState = CloudSyncState.CLOUD_ONLY,
+                    cachedFilePath = null,
+                    pendingDeleteTarget = PendingDeleteTarget.NONE,
+                    lastError = null,
                 ),
                 counted = true,
             )
@@ -3606,19 +3614,18 @@ class SyncCoordinator(
         } else {
             existing
         }
-        if (!refreshCloudMeta && !rowNeedsGpsBackfill(base)) {
+        if (!refreshCloudMeta) {
             return CloudOnlyRegistration()
         }
-        val filled = rowWithGps(base)
-        val keep = refreshCloudMeta || filled.latitude != null
-        return CloudOnlyRegistration(
-            row = if (keep) filled else null,
-            counted = refreshCloudMeta,
-        )
+        return CloudOnlyRegistration(row = base, counted = true)
     }
 
-    /** GPS no mesmo item do sync. Não abre uma etapa só de localização depois. */
-    private suspend fun rowWithGps(row: SyncMetadataEntity, localFile: File? = null): SyncMetadataEntity {
+    /** GPS local do arquivo que o envio já abriu. A nuvem fica para a ação de indexar GPS. */
+    private suspend fun rowWithGps(
+        row: SyncMetadataEntity,
+        localFile: File? = null,
+        probeCloud: Boolean = true,
+    ): SyncMetadataEntity {
         if (row.latitude != null && row.longitude != null) return row
         if (!rowNeedsGpsBackfill(row) && localFile == null) return row
         val located = try {
@@ -3627,8 +3634,9 @@ class SyncCoordinator(
                 video -> localContentUri(row)?.let { mediaLocationResolver.resolveStoredCoordinates(it) }
                 localFile != null && localFile.isFile ->
                     mediaLocationResolver.resolveFromFile(localFile)
-                        ?: resolveLocationForBackfill(row)
-                else -> resolveLocationForBackfill(row)
+                        ?: if (probeCloud) resolveLocationForBackfill(row) else null
+                probeCloud -> resolveLocationForBackfill(row)
+                else -> null
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
@@ -4232,130 +4240,6 @@ class SyncCoordinator(
         ).getOrNull()
     }
 
-    private suspend fun seedResidualRunQueueAfterCoreSync() {
-        val residual = syncMetadataDao.getPostSyncResidualCandidates().filter { row ->
-            when {
-                row.pendingDeleteTarget != PendingDeleteTarget.NONE -> true
-                rowNeedsThumbnailPrefetch(row) &&
-                    (
-                        hasLocalThumbnailSource(row) ||
-                            (
-                                row.oneDriveItemId != null &&
-                                    row.cloudState == CloudSyncState.CLOUD_ONLY
-                                )
-                        ) -> true
-                else -> false
-            }
-        }
-        if (residual.isNotEmpty()) {
-            setRunQueueFromEntities(residual.sortedWith(syncQueueEntityComparator))
-        }
-    }
-
-    private suspend fun runPostSyncEnrichmentInternal(coreSyncMessagePrefix: String) {
-        withSyncForeground {
-            runCatching {
-                ensureNotCancelled()
-                bindActiveLongTaskJob()
-                _state.value = _state.value.copy(
-                    isRunning = true,
-                    activeItems = emptyList(),
-                    progressPhase = SyncProgressPhase.PREFETCH_THUMBNAILS,
-                    activityHeadline = "Envio/recebimento concluído",
-                    activityDetail = "Miniaturas locais primeiro (funciona offline), " +
-                        "depois cache do OneDrive — não reenvia arquivos.",
-                )
-                seedResidualRunQueueAfterCoreSync()
-                drainRemainingRunQueueBeforePrefetch()
-                ensureNotCancelled()
-                syncThumbnailOrchestrator.runPostSyncThumbnailWork()
-                healStalePendingDownloads(remoteByPath = null)
-                healAllStaleLocalCopyMetadata()
-                setSyncProgress(
-                    SyncProgressPhase.BACKFILL_CAPTURE_DATE,
-                    "Indexando data de captura…",
-                    "Ordenação por data na galeria; nuvem limitada por sync.",
-                    alsoUpdateLastMessage = false,
-                )
-                backfillMissingCaptureTimes()
-                indexPassLocalItemsById = emptyMap()
-                val finalMessage = buildString {
-                    append(coreSyncMessagePrefix)
-                    val gpsNote = _state.value.lastMessage.takeIf {
-                        it.startsWith("Localização GPS:") || it.startsWith("Data de captura:")
-                    }
-                    if (gpsNote != null) {
-                        append("\n")
-                        append(gpsNote)
-                    }
-                    val missingThumb = countIndexedMissingThumbnails()
-                    val missingGps = countIndexedMissingGps()
-                    if (missingThumb > 0) {
-                        append(
-                            "\nMiniaturas pendentes: $missingThumb — continuam em 2º plano " +
-                                "(tela Sync aberta ou app minimizado).",
-                        )
-                    }
-                    if (missingGps > 0) {
-                        append(
-                            "\nSem GPS no índice: $missingGps — confira permissão " +
-                                "“Localização das mídias” e sincronize de novo.",
-                        )
-                    }
-                }
-                val transferPending = syncMetadataDao.countPendingUploadOperations() +
-                    syncMetadataDao.countPendingDownloadOperations()
-                Triple(finalMessage, syncMetadataDao.countPendingOperations(), transferPending)
-            }.onSuccess { (finalMessage, pendingCount, transferPending) ->
-                syncPreferences.lastBidirectionalSyncCompletedAtMs = System.currentTimeMillis()
-                syncPreferences.cachedPendingTransferCount = transferPending
-                _state.value = _state.value.copy(
-                    isRunning = false,
-                    activeItems = emptyList(),
-                    runQueue = emptyList(),
-                    pendingOperations = pendingCount,
-                    progressPhase = SyncProgressPhase.IDLE,
-                    activityHeadline = "",
-                    activityDetail = "",
-                    lastMessage = finalMessage,
-                )
-                scheduleThumbnailStatsRefresh(
-                    debounceMs = if (appForegroundState.isInForeground()) 30_000L else 0L,
-                )
-                if (countIndexedMissingThumbnails() > 0) {
-                    scheduleBackgroundThumbnailPrefetchIfNeeded()
-                }
-                if (syncPreferences.cachedPendingTransferCount > 0) {
-                    BackgroundSyncScheduler.enqueueDeferredAutoSync(appContext, syncPreferences)
-                }
-            }.onFailure { error ->
-                syncPreferences.lastBidirectionalSyncCompletedAtMs = System.currentTimeMillis()
-                if (error is CancellationException) {
-                    _state.value = _state.value.copy(
-                        isRunning = false,
-                        activeItems = emptyList(),
-                        runQueue = emptyList(),
-                        progressPhase = SyncProgressPhase.IDLE,
-                        activityHeadline = "",
-                        activityDetail = "",
-                        lastMessage = cancellationResultMessage(),
-                    )
-                    scheduleBackgroundThumbnailPrefetchIfNeeded()
-                } else {
-                    val prefix = coreSyncMessagePrefix
-                    _state.value = _state.value.copy(
-                        isRunning = false,
-                        activeItems = emptyList(),
-                        runQueue = emptyList(),
-                        progressPhase = SyncProgressPhase.IDLE,
-                        activityHeadline = "",
-                        activityDetail = "",
-                        lastMessage = "$prefix\nPós-sync: ${error.message ?: "erro desconhecido"}.",
-                    )
-                }
-            }
-        }
-    }
 
     /** Após cancelar sync/index, completa miniaturas pendentes sem refazer upload/download. */
     private fun scheduleThumbnailPrefetchAfterInterrupt() {
@@ -4491,6 +4375,7 @@ class SyncCoordinator(
             backgroundThumbPrefetchDeferred.set(false)
             delay(BACKGROUND_THUMB_PREFETCH_INITIAL_DELAY_MS)
             var stalledPasses = 0
+            var galleryPassDone = false
             try {
             repeat(THUMB_BACKGROUND_CONTINUE_PASSES) {
                 if (syncCancelRequested.get()) {
@@ -4502,7 +4387,7 @@ class SyncCoordinator(
                     delay(180)
                     return@repeat
                 }
-                if (countIndexedMissingThumbnails() == 0) {
+                if (galleryPassDone && countIndexedMissingThumbnails() == 0) {
                     keepGoingInBackground = false
                     thumbnailQueueDrained()
                     return@launch
@@ -4520,6 +4405,14 @@ class SyncCoordinator(
                     return@repeat
                 }
                 try {
+                    if (!galleryPassDone) {
+                        galleryPassDone = true
+                        runCatching {
+                            syncThumbnailOrchestrator.runPostSyncThumbnailWork()
+                        }.onFailure { error ->
+                            if (error is CancellationException) throw error
+                        }
+                    }
                     val before = countIndexedMissingThumbnails()
                     if (before == 0) {
                         keepGoingInBackground = false
@@ -4991,11 +4884,32 @@ class SyncCoordinator(
             } else {
                 ""
             }
-            setSyncProgress(
-                SyncProgressPhase.BACKFILL_CAPTURE_DATE,
-                "Data de captura",
-                "$indexed item(ns) indexado(s)$suffix",
-            )
+            if (_state.value.isRunning) {
+                setSyncProgress(
+                    SyncProgressPhase.BACKFILL_CAPTURE_DATE,
+                    "Data de captura",
+                    "$indexed item(ns) indexado(s)$suffix",
+                )
+            }
+        }
+    }
+
+    /** Data de captura depois que o status do sync já soltou. Não reabre o sincronismo. */
+    private fun scheduleCaptureTimeBackfillAfterSync() {
+        val scope = backgroundScope ?: return
+        scope.launch {
+            repeat(8) {
+                delay(BACKGROUND_THUMB_PREFETCH_INITIAL_DELAY_MS)
+                if (_state.value.isRunning) return@launch
+                if (!longTaskMutex.tryLock()) return@repeat
+                try {
+                    if (_state.value.isRunning) return@launch
+                    backfillMissingCaptureTimes()
+                } finally {
+                    longTaskMutex.unlock()
+                }
+                return@launch
+            }
         }
     }
 

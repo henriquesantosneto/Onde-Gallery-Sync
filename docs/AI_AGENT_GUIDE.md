@@ -25,7 +25,7 @@ Graph/SAF ───┘              │
 | Auto-sync não compete | `shouldDeferAutomaticBidirectionalSync()` — usado por `SyncWorker` e `runBidirectionalSync` |
 | Intervalo mínimo auto bidirecional | `SyncPreferences.AUTO_BIDIRECTIONAL_MIN_INTERVAL_MS` (12 min) |
 | Cooldown pós-cancelamento | `CANCEL_COOLDOWN_MS` |
-| Pós-sync enrichment | `runPostSyncEnrichmentInternal` **inline** após núcleo (mesmo `longTaskMutex` + FGS); não agendar async solto |
+| Fim do sync | O status encerra quando envio, download e índice terminam. Miniaturas, a contagem do que falta e a data de captura seguem em segundo plano, sem reabrir `isRunning`. |
 
 ### 2.2 Loop infinito (regressões conhecidas)
 
