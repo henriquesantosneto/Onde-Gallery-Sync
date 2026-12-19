@@ -36,7 +36,7 @@ flowchart TD
 ### 1. Preparação (`PREPARING`)
 
 - Verifica modo configurado (`SyncMode`), sessão da nuvem ativa (Graph ou Dropbox), rede, política **só Wi‑Fi** e a regra de bateria (ligada por padrão, **30%**, ajustável nos Ajustes; com o carregador ligado o sync segue).
-- `SyncForegroundGuard` mostra a notificação de sincronizando só enquanto esse sync está em andamento. O texto traz a operação genérica em curso e o percentual, de 0 a 99, sem o nome do arquivo. A tela Sync mostra a mesma linha com uma barra. Baixar preview, GPS e data de captura também mostram o percentual da operação, em vez de uma barra só girando. Ao terminar, a notificação sai; as miniaturas seguem depois, sem ela.
+- `SyncForegroundGuard` mostra a notificação de sincronizando só enquanto esse sync está em andamento. O texto traz a operação genérica em curso e o percentual, de 0 a 99, sem o nome do arquivo. A tela Sync mostra a mesma linha com uma barra. Baixar preview, GPS e data de captura mostram o percentual do total geral da operação. Ao terminar, a notificação sai; as miniaturas seguem depois, sem ela.
 - Flush de exclusões legadas pendentes, rebuild de índice se a pasta raiz na nuvem mudou.
 
 ### 2. Indexação local (`INDEXING_LOCAL`)

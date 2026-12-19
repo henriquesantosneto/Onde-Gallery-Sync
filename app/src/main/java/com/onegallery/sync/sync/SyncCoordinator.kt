@@ -370,6 +370,9 @@ class SyncCoordinator(
     private val lastActiveItemProgressPostMs = ConcurrentHashMap<String, Long>()
     private var lastNotificationRefreshMs = 0L
     private var lastNotificationStatusKey = ""
+    private var thumbnailOverallTotal = 0
+    private val thumbnailOverallDone = AtomicInteger(0)
+    private val thumbnailOverallLock = Any()
     /** Caminhos enviados à nuvem nesta execução — só estes entram em “liberar após sync”. */
     private val pathsUploadedThisSync = mutableSetOf<String>()
 
@@ -485,8 +488,12 @@ class SyncCoordinator(
         val computed = percentOverride ?: operationPercent ?: syncOverallPercent(phase, done, total)
         var statusChanged = false
         _state.update { state ->
+            val operationPhase = phase == SyncProgressPhase.PREFETCH_THUMBNAILS ||
+                phase == SyncProgressPhase.BACKFILL_GPS ||
+                phase == SyncProgressPhase.BACKFILL_CAPTURE_DATE
             val nextPercent = when {
                 operationPercent != null -> operationPercent
+                operationPhase -> state.syncProgressPercent
                 computed != null -> maxOf(state.syncProgressPercent ?: 0, computed)
                 else -> state.syncProgressPercent
             }
@@ -698,6 +705,7 @@ class SyncCoordinator(
         while (bulkThumbnailPrefetchDepth.get() > 0) {
             bulkThumbnailPrefetchDepth.decrementAndGet()
         }
+        clearThumbnailOverallProgress()
         clearRunQueueAndActiveTransfers()
         _state.update {
             it.copy(
@@ -2016,6 +2024,7 @@ class SyncCoordinator(
                     return@withSyncForeground Result.failure(cancelled)
                 }
                 bindActiveLongTaskJob()
+                clearThumbnailOverallProgress()
                 _state.value = _state.value.copy(
                     isRunning = true,
                     runQueue = emptyList(),
@@ -3939,6 +3948,38 @@ class SyncCoordinator(
         return countIndexedMissingThumbnails()
     }
 
+    private suspend fun ensureThumbnailOverallProgress() {
+        val remaining = countIndexedMissingThumbnails()
+        synchronized(thumbnailOverallLock) {
+            if (thumbnailOverallTotal <= 0) {
+                thumbnailOverallTotal = remaining
+                thumbnailOverallDone.set(0)
+                return
+            }
+            if (remaining > thumbnailOverallTotal) {
+                thumbnailOverallTotal = remaining + thumbnailOverallDone.get()
+            }
+            val doneFromRemaining = (thumbnailOverallTotal - remaining).coerceIn(0, thumbnailOverallTotal)
+            thumbnailOverallDone.set(doneFromRemaining)
+        }
+    }
+
+    private fun markThumbnailOverallItemDone() {
+        val total = thumbnailOverallTotal
+        if (total <= 0) {
+            thumbnailOverallDone.incrementAndGet()
+            return
+        }
+        thumbnailOverallDone.updateAndGet { current -> (current + 1).coerceAtMost(total) }
+    }
+
+    private fun clearThumbnailOverallProgress() {
+        synchronized(thumbnailOverallLock) {
+            thumbnailOverallTotal = 0
+            thumbnailOverallDone.set(0)
+        }
+    }
+
     private suspend fun buildMissingThumbnailEntities(maxPerRun: Int): List<SyncMetadataEntity> {
         val queueOrder = if (shouldPublishSyncActivityUi() && _state.value.runQueue.isNotEmpty()) {
             _state.value.runQueue.map { it.canonicalPath }
@@ -4923,6 +4964,10 @@ class SyncCoordinator(
             }
             } finally {
                 backgroundThumbPrefetchJob = null
+                clearThumbnailOverallProgress()
+                if (!_state.value.isRunning) {
+                    _state.update { it.copy(syncProgressPercent = null) }
+                }
                 releaseForegroundIfIdle()
                 refreshExtraCancellableWork()
                 if (keepGoingInBackground) {
@@ -5032,6 +5077,8 @@ class SyncCoordinator(
                 "0/$globalTotalAtStart · ~$globalTotalAtStart na fila · " +
                     "até $PARALLEL_GPS_BACKFILL em paralelo.",
                 alsoUpdateLastMessage = false,
+                done = 0,
+                total = globalTotalAtStart,
             )
         }
         var totalIndexed = 0
@@ -5071,6 +5118,8 @@ class SyncCoordinator(
                         "$totalIndexed com GPS · " +
                         (if (queueLeft > 0) "~$queueLeft ainda na fila · " else "") +
                         suffix.trim(),
+                    done = totalAnalyzed,
+                    total = globalTotalAtStart,
                 )
                 notifyGalleryDisplayRefresh()
             }
@@ -5187,7 +5236,6 @@ class SyncCoordinator(
                                     "$analyzedOverall/$totalLabel analisados · " +
                                         "${indexedCount.get()} com GPS · " +
                                         "~$queueLeft na fila · " +
-                                        "leva $index/$candidates · " +
                                         "até $PARALLEL_GPS_BACKFILL em paralelo.",
                                     alsoUpdateLastMessage = false,
                                     done = analyzedOverall,
@@ -5807,6 +5855,16 @@ class SyncCoordinator(
                 total,
             )
         }
+
+        override suspend fun ensureThumbnailOverallProgress() =
+            this@SyncCoordinator.ensureThumbnailOverallProgress()
+
+        override fun thumbnailOverallDone(): Int = thumbnailOverallDone.get()
+
+        override fun thumbnailOverallTotal(): Int = thumbnailOverallTotal
+
+        override fun markThumbnailOverallItemDone() =
+            this@SyncCoordinator.markThumbnailOverallItemDone()
 
         override suspend fun missingThumbnailCountForProgress(): Int =
             galleryThumbnailIndex.countMissing()

@@ -30,7 +30,7 @@ Parâmetros de qualidade local:
 
 O sincronismo **termina** quando os envios e o índice acabam. A contagem e o restante das miniaturas seguem em segundo plano, fora do spinner principal.
 
-O app continua as levas até não faltar miniatura. Gerar arquivo novo na rolagem continua uma por vez; com a lista parada segue o paralelismo dos Ajustes. A grade lê a miniatura já salva durante a rolagem. Só entra na grade o item cuja miniatura já está gravada.
+O app continua as levas até não faltar miniatura. O percentual dessa operação é do total que faltava no início, e segue somando de uma leva para a outra. Gerar arquivo novo na rolagem continua uma por vez; com a lista parada segue o paralelismo dos Ajustes. A grade lê a miniatura já salva durante a rolagem. Só entra na grade o item cuja miniatura já está gravada.
 
 ### UI durante prefetch
 

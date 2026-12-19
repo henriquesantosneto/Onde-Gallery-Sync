@@ -155,8 +155,7 @@ internal class ThumbnailPostSyncEngine(
                     host.setSyncProgress(
                         SyncProgressPhase.PREFETCH_THUMBNAILS,
                         progressHeadline,
-                        "${totalCached.coerceAtLeast(0)} gravadas · ~$remainingEstimate ainda · " +
-                            "leva ${round + 1}/$maxRounds. " +
+                        "${totalCached.coerceAtLeast(0)} gravadas · ~$remainingEstimate ainda. " +
                             host.thumbnailPrefetchProgressDetailSuffix(
                                 localSourcesOnly = false,
                                 cloudSourcesOnly = false,

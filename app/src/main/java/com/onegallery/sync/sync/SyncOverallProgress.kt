@@ -57,7 +57,7 @@ internal fun operationProgressPercent(
         else -> false
     }
     if (!counted) return null
-    if (done == null || total == null || total <= 0) return 0
+    if (done == null || total == null || total <= 0) return null
     return ((done * 100L) / total).toInt().coerceIn(0, 99)
 }
 

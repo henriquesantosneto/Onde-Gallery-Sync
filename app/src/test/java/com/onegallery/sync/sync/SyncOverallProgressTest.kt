@@ -31,6 +31,8 @@ class SyncOverallProgressTest {
         assertEquals(0, operationProgressPercent(SyncProgressPhase.PREFETCH_THUMBNAILS, 0, 40))
         assertEquals(50, operationProgressPercent(SyncProgressPhase.PREFETCH_THUMBNAILS, 20, 40))
         assertEquals(99, operationProgressPercent(SyncProgressPhase.PREFETCH_THUMBNAILS, 40, 40))
+        assertEquals(15, operationProgressPercent(SyncProgressPhase.PREFETCH_THUMBNAILS, 1200, 8000))
+        assertNull(operationProgressPercent(SyncProgressPhase.PREFETCH_THUMBNAILS, null, null))
         assertNull(operationProgressPercent(SyncProgressPhase.RECONCILING_LOCAL, 1, 2))
     }
 

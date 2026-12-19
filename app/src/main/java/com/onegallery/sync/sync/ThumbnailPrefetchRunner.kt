@@ -36,6 +36,10 @@ internal interface ThumbnailPrefetchHost {
         done: Int? = null,
         total: Int? = null,
     )
+    suspend fun ensureThumbnailOverallProgress()
+    fun thumbnailOverallDone(): Int
+    fun thumbnailOverallTotal(): Int
+    fun markThumbnailOverallItemDone()
     suspend fun missingThumbnailCountForProgress(): Int
     fun thumbnailOperationLabel(row: SyncMetadataEntity): String
     fun activeSyncProgressCallback(
@@ -72,13 +76,24 @@ internal class ThumbnailPrefetchRunner(
     ): Int {
         if (rows.isEmpty()) return 0
         if (honorSyncCancel && host.isSyncCancelRequested()) return 0
-        val globalTotalAtStart = if (publishUi && host.shouldPublishSyncActivityUi()) {
-            host.publishThumbnailBatchAtFront(rows).coerceAtLeast(rows.size)
-        } else {
-            rows.size
+        if (publishUi && host.shouldPublishSyncActivityUi()) {
+            host.publishThumbnailBatchAtFront(rows)
+        }
+        host.ensureThumbnailOverallProgress()
+        val overallTotal = host.thumbnailOverallTotal().takeIf { it > 0 } ?: rows.size
+        if (publishUi && host.shouldPublishSyncActivityUi()) {
+            val overallDone = host.thumbnailOverallDone()
+            val remaining = (overallTotal - overallDone).coerceAtLeast(0)
+            host.setSyncProgress(
+                SyncProgressPhase.PREFETCH_THUMBNAILS,
+                progressHeadline,
+                "$overallDone/$overallTotal · faltam ~$remaining",
+                alsoUpdateLastMessage = false,
+                done = overallDone,
+                total = overallTotal,
+            )
         }
         var total = 0
-        val globalCompleted = AtomicInteger(0)
         val chunks = rows.chunked(THUMB_PREFETCH_RUN_CHUNK)
         chunks.forEachIndexed { index, chunk ->
             if (honorSyncCancel && host.isSyncCancelRequested()) return total
@@ -90,22 +105,18 @@ internal class ThumbnailPrefetchRunner(
                 cloudSourcesOnly,
                 progressHeadline,
                 publishUi,
-                globalTotalAtStart = globalTotalAtStart,
-                globalCompleted = globalCompleted,
-                chunkIndex = index,
-                chunkCount = chunks.size,
+                overallTotal = overallTotal,
             )
             if (publishUi && host.shouldPublishSyncActivityUi() && index < chunks.lastIndex) {
-                val globalDone = globalCompleted.get()
-                val remaining = (globalTotalAtStart - globalDone).coerceAtLeast(0)
+                val overallDone = host.thumbnailOverallDone()
+                val remaining = (overallTotal - overallDone).coerceAtLeast(0)
                 host.setSyncProgress(
                     SyncProgressPhase.PREFETCH_THUMBNAILS,
                     progressHeadline,
-                    "$globalDone/$globalTotalAtStart · faltam ~$remaining · leva ${index + 1}/${chunks.size} ok · " +
-                        "preparando próxima…",
+                    "$overallDone/$overallTotal · faltam ~$remaining",
                     alsoUpdateLastMessage = false,
-                    done = globalDone,
-                    total = globalTotalAtStart,
+                    done = overallDone,
+                    total = overallTotal,
                 )
             }
         }
@@ -135,16 +146,12 @@ internal class ThumbnailPrefetchRunner(
         cloudSourcesOnly: Boolean,
         progressHeadline: String,
         publishUi: Boolean,
-        globalTotalAtStart: Int,
-        globalCompleted: AtomicInteger,
-        chunkIndex: Int,
-        chunkCount: Int,
+        overallTotal: Int,
     ): Int {
         if (rows.isEmpty()) return 0
         val slots = adaptiveParallelSlots(parallelSlots).coerceIn(1, PARALLEL_THUMBNAILS)
         val semaphore = Semaphore(slots)
         val completed = AtomicInteger(0)
-        val cachedCount = AtomicInteger(0)
         return supervisorScope {
             rows.map { row ->
                 async {
@@ -211,27 +218,24 @@ internal class ThumbnailPrefetchRunner(
                             } else {
                                 host.clearThumbPrefetchAttempt(row.canonicalPath)
                             }
-                            if (hit) cachedCount.incrementAndGet()
                             val done = completed.incrementAndGet()
-                            val globalDone = globalCompleted.incrementAndGet()
+                            host.markThumbnailOverallItemDone()
+                            val overallDone = host.thumbnailOverallDone()
                             if (publishUi && host.shouldPublishSyncActivityUi() &&
                                 (done % 8 == 0 || done == rows.size)
                             ) {
-                                val remaining = (globalTotalAtStart - globalDone).coerceAtLeast(0)
+                                val remaining = (overallTotal - overallDone).coerceAtLeast(0)
                                 host.setSyncProgress(
                                     SyncProgressPhase.PREFETCH_THUMBNAILS,
                                     progressHeadline,
-                                    "$globalDone/$globalTotalAtStart · faltam ~$remaining · " +
-                                        "${cachedCount.get()} JPEG nesta leva · " +
-                                        "leva ${chunkIndex + 1}/$chunkCount ($done/${rows.size}) · " +
-                                        "até $slots em paralelo. " +
+                                    "$overallDone/$overallTotal · faltam ~$remaining · " +
                                         host.thumbnailPrefetchProgressDetailSuffix(
                                             localSourcesOnly,
                                             cloudSourcesOnly,
                                         ),
                                     alsoUpdateLastMessage = false,
-                                    done = globalDone,
-                                    total = globalTotalAtStart,
+                                    done = overallDone,
+                                    total = overallTotal,
                                 )
                             }
                             if (hit) 1 else 0
