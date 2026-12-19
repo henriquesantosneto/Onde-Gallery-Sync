@@ -81,8 +81,8 @@ android {
         applicationId = "com.onegallery.sync"
         minSdk = 26
         targetSdk = 34
-        versionCode = 531
-        versionName = "0.8.504"
+        versionCode = 532
+        versionName = "0.8.505"
 
         // O APK publicado é para o celular. Sem x86/x86_64 o arquivo fica
         // abaixo do limite em que o app do GitHub trava o download.

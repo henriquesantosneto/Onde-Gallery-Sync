@@ -4,14 +4,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import android.content.Context
 import android.graphics.Bitmap
-import android.graphics.drawable.BitmapDrawable
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
@@ -44,9 +46,8 @@ fun LabSamsungStylePhotoViewer(
     val useThumbnailPipeline = remember(fullModel) {
         item.detailImageUsesThumbnailPipeline(fullModel)
     }
-    val previewBitmap = openingPreview?.takeIf { bitmap ->
-        !bitmap.isRecycled && bitmap.config != Bitmap.Config.HARDWARE
-    }
+    val previewBitmap = openingPreview?.takeIf { bitmap -> !bitmap.isRecycled }
+    var fullImageReady by remember(item.canonicalPath) { mutableStateOf(previewBitmap == null) }
     Box(
         modifier = modifier.then(immersiveModifier),
         contentAlignment = Alignment.Center,
@@ -59,18 +60,12 @@ fun LabSamsungStylePhotoViewer(
                     val m = context.resources.displayMetrics
                     (maxOf(m.widthPixels, m.heightPixels) * 2).coerceIn(720, 4096)
                 }
-                val request = remember(fullModel, decodeMaxPx, previewBitmap) {
+                val request = remember(fullModel, decodeMaxPx) {
                     ImageRequest.Builder(context)
                         .data(fullModel)
                         .size(decodeMaxPx)
-                        .crossfade(if (previewBitmap != null) 0 else 160)
+                        .crossfade(160)
                         .allowHardware(false)
-                        .apply {
-                            val preview = previewBitmap
-                            if (preview != null) {
-                                placeholder(BitmapDrawable(context.resources, preview))
-                            }
-                        }
                         .build()
                 }
                 ZoomableMediaContainer(
@@ -82,11 +77,18 @@ fun LabSamsungStylePhotoViewer(
                     interceptSingleTap = false,
                     onZoomActiveChanged = onZoomActiveChanged,
                 ) {
+                    if (!fullImageReady && previewBitmap != null) {
+                        OpeningBitmapPreview(
+                            bitmap = previewBitmap,
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    }
                     AsyncImage(
                         model = request,
                         contentDescription = item.displayName,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize(),
+                        onSuccess = { fullImageReady = true },
                     )
                 }
             }

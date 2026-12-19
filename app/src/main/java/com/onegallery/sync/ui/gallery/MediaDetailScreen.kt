@@ -54,11 +54,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private data class DetailOpenBundle(
-    val items: List<GalleryDisplayItem>,
-    val byPath: Map<String, GalleryDisplayItem>,
-)
-
 /** Fotos, vídeos e áudio em tela cheia (player estilo Samsung). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -72,14 +67,10 @@ fun MediaDetailScreen(
     onOpenPlacesMap: (latitude: Double, longitude: Double) -> Unit = { _, _ -> },
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
-    val activeSort by viewModel.photoSortOrder.collectAsStateWithLifecycle()
     val selectionMode by viewModel.photoSelectionMode.collectAsStateWithLifecycle()
     val selectedPaths by viewModel.photoSelectedPaths.collectAsStateWithLifecycle()
     val liveItems = state.libraryItems
     val context = LocalContext.current
-    val galleryPreferences = remember(context) {
-        (context.applicationContext as OneGalleryApplication).galleryPreferences
-    }
     val pagerScope = rememberCoroutineScope()
     var immersive by remember { mutableStateOf(false) }
 
@@ -99,65 +90,50 @@ fun MediaDetailScreen(
         return
     }
 
-    val timelineGrouping = timelineGroupingForGridScale(galleryPreferences.galleryGridZoom)
-    val browsePaths = remember(initialCanonicalPath) {
+    val sessionPaths = remember(initialCanonicalPath) {
         viewModel.detailSessionPaths(initialCanonicalPath)
+            ?.takeIf { initialCanonicalPath in it }
+            .orEmpty()
     }
-    var openBundle by remember(initialCanonicalPath) {
-        mutableStateOf<DetailOpenBundle?>(null)
+    var libraryByPath by remember(initialCanonicalPath) {
+        mutableStateOf<Map<String, GalleryDisplayItem>>(emptyMap())
     }
-    LaunchedEffect(
-        liveItems,
-        browsePaths,
-        state.albumFilter,
-        state.locationFilter,
-        state.placeBrowseMatchKey,
-        state.geoItems,
-        initialCanonicalPath,
-        activeSort,
-        timelineGrouping,
-    ) {
-        openBundle = withContext(Dispatchers.Default) {
-            DetailOpenBundle(
-                items = detailItemsForOpenedPath(
-                    allItems = liveItems,
-                    openedPath = initialCanonicalPath,
-                    browsePaths = browsePaths,
-                    albumFilter = state.albumFilter,
-                    locationFilter = state.locationFilter,
-                    placeMatchKey = state.placeBrowseMatchKey,
-                    geoItems = state.geoItems,
-                    sortOrder = activeSort,
-                    timelineGrouping = timelineGrouping,
-                ),
-                byPath = liveItems.associateBy { it.canonicalPath },
-            )
+    LaunchedEffect(liveItems) {
+        val items = liveItems
+        libraryByPath = withContext(Dispatchers.Default) {
+            items.associateBy { it.canonicalPath }
         }
     }
-    val readyBundle = openBundle
-    val openedItem = remember(initialCanonicalPath, liveItems) {
+    val openedFromLibrary = remember(initialCanonicalPath, liveItems) {
         liveItems.firstOrNull { it.canonicalPath == initialCanonicalPath }
     }
-    val openedFallback = remember(openedItem) { listOfNotNull(openedItem) }
-    val contextItems = if (readyBundle != null && readyBundle.items.isNotEmpty()) {
-        readyBundle.items
+    val openedItem = libraryByPath[initialCanonicalPath] ?: openedFromLibrary
+    val itemsByPath = if (openedItem == null || initialCanonicalPath in libraryByPath) {
+        libraryByPath
     } else {
-        openedFallback
+        libraryByPath + (initialCanonicalPath to openedItem)
     }
-    val itemsByPath = if (readyBundle != null && readyBundle.byPath.isNotEmpty()) {
-        readyBundle.byPath
-    } else {
-        contextItems.associateBy { it.canonicalPath }
+    val pagerPaths = remember(sessionPaths, initialCanonicalPath, libraryByPath) {
+        val base = if (sessionPaths.isNotEmpty()) sessionPaths else listOf(initialCanonicalPath)
+        if (libraryByPath.isEmpty()) {
+            base
+        } else {
+            base.filter { path -> path == initialCanonicalPath || path in libraryByPath }
+        }
     }
-    val pagerPaths = remember(contextItems) { contextItems.map { it.canonicalPath } }
-    val fullCarouselReady = readyBundle != null && readyBundle.items.isNotEmpty()
+    val contextItems = remember(pagerPaths, itemsByPath, openedItem) {
+        pagerPaths.mapNotNull { path ->
+            itemsByPath[path] ?: openedItem?.takeIf { it.canonicalPath == path }
+        }
+    }
     val previewBitmap = openingPreview?.takeIf { bitmap -> !bitmap.isRecycled }
-    val pagerState = androidx.compose.runtime.key(initialCanonicalPath, fullCarouselReady) {
-        val initialPage = pagerPaths.indexOf(initialCanonicalPath).coerceAtLeast(0)
-        rememberPagerState(
-            initialPage = initialPage.coerceIn(0, (pagerPaths.size - 1).coerceAtLeast(0)),
-        ) { pagerPaths.size.coerceAtLeast(1) }
+    val initialPage = remember(initialCanonicalPath, sessionPaths) {
+        val index = sessionPaths.indexOf(initialCanonicalPath)
+        if (index >= 0) index else 0
     }
+    val pagerState = rememberPagerState(
+        initialPage = initialPage.coerceIn(0, (sessionPaths.size - 1).coerceAtLeast(0)),
+    ) { pagerPaths.size.coerceAtLeast(1) }
     var landedOnOpenedPath by remember(initialCanonicalPath) { mutableStateOf(false) }
     LaunchedEffect(initialCanonicalPath, pagerPaths) {
         if (landedOnOpenedPath) return@LaunchedEffect
@@ -359,12 +335,6 @@ fun MediaDetailScreen(
             .fillMaxSize()
             .background(Color.Black),
     ) {
-            if (previewBitmap != null) {
-                OpeningBitmapPreview(
-                    bitmap = previewBitmap,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

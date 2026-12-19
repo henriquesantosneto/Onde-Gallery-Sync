@@ -101,10 +101,10 @@ fun GalleryScreen(
             viewModel.setPlaceFilter(routePlaceTitle, routePlaceMatchKey)
         }
     }
-    val libraryForGrid = if (state.libraryItems.size > gridFrame.libraryItems.size) {
-        state.libraryItems
-    } else {
+    val libraryForGrid = if (gridFrame.libraryItems.isNotEmpty()) {
         gridFrame.libraryItems
+    } else {
+        state.libraryItems
     }
     val sortOffMainThread = libraryForGrid.size >= 800 || gridFrame.items.size >= 800
     val inlineBrowseGridItems = remember(
@@ -174,6 +174,9 @@ fun GalleryScreen(
     }
     val gridItems = remember(fullBrowseGridItems, state.gridWindowLimit) {
         fullBrowseGridItems.take(state.gridWindowLimit)
+    }
+    val browsePathsForDetail = remember(fullBrowseGridItems) {
+        fullBrowseGridItems.map { it.canonicalPath }
     }
     val browseGridHasMore = fullBrowseGridItems.size > gridItems.size
     val gridPinch = rememberGalleryGridZoom(galleryPreferences.galleryGridZoom) { scale ->
@@ -397,13 +400,8 @@ fun GalleryScreen(
                     mediaCache = mediaCacheRepository,
                     scrollToTopToken = galleryScrollToTop,
                     onOpen = { origin ->
-                        val browsePaths = if (requiresActiveBrowseFilter) {
-                            fullBrowseGridItems.map { it.canonicalPath }
-                        } else {
-                            emptyList()
-                        }
                         viewModel.stageGridExpand(origin)
-                        viewModel.beginDetailSession(origin.canonicalPath, browsePaths)
+                        viewModel.beginDetailSession(origin.canonicalPath, browsePathsForDetail)
                         onOpenItem(URLEncoder.encode(origin.canonicalPath, StandardCharsets.UTF_8.name()))
                     },
                     onToggle = { path -> viewModel.toggleSelection(path) },

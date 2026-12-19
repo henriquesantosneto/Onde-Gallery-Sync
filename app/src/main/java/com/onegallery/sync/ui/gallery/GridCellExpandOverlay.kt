@@ -21,7 +21,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private const val GRID_EXPAND_MS = 200
+private const val GRID_EXPAND_MS = 120
 
 /**
  * O quadrado visível cresce até o lugar da foto aberta.
@@ -113,7 +113,7 @@ private class CellExpandView(context: android.content.Context) : View(context) {
         val bmp = bitmap
         val widthPx = width.toFloat()
         val heightPx = height.toFloat()
-        val veil = (fraction.coerceIn(0f, 1f) * 255f).roundToInt()
+        val veil = (fraction.coerceIn(0f, 1f) * 140f).roundToInt()
         canvas.drawARGB(veil, 0, 0, 0)
         if (bmp == null || bmp.isRecycled || widthPx <= 0f || heightPx <= 0f) return
         val left = originLeft + (0f - originLeft) * fraction
