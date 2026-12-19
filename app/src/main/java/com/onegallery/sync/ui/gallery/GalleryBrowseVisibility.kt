@@ -24,7 +24,6 @@ fun GalleryDisplayItem.belongsOnBrowseGridWithoutDisk(): Boolean {
     if (pendingDeleteTarget != PendingDeleteTarget.NONE) return false
     if (GalleryMapper.isAudioFileName(displayName)) return false
     if (kind != MediaKind.IMAGE && kind != MediaKind.VIDEO) return false
-    if (isLocalPhotoOnDevice() || hasLocalVideoCoverOnDevice()) return true
     if (!showInBrowseGrid) return false
     return cachedPlaceholderThumb != null
 }

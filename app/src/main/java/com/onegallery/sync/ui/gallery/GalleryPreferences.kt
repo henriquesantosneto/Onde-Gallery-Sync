@@ -40,8 +40,7 @@ class GalleryPreferences(context: Context) {
         ).apply()
 
     /**
-     * Grade / carrossel: oculta nuvem e vídeos sem JPEG no cache (menos decode na hora).
-     * Fotos com URI local continuam visíveis.
+     * Grade / carrossel: só itens com JPEG de miniatura já gravado.
      */
     var browseOnlyItemsWithThumbnail: Boolean
         get() = prefs.getBoolean(KEY_BROWSE_ONLY_WITH_THUMB, true)

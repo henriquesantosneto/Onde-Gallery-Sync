@@ -91,7 +91,7 @@ Referência: [ONEDRIVE_INTEGRATION.md](ONEDRIVE_INTEGRATION.md), [DROPBOX_INTEGR
 ## UI da galeria
 
 - **`GalleryMapper`**: Entity → `GalleryDisplayItem` (thumb model, URIs, badges).
-- **`GalleryBrowseVisibility`**: cloud-only exige miniatura em cache.
+- **`GalleryBrowseVisibility`**: a grade e os álbuns só mostram o item com miniatura já em cache.
 - **`GalleryViewModel`**: combine metadata + prefs + revisões de capa → `GalleryUiState`.
 
 Referência: [GALLERY_AND_ALBUMS.md](GALLERY_AND_ALBUMS.md).

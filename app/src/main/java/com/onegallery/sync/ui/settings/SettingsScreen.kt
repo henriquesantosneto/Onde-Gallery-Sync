@@ -842,12 +842,12 @@ fun SettingsScreen(
             item {
                 SettingsSwitchRow(
                     title = "Só itens com miniatura na grade",
-                    summary = "Oculta nuvem/vídeo sem JPEG até o sync gerar (grade mais leve).",
+                    summary = "A grade só mostra o item quando a miniatura já está pronta.",
                     info = SettingsInfoDialog(
                         title = "Miniatura na grade",
-                        body = "Ligado: a grade e o carrossel mostram fotos locais e itens que já " +
-                            "têm miniatura no app. Vídeos e itens só na nuvem entram quando o " +
-                            "sincronismo terminar o JPEG. Desligado: placeholders e mais trabalho na hora.",
+                        body = "A grade e o carrossel mostram a foto ou o vídeo só depois que a " +
+                            "miniatura já foi gravada. Sem esse arquivo, o item fica de fora e " +
+                            "não aparece um quadrado cinza.",
                     ),
                     checked = browseOnlyWithThumb,
                     onInfoClick = { settingsInfo = it },

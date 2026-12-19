@@ -24,12 +24,11 @@ object GalleryLocalBootstrap {
             mediaCacheRepository,
             onlyItemsWithThumbnail,
         )
-        if (visible.isEmpty()) return null
         val catalog = display
         val fingerprint = GalleryCatalogFingerprint.fromDisplayPaths(catalog.map { it.canonicalPath })
         return GalleryCatalogSession.SnapshotBundle(
             catalogItems = catalog,
-            visibleItems = if (visible.isNotEmpty()) visible else catalog,
+            visibleItems = visible,
             userAlbums = userAlbums,
             fingerprint = fingerprint,
             localRevision = localRevision,

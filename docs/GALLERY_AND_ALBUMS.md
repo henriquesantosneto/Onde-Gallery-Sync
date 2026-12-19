@@ -14,16 +14,12 @@ Não há ViewModels separados por tela; Sync e Settings falam direto com `SyncCo
 
 ## Visibilidade na grade (`GalleryBrowseVisibility`)
 
-Regra central: **item só na nuvem** (sem URI local, sem original em cache) **só aparece** na galeria/álbuns quando existe **miniatura em disco**:
+Regra central: foto, vídeo e item só na nuvem **só aparecem** na galeria e nos álbuns quando a **miniatura já está gravada**. Sem esse JPEG o item fica de fora. A grade não pinta quadrado cinza enquanto a miniatura ainda não entrou na memória.
 
 ```kotlin
 // GalleryBrowseVisibility.kt — resumo
-if (localUri != null) return true
-if (cachedOriginal válido) return true
 return hasCachedThumbnailFile(...)
 ```
-
-Isso evita células vazias enquanto o prefetch baixa miniaturas.
 
 ## Refresh durante prefetch em massa
 
@@ -58,7 +54,7 @@ Ao trazer um arquivo da nuvem, `SyncPaths.galleryFolderFromCanonicalForImport` g
 
 ## Abrir o app
 
-A grade usa a última lista já montada e, em seguida, o índice do Room. Nessa montagem cada foto só olha o caminho salvo e se a miniatura existe no disco. A consulta ao MediaStore e a leitura da imagem ficam para quando a célula é desenhada.
+A grade usa a última lista já montada e, em seguida, o índice do Room. Nessa montagem cada foto só entra se a miniatura já existe no disco. A leitura dessa miniatura fica para quando a célula é desenhada. Sem o arquivo, o item não aparece.
 
 ## Abrir a foto
 

@@ -57,8 +57,8 @@ Alterações em upload/list/download/delete **devem** passar pelos switches cent
 
 Arquivo: `GalleryBrowseVisibility.kt`
 
-- Com `localUri` ou original em cache → visível.
-- Cloud-only → **exige** arquivo em `cache/thumbs` (`hasCachedThumbnailFile`).
+- A grade e os álbuns só mostram o item com miniatura já gravada em `cache/thumbs` (`hasCachedThumbnailFile`).
+- Sem esse JPEG o item fica de fora. A célula não pinta cinza enquanto a miniatura carrega.
 
 Alterar visibilidade **sem** alterar esta função (ou o mapper) quebra o contrato documentado em `GALLERY_AND_ALBUMS.md`.
 
@@ -136,7 +136,7 @@ Mapa expandido: [CODE_MAP.md](CODE_MAP.md).
 ## 8. Checklist antes de concluir tarefa (IA)
 
 - [ ] Mudança respeita índice Room como fonte da UI?
-- [ ] Cloud-only ainda exige thumb para aparecer?
+- [ ] A grade ainda exige miniatura já gravada para o item aparecer?
 - [ ] Mutex/deferral/watcher supression intactos?
 - [ ] `activeItems` usa backing list se tocado?
 - [ ] Constantes alteradas refletidas em `CONFIGURATION_REFERENCE.md`?

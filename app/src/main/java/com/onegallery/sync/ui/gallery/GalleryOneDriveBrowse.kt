@@ -18,16 +18,14 @@ fun GalleryDisplayItem.isLocalPhotoOnDevice(): Boolean {
 }
 
 /**
- * Grade: JPEG do sincronismo, foto local, ou vídeo que ainda está no aparelho.
- * Item só na nuvem continua fora até o sincronismo gravar a miniatura.
+ * Grade: só entra o item cuja miniatura já está gravada.
+ * Foto local, vídeo e item só na nuvem esperam esse JPEG.
  */
 fun GalleryDisplayItem.appearsInOneDriveGalleryBrowse(
     mediaCacheRepository: MediaCacheRepository,
 ): Boolean {
     if (GalleryMapper.isAudioFileName(displayName)) return false
     if (kind != MediaKind.IMAGE && kind != MediaKind.VIDEO) return false
-    if (isLocalPhotoOnDevice()) return true
-    if (hasLocalVideoCoverOnDevice()) return true
     return hasCachedThumbnailFile(this, mediaCacheRepository)
 }
 
@@ -51,15 +49,10 @@ fun GalleryDisplayItem.preparedForBrowseGrid(
     if (pendingDeleteTarget != PendingDeleteTarget.NONE) return null
     if (GalleryMapper.isAudioFileName(displayName)) return null
     if (kind != MediaKind.IMAGE && kind != MediaKind.VIDEO) return null
-    if (isLocalPhotoOnDevice() || hasLocalVideoCoverOnDevice()) {
-        return if (showInBrowseGrid) this else copy(showInBrowseGrid = true)
-    }
     val file = cachedBrowseThumbFile(this, mediaCacheRepository) ?: return null
     if (showInBrowseGrid && cachedPlaceholderThumb == file) return this
     return copy(showInBrowseGrid = true, cachedPlaceholderThumb = file)
 }
 
 fun recomputeOneDriveShowInBrowseGrid(item: GalleryDisplayItem): Boolean =
-    item.isLocalPhotoOnDevice() ||
-        item.hasLocalVideoCoverOnDevice() ||
-        item.hasStubBrowseThumbnailFile()
+    item.hasStubBrowseThumbnailFile()

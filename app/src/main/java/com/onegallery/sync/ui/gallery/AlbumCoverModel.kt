@@ -28,8 +28,6 @@ fun GalleryDisplayItem.isEligibleForAlbumCover(
     mediaCacheRepository: MediaCacheRepository,
 ): Boolean {
     if (GalleryMapper.isAudioFileName(displayName)) return false
-    if (isLocalPhotoOnDevice()) return true
-    if (hasLocalVideoCoverOnDevice()) return true
     return hasCachedThumbnailFile(this, mediaCacheRepository)
 }
 
@@ -109,11 +107,17 @@ fun cachedBrowseThumbFile(
         return gridPaintFile(item, mediaCacheRepository)
     }
     val known = item.cachedPlaceholderThumb
-    if (known != null && known.isFile && known.length() >= 128L) return known
+    if (known != null &&
+        known.isFile &&
+        known.length() >= 128L &&
+        !mediaCacheRepository.isSyncFailurePlaceholderThumbnail(known)
+    ) {
+        return known
+    }
     return mediaCacheRepository.thumbnailFileForIndexBuild(
         item.canonicalPath,
         item.oneDriveItemId,
-    )
+    )?.takeUnless { mediaCacheRepository.isSyncFailurePlaceholderThumbnail(it) }
 }
 
 fun hasCachedThumbnailFile(

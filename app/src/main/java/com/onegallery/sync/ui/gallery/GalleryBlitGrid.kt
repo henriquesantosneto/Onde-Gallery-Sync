@@ -747,12 +747,10 @@ internal class GalleryBlitGridView(
         dst.set(slot.left, slot.top, slot.left + slot.width, slot.top + slot.height)
         val bitmap = bitmapFor(item)
         if (bitmap == null || bitmap.isRecycled) {
-            fillPaint.color = placeholderColor
-            canvas.drawRect(dst, fillPaint)
-        } else {
-            centerCrop(bitmap, dst)
-            canvas.drawBitmap(bitmap, src, dst, bitmapPaint)
+            return
         }
+        centerCrop(bitmap, dst)
+        canvas.drawBitmap(bitmap, src, dst, bitmapPaint)
         if (selectionMode) {
             drawSelection(canvas, slot, item.canonicalPath)
         }
@@ -1427,18 +1425,13 @@ internal class GalleryBlitGridView(
     private fun savedThumbFile(item: GalleryDisplayItem): File? =
         (gridPaintModel(item, mediaCache) as? DiskThumb)?.file?.takeIf { it.isFile }
 
-    /** A grade lê a miniatura já gravada. Sem ela, a foto local entra pelo arquivo do aparelho. */
+    /** A grade lê só a miniatura já gravada. */
     private fun blitDecodeSource(item: GalleryDisplayItem): Pair<File?, Uri?>? {
         savedThumbFile(item)?.let { return it to null }
-        if (item.kind == MediaKind.IMAGE && item.isLocalPhotoOnDevice()) {
-            item.localUri?.let { return null to it }
-            item.cachedOriginal?.takeIf { it.isFile && it.length() > 0L }?.let { return it to null }
-        }
         val model = gridPaintModel(item, mediaCache) ?: return null
         val file = (model as? DiskThumb)?.file?.takeIf { it.isFile }
-        val uri = (model as? Uri)?.takeUnless { it.isVideoContentUri() }
-        if (file == null && uri == null) return null
-        return file to uri
+        if (file == null) return null
+        return file to null
     }
 }
 

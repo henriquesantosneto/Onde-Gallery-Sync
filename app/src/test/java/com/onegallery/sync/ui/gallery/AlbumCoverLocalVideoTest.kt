@@ -44,13 +44,11 @@ class AlbumCoverLocalVideoTest {
     )
 
     @Test
-    fun syncedLocalVideo_withoutPoster_staysInGalleryAndCoverUsesMediaStore() {
+    fun syncedLocalVideo_withoutPoster_staysOutOfGalleryAndCover() {
         val item = syncedLocalVideo("v.mp4")
-        assertTrue(item.hasBrowsableThumbnail(repo))
-        assertTrue(item.isEligibleForAlbumCover(repo))
-        val cover = resolveGalleryCoverModel(item, repo) as DeviceVideoCover
-        assertEquals(item.localUri, cover.uri)
-        assertEquals(item.localMediaId, cover.mediaId)
+        assertFalse(item.hasBrowsableThumbnail(repo))
+        assertFalse(item.isEligibleForAlbumCover(repo))
+        assertEquals(null, resolveAlbumCoverItem(listOf(item), repo))
     }
 
     @Test
@@ -63,8 +61,7 @@ class AlbumCoverLocalVideoTest {
     }
 
     @Test
-    fun syncedLocalPhoto_withoutJpeg_coverUsesDeviceUri() {
-        val uri = Uri.parse("content://media/external/images/9")
+    fun syncedLocalPhoto_withoutJpeg_staysOutOfAlbumCover() {
         val item = GalleryDisplayItem(
             canonicalPath = "Camera/synced.jpg",
             displayName = "synced.jpg",
@@ -74,13 +71,13 @@ class AlbumCoverLocalVideoTest {
             localMediaId = 9L,
             oneDriveItemId = "drive-photo",
             pendingDeleteTarget = PendingDeleteTarget.NONE,
-            localUri = uri,
+            localUri = Uri.parse("content://media/external/images/9"),
             cachedOriginal = null,
             sortTimestamp = 50L,
         )
         assertFalse(item.imageCountsAsLocalBrowseThumb())
-        assertEquals(uri, resolveGalleryCoverModel(item, repo))
-        assertEquals(item.canonicalPath, resolveAlbumCoverItem(listOf(item), repo)?.canonicalPath)
+        assertFalse(item.isEligibleForAlbumCover(repo))
+        assertEquals(null, resolveAlbumCoverItem(listOf(item), repo))
     }
 
     @Test

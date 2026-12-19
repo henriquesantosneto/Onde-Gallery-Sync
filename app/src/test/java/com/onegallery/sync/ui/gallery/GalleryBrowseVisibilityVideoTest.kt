@@ -115,7 +115,7 @@ class GalleryBrowseVisibilityVideoTest {
     }
 
     @Test
-    fun localOnlyPhoto_withUri_isBrowsableWithoutCachedJpeg() {
+    fun localOnlyPhoto_withUri_staysOutUntilCachedJpeg() {
         val item = GalleryDisplayItem(
             canonicalPath = "p.jpg",
             displayName = "p.jpg",
@@ -130,12 +130,13 @@ class GalleryBrowseVisibilityVideoTest {
             sortTimestamp = 1L,
         )
         assertTrue(item.isLocalPhotoOnDevice())
-        assertTrue(item.hasBrowsableThumbnail(repo))
-        assertTrue(recomputeShowInBrowseGrid(item))
+        assertFalse(item.hasBrowsableThumbnail(repo))
+        assertFalse(recomputeShowInBrowseGrid(item))
+        assertTrue(filterVisibleForGalleryBrowse(listOf(item), repo).isEmpty())
     }
 
     @Test
-    fun syncedCloudVideo_withLocalCopy_noPoster_browsableViaLocalUri() {
+    fun syncedCloudVideo_withLocalCopy_noPoster_staysOutUntilJpeg() {
         val item = GalleryDisplayItem(
             canonicalPath = "v.mp4",
             displayName = "v.mp4",
@@ -151,8 +152,8 @@ class GalleryBrowseVisibilityVideoTest {
         )
         assertFalse(item.videoCountsAsLocalBrowseThumb())
         assertTrue(item.hasLocalVideoCoverOnDevice())
-        assertTrue(item.hasBrowsableThumbnail(repo))
-        assertTrue(recomputeShowInBrowseGrid(item))
+        assertFalse(item.hasBrowsableThumbnail(repo))
+        assertFalse(recomputeShowInBrowseGrid(item))
     }
 
     @Test

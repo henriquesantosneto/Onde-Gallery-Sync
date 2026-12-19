@@ -142,14 +142,21 @@ class MediaCacheRepository(context: Context) {
             }
         }
         val file = thumbFile(canonicalPath)
-        if (file.isFile && file.length() >= minBytes && !isSyncStubPlaceholderThumbnail(file)) {
+        if (file.isFile &&
+            file.length() >= minBytes &&
+            !isSyncStubPlaceholderThumbnail(file) &&
+            !isSyncFailurePlaceholderThumbnail(file)
+        ) {
             rememberThumbOnDisk(canonicalPath, file)
             return file
         }
         val itemId = oneDriveItemId?.takeIf { it.isNotBlank() } ?: return null
         val alias = thumbFileByRemoteItemId(itemId)
         return alias.takeIf {
-            it.isFile && it.length() >= minBytes && !isSyncStubPlaceholderThumbnail(it)
+            it.isFile &&
+                it.length() >= minBytes &&
+                !isSyncStubPlaceholderThumbnail(it) &&
+                !isSyncFailurePlaceholderThumbnail(it)
         }
     }
 
