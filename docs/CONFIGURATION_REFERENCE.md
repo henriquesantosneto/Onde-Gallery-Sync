@@ -17,6 +17,7 @@ Em `app/build.gradle.kts`: `versionName`, `versionCode` (ex.: 0.8.211 / 263).
 | `PARALLEL_UPLOADS` | 3 | Uploads Graph simultâneos |
 | `PARALLEL_THUMBNAILS` | 8 | Miniaturas simultâneas fora da galeria |
 | `GALLERY_IDLE_THUMB_PARALLEL` | 2 | Miniaturas simultâneas com a galeria aberta e a lista parada |
+| sessão da grade | 2/3 do large heap, 128–384 MB, reserva 160 MB | Miniaturas residentes na memória da grade |
 | `ROOM_UPSERT_CHUNK` | 64 | Upsert em lote Room |
 | `THUMB_CACHE_MAX_SIDE_PX` | 1280 | Lado máx. miniatura local |
 | `THUMB_CACHE_JPEG_QUALITY` | 88 | Qualidade JPEG thumb |

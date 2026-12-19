@@ -64,12 +64,13 @@ O toque abre a foto já no tamanho em que ela cabe na tela. A pinça na grade n�
 
 A grade (`GalleryBlitGridView`) desenha numa view só. Com o dedo na tela ou no embalo:
 
-- copia miniaturas que já estão na memória, sem decodificar;
-- o prefetch em massa espera a lista parar; com a grade parada seguem 2 miniaturas por vez, e na rolagem volta a 1;
+- copia na hora a miniatura que já está na memória;
+- lê a miniatura já salva em disco, na janela visível e no sentido da rolagem, e desenha assim que ela entra na memória;
+- o prefetch que ainda gera arquivo espera a lista parar; com a grade parada seguem 2 miniaturas por vez, e na rolagem volta a 1;
 - desliga o filtro bilinear e liga de novo quando a lista para;
 - a barra de data atualiza no máximo a cada 48 ms.
 
-A miniatura residente é RGB_565 e, quando o aparelho aceita, vira bitmap de hardware — o mesmo tipo de textura que a galeria do sistema usa para o movimento ficar leve. O decode espera o dedo parar, em levas de 32.
+A miniatura residente é RGB_565 e, quando o aparelho aceita, vira bitmap de hardware. A sessão guarda dois terços do large heap, entre 128 e 384 MB, e reserva 160 MB para o resto do app. O que está longe da tela sai primeiro. A janela visível permanece.
 
 ## Telas principais
 

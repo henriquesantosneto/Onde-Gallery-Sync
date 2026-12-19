@@ -788,12 +788,12 @@ fun SettingsScreen(
             item {
                 SettingsSwitchRow(
                     title = "Zero decode na rolagem",
-                    summary = "Enquanto rola, só miniatura já em cache; completa ao parar.",
+                    summary = "Desligado: a miniatura salva aparece durante a rolagem.",
                     info = SettingsInfoDialog(
                         title = "Zero decode na rolagem",
-                        body = "Ligado: durante o scroll a grade não decodifica fotos novas nem " +
-                            "atualiza a lista — só mostra JPEG já pronto. Ao parar, preenche o " +
-                            "resto. Paginação da grade (72+160) não muda.",
+                        body = "Desligado (padrão): durante a rolagem a grade lê a miniatura já " +
+                            "salva e mostra assim que ela entra na memória. Ligado: durante a " +
+                            "rolagem só aparece o que já estava na memória, e o resto entra ao parar.",
                     ),
                     checked = zeroDecodeWhileScrolling,
                     onInfoClick = { settingsInfo = it },

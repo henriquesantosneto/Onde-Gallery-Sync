@@ -82,6 +82,8 @@ Throttle progresso: `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` (280 ms).
 
 Paralelismo miniaturas: **`PARALLEL_THUMBNAILS = 8`** fora da galeria. Com a galeria parada, **`GALLERY_IDLE_THUMB_PARALLEL = 2`**. Na rolagem ou com a foto aberta, **1**.
 
+A grade lê a miniatura já salva durante a rolagem e desenha assim que ela entra na memória. A sessão fica em dois terços do large heap, entre 128 e 384 MB, com 160 MB reservados para o resto do app.
+
 ## 4. Invariantes de miniaturas e rede
 
 Ordem em `ensureThumbnailCachedOnIo`: cache → local URI → cached original → Graph thumb → prefix image.

@@ -30,7 +30,7 @@ Parâmetros de qualidade local:
 
 O sincronismo **termina** quando os envios e o índice acabam. A contagem e o restante das miniaturas seguem em segundo plano, fora do spinner principal.
 
-**Preparar miniaturas da galeria** (Ajustes, ligado por padrão): o app continua as levas até não faltar miniatura. Desligado, para depois de algumas levas curtas. A rolagem e a foto aberta continuam com uma miniatura por vez.
+**Preparar miniaturas da galeria** (Ajustes, ligado por padrão): o app continua as levas até não faltar miniatura. Desligado, para depois de algumas levas curtas. Gerar arquivo novo na rolagem continua uma por vez; a grade lê a miniatura já salva durante a rolagem.
 
 ### UI durante prefetch
 

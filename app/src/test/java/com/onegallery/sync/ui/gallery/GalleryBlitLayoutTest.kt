@@ -138,11 +138,34 @@ class GalleryBlitLayoutTest {
     }
 
     @Test
-    fun sessionBudgetIsAThirdOfTheLargeHeapClamped() {
-        assertEquals(170 * 1024 * 1024, blitSessionCacheBytes(512))
+    fun sessionBudgetKeepsMostOfTheHeapAndLeavesRoomForTheApp() {
+        assertEquals(341 * 1024 * 1024, blitSessionCacheBytes(512))
         assertEquals(128 * 1024 * 1024, blitSessionCacheBytes(128))
         assertEquals(128 * 1024 * 1024, blitSessionCacheBytes(0))
-        assertEquals(256 * 1024 * 1024, blitSessionCacheBytes(900))
+        assertEquals(384 * 1024 * 1024, blitSessionCacheBytes(900))
+        assertEquals(128 * 1024 * 1024, blitSessionCacheBytes(256))
+    }
+
+    @Test
+    fun scrollDecodePrefersTheVisibleWindowThenTheDirectionOfTravel() {
+        val down = blitScrollDecodeIndexes(
+            slotCount = 20,
+            visibleFrom = 6,
+            visibleTo = 8,
+            scrollingDown = true,
+            aheadSlots = 2,
+            maxIndexes = 8,
+        )
+        assertEquals(listOf(6, 7, 8, 9, 10, 5, 4), down)
+        val up = blitScrollDecodeIndexes(
+            slotCount = 20,
+            visibleFrom = 6,
+            visibleTo = 8,
+            scrollingDown = false,
+            aheadSlots = 2,
+            maxIndexes = 8,
+        )
+        assertEquals(listOf(6, 7, 8, 5, 4, 9, 10), up)
     }
 
     @Test

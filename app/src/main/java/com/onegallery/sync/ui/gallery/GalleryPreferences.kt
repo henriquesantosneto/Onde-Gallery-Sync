@@ -51,9 +51,9 @@ class GalleryPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_LOG_PERF, false)
         set(value) = prefs.edit().putBoolean(KEY_LOG_PERF, value).apply()
 
-    /** Durante a rolagem da grade: só JPEG em cache; decode/rede pesado ao parar. */
+    /** Ligado: na rolagem a grade só mostra miniatura já na memória. Padrão desligado. */
     var zeroDecodeWhileScrolling: Boolean
-        get() = prefs.getBoolean(KEY_ZERO_DECODE_SCROLL, true)
+        get() = prefs.getBoolean(KEY_ZERO_DECODE_SCROLL, false)
         set(value) = prefs.edit().putBoolean(KEY_ZERO_DECODE_SCROLL, value).apply()
 
     companion object {

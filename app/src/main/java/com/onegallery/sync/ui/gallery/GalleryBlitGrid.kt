@@ -117,9 +117,15 @@ internal fun pinchAbortsSelectionOpenedByThisGesture(
     openedSelectionThisGesture: Boolean,
 ): Boolean = pointerCount >= 2 && openedSelectionThisGesture
 
-/** Um terço do large heap, entre 128 e 256 MB: as miniaturas desta visita ficam residentes. */
+/**
+ * Dois terços do large heap, entre 128 e 384 MB.
+ * Reserva 160 MB para o resto do app, para a grade não travar o telefone.
+ */
 internal fun blitSessionCacheBytes(largeHeapMb: Int): Int {
-    val mb = (largeHeapMb / 3).coerceIn(128, 256)
+    val heap = largeHeapMb.coerceAtLeast(0)
+    val roomMb = (heap - BLIT_HEAP_RESERVE_MB).coerceAtLeast(BLIT_CACHE_MIN_MB)
+    val wantedMb = (heap * 2 / 3).coerceIn(BLIT_CACHE_MIN_MB, BLIT_CACHE_MAX_MB)
+    val mb = min(wantedMb, roomMb).coerceAtLeast(BLIT_CACHE_MIN_MB)
     return mb * 1024 * 1024
 }
 
@@ -143,9 +149,14 @@ internal fun blitThumbEvictOrder(
 internal fun blitThumbCoversTarget(bitmapEdge: Int, targetPx: Int): Boolean =
     bitmapEdge >= targetPx - 32
 
-private const val BLIT_SESSION_PROTECT_SLOTS = 6
+private const val BLIT_SESSION_PROTECT_SLOTS = 36
 private const val BLIT_PREFETCH_WAVE = 32
+private const val BLIT_SCROLL_AHEAD_SLOTS = 48
 private const val BLIT_SCROLL_INDEX_INTERVAL_MS = 48L
+private const val BLIT_HEAP_RESERVE_MB = 160
+private const val BLIT_CACHE_MIN_MB = 128
+private const val BLIT_CACHE_MAX_MB = 384
+private const val BLIT_DECODE_THREADS = 2
 
 /**
  * Ordem de pré-carga: o que está na tela, depois as páginas abaixo, e só então o que ficou para cima.
@@ -157,6 +168,7 @@ internal fun blitPrefetchScan(
     visibleTo: Int,
     startStep: Int,
     maxIndexes: Int,
+    scrollingDown: Boolean = true,
 ): BlitPrefetchScan {
     if (slotCount <= 0 || maxIndexes <= 0) {
         return BlitPrefetchScan(emptyList(), startStep.coerceAtLeast(0), false)
@@ -174,17 +186,72 @@ internal fun blitPrefetchScan(
     for (index in from..to) {
         if (offer(index)) return BlitPrefetchScan(indexes, seen, true)
     }
-    var below = to + 1
-    while (below < slotCount) {
-        if (offer(below)) return BlitPrefetchScan(indexes, seen, true)
-        below++
+    fun walkBelow(): BlitPrefetchScan? {
+        var below = to + 1
+        while (below < slotCount) {
+            if (offer(below)) return BlitPrefetchScan(indexes, seen, true)
+            below++
+        }
+        return null
     }
-    var above = from - 1
-    while (above >= 0) {
-        if (offer(above)) return BlitPrefetchScan(indexes, seen, true)
-        above--
+    fun walkAbove(): BlitPrefetchScan? {
+        var above = from - 1
+        while (above >= 0) {
+            if (offer(above)) return BlitPrefetchScan(indexes, seen, true)
+            above--
+        }
+        return null
+    }
+    if (scrollingDown) {
+        walkBelow()?.let { return it }
+        walkAbove()?.let { return it }
+    } else {
+        walkAbove()?.let { return it }
+        walkBelow()?.let { return it }
     }
     return BlitPrefetchScan(indexes, seen, false)
+}
+
+/**
+ * Na rolagem: a janela visível primeiro, depois o sentido do movimento, e um pouco atrás.
+ * Não percorre a biblioteca inteira enquanto o dedo ainda está na tela.
+ */
+internal fun blitScrollDecodeIndexes(
+    slotCount: Int,
+    visibleFrom: Int,
+    visibleTo: Int,
+    scrollingDown: Boolean,
+    aheadSlots: Int,
+    maxIndexes: Int,
+): List<Int> {
+    if (slotCount <= 0 || maxIndexes <= 0) return emptyList()
+    val from = visibleFrom.coerceIn(0, slotCount - 1)
+    val to = visibleTo.coerceIn(from, slotCount - 1)
+    val indexes = ArrayList<Int>(maxIndexes)
+    fun offer(index: Int): Boolean {
+        if (index in 0 until slotCount) indexes.add(index)
+        return indexes.size >= maxIndexes
+    }
+    for (index in from..to) {
+        if (offer(index)) return indexes
+    }
+    val ahead = aheadSlots.coerceAtLeast(0)
+    if (scrollingDown) {
+        for (step in 1..ahead) {
+            if (offer(to + step)) return indexes
+        }
+        for (step in 1..ahead) {
+            if (offer(from - step)) return indexes
+        }
+    } else {
+        for (step in 1..ahead) {
+            if (offer(from - step)) return indexes
+        }
+        for (step in 1..ahead) {
+            if (offer(to + step)) return indexes
+        }
+    }
+    return indexes
 }
 
 internal data class BlitPrefetchScan(
@@ -271,6 +338,8 @@ internal class GalleryBlitGridView(
     var onScrollEnd: () -> Unit = {}
     var onUserScrollActive: (Boolean) -> Unit = {}
     var onNearEnd: () -> Unit = {}
+    /** Ligado: na rolagem só desenha o que já está na memória. Desligado: lê a miniatura salva na hora. */
+    var zeroDecodeWhileScrolling: Boolean = false
 
     var pageColor: Int = 0xFF000000.toInt()
     var placeholderColor: Int = 0xFF2A2A2A.toInt()
@@ -306,7 +375,10 @@ internal class GalleryBlitGridView(
             invalidate()
         }
     private var scrollActive: Boolean = false
+    private var scrollingDown: Boolean = true
     private var prefetchStep: Int = 0
+    private var decodeInFlight: Boolean = false
+    private var decodeAgain: Boolean = false
     private var loadMoreArmedForCount: Int = -1
     private val coast = BlitCoast()
     private var selecting: Boolean = false
@@ -343,8 +415,10 @@ internal class GalleryBlitGridView(
         (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.largeMemoryClass ?: 192,
     )
     @Volatile private var released: Boolean = false
-    private val decodeThread = HandlerThread("gallery-blit").apply { start() }
-    private val decodeHandler = Handler(decodeThread.looper)
+    private val decodeThreads = List(BLIT_DECODE_THREADS) { index ->
+        HandlerThread("gallery-blit-$index", android.os.Process.THREAD_PRIORITY_DISPLAY).apply { start() }
+    }
+    private val decodeHandlers = decodeThreads.map { Handler(it.looper) }
     private val badgeThread = HandlerThread(
         "gallery-badge",
         android.os.Process.THREAD_PRIORITY_BACKGROUND,
@@ -427,6 +501,10 @@ internal class GalleryBlitGridView(
         if (next === entries && slots.isNotEmpty()) return
         val offset = contentOffset
         prefetchStep = 0
+        decodeGeneration++
+        decodeInFlight = false
+        decodeAgain = false
+        for (handler in decodeHandlers) handler.removeCallbacksAndMessages(null)
         entries = next
         val live = HashSet<String>()
         for (entry in next) {
@@ -527,9 +605,9 @@ internal class GalleryBlitGridView(
         badgeGeneration++
         mainHandler.removeCallbacks(decodeRunnable)
         mainHandler.removeCallbacks(longPressTask)
-        decodeHandler.removeCallbacksAndMessages(null)
+        for (handler in decodeHandlers) handler.removeCallbacksAndMessages(null)
         badgeHandler.removeCallbacksAndMessages(null)
-        decodeThread.quitSafely()
+        for (thread in decodeThreads) thread.quitSafely()
         badgeThread.quitSafely()
         synchronized(cacheLock) {
             for (bitmap in session.values) {
@@ -617,12 +695,15 @@ internal class GalleryBlitGridView(
             }
             return
         }
-        contentOffset = blitContentOffset(
+        val next = blitContentOffset(
             fingerDown = false,
             offset = contentOffset,
             scrollerY = scroller.currY,
         ).coerceIn(0, maxScroll())
+        if (next != contentOffset) scrollingDown = next > contentOffset
+        contentOffset = next
         updateFirstIndex()
+        scheduleDecode()
         postInvalidateOnAnimation()
     }
 
@@ -792,9 +873,11 @@ internal class GalleryBlitGridView(
         if (dy == 0) return
         val next = (contentOffset + dy).coerceIn(0, maxScroll())
         if (next == contentOffset) return
+        scrollingDown = next > contentOffset
         contentOffset = next
         updateFirstIndex()
         invalidate()
+        scheduleDecode()
     }
 
     private fun maxScroll(): Int = (contentHeight - height).coerceAtLeast(0)
@@ -803,6 +886,7 @@ internal class GalleryBlitGridView(
         if (scrollActive) return
         scrollActive = true
         prefetchStep = 0
+        scheduleDecode()
         badgeGeneration++
         badgeHandler.removeCallbacksAndMessages(null)
         GalleryGridScrollGate.isUserScrollingGrid = true
@@ -964,7 +1048,9 @@ internal class GalleryBlitGridView(
         selecting = false
         lastDragPath = null
         decodeGeneration++
-        decodeHandler.removeCallbacksAndMessages(null)
+        for (handler in decodeHandlers) handler.removeCallbacksAndMessages(null)
+        decodeInFlight = false
+        decodeAgain = false
         if (pinchAbortsSelectionOpenedByThisGesture(pointers, openedSelectionThisGesture)) {
             openedSelectionThisGesture = false
             onPinchCancelSelection()
@@ -1055,8 +1141,14 @@ internal class GalleryBlitGridView(
     }
 
     private fun scheduleDecode() {
+        if (released || pinchActive) return
+        if (scrollActive && zeroDecodeWhileScrolling) return
+        if (decodeInFlight) {
+            decodeAgain = true
+            return
+        }
         mainHandler.removeCallbacks(decodeRunnable)
-        mainHandler.postDelayed(decodeRunnable, 32)
+        mainHandler.post(decodeRunnable)
     }
 
     private fun bitmapFor(item: GalleryDisplayItem): Bitmap? {
@@ -1066,7 +1158,12 @@ internal class GalleryBlitGridView(
     }
 
     private fun enqueueVisible() {
-        if (scrollActive || pinchActive || released || slots.isEmpty() || width == 0) return
+        if (pinchActive || released || slots.isEmpty() || width == 0) return
+        if (scrollActive && zeroDecodeWhileScrolling) return
+        if (decodeInFlight) {
+            decodeAgain = true
+            return
+        }
         val generation = ++decodeGeneration
         val target = blitThumbTargetPx(cellSize.coerceAtLeast(cellMinPx))
         val estimate = target.toLong() * target.toLong() * 2L
@@ -1076,78 +1173,116 @@ internal class GalleryBlitGridView(
         val bottom = contentOffset + height
         while (last < slots.lastIndex && slots[last + 1].top < bottom) last++
         var more = false
-        var scans = 0
-        while (jobs.size < BLIT_PREFETCH_WAVE && scans < 8) {
-            scans++
-            val startedAt = prefetchStep
-            val scan = blitPrefetchScan(
+        if (scrollActive) {
+            val indexes = blitScrollDecodeIndexes(
                 slotCount = slots.size,
                 visibleFrom = first,
                 visibleTo = last,
-                startStep = startedAt,
-                maxIndexes = BLIT_PREFETCH_WAVE,
+                scrollingDown = scrollingDown,
+                aheadSlots = BLIT_SCROLL_AHEAD_SLOTS,
+                maxIndexes = (last - first + 1) + BLIT_SCROLL_AHEAD_SLOTS * 2,
             )
-            if (scan.indexes.isEmpty()) {
-                prefetchStep = scan.nextStep
-                more = false
-                break
-            }
-            var consumed = 0
-            var budgetStop = false
-            for (index in scan.indexes) {
+            for (index in indexes) {
                 val visible = index in first..last
                 val queuedBytes = sessionByteCount + jobs.size * estimate
-                if (!visible && queuedBytes >= sessionBudgetBytes) {
-                    budgetStop = true
+                if (!visible && queuedBytes >= sessionBudgetBytes) break
+                offerSlot(index, target, jobs, visible, savedThumbOnly = true)
+            }
+        } else {
+            var scans = 0
+            while (jobs.size < BLIT_PREFETCH_WAVE && scans < 8) {
+                scans++
+                val startedAt = prefetchStep
+                val scan = blitPrefetchScan(
+                    slotCount = slots.size,
+                    visibleFrom = first,
+                    visibleTo = last,
+                    startStep = startedAt,
+                    maxIndexes = BLIT_PREFETCH_WAVE,
+                    scrollingDown = scrollingDown,
+                )
+                if (scan.indexes.isEmpty()) {
+                    prefetchStep = scan.nextStep
+                    more = false
                     break
                 }
-                offerSlot(index, target, jobs, visible)
-                consumed++
-                if (jobs.size >= BLIT_PREFETCH_WAVE) break
+                var consumed = 0
+                var budgetStop = false
+                for (index in scan.indexes) {
+                    val visible = index in first..last
+                    val queuedBytes = sessionByteCount + jobs.size * estimate
+                    if (!visible && queuedBytes >= sessionBudgetBytes) {
+                        budgetStop = true
+                        break
+                    }
+                    offerSlot(index, target, jobs, visible, savedThumbOnly = false)
+                    consumed++
+                    if (jobs.size >= BLIT_PREFETCH_WAVE) break
+                }
+                prefetchStep = startedAt + consumed
+                more = !budgetStop && (consumed < scan.indexes.size || scan.more)
+                if (budgetStop || jobs.size >= BLIT_PREFETCH_WAVE || !more) break
             }
-            prefetchStep = startedAt + consumed
-            more = !budgetStop && (consumed < scan.indexes.size || scan.more)
-            if (budgetStop || jobs.size >= BLIT_PREFETCH_WAVE || !more) break
         }
         if (jobs.isEmpty()) {
             if (more) scheduleDecode()
             return
         }
+        decodeInFlight = true
         val continueAfter = more
-        decodeHandler.post {
-            for (job in jobs) {
+        val remaining = java.util.concurrent.atomic.AtomicInteger(jobs.size)
+        for ((jobIndex, job) in jobs.withIndex()) {
+            val handler = decodeHandlers[jobIndex % decodeHandlers.size]
+            handler.post {
                 if (released || generation != decodeGeneration) {
+                    finishDecodeJob(remaining, generation, continueAfter)
                     return@post
                 }
                 val bitmap = decodeJob(job)
                     ?: job.fallbackFile?.let { file ->
                         decodeJob(DecodeJob(job.path, file, null))
                     }
-                    ?: continue
-                if (released) {
-                    if (!bitmap.isRecycled) bitmap.recycle()
-                    return@post
-                }
-                mainHandler.post {
-                    if (released || bitmap.isRecycled) {
+                if (bitmap != null) {
+                    if (released) {
                         if (!bitmap.isRecycled) bitmap.recycle()
                     } else {
-                        rememberThumb(job.path, bitmap)
-                        if (!scrollActive && !pinchActive) invalidate()
+                        mainHandler.post {
+                            if (released || generation != decodeGeneration || bitmap.isRecycled) {
+                                if (!bitmap.isRecycled) bitmap.recycle()
+                            } else {
+                                rememberThumb(job.path, bitmap)
+                                if (!pinchActive) invalidate()
+                            }
+                        }
                     }
                 }
-            }
-            if (continueAfter) {
-                mainHandler.post {
-                    if (!released && generation == decodeGeneration && !scrollActive && !pinchActive) {
-                        scheduleDecode()
-                    }
-                }
+                finishDecodeJob(remaining, generation, continueAfter)
             }
         }
     }
 
-    private fun offerSlot(index: Int, target: Int, jobs: ArrayList<DecodeJob>, visible: Boolean) {
+    private fun finishDecodeJob(
+        remaining: java.util.concurrent.atomic.AtomicInteger,
+        generation: Int,
+        continueAfter: Boolean,
+    ) {
+        if (remaining.decrementAndGet() != 0) return
+        mainHandler.post {
+            if (generation != decodeGeneration) return@post
+            decodeInFlight = false
+            val again = decodeAgain || continueAfter || scrollActive
+            decodeAgain = false
+            if (!released && !pinchActive && again) scheduleDecode()
+        }
+    }
+
+    private fun offerSlot(
+        index: Int,
+        target: Int,
+        jobs: ArrayList<DecodeJob>,
+        visible: Boolean,
+        savedThumbOnly: Boolean,
+    ) {
         val slot = slots.getOrNull(index) ?: return
         val item = (entries.getOrNull(slot.entryIndex) as? GalleryGridEntry.Photo)?.item ?: return
         if (jobs.any { it.path == item.canonicalPath }) return
@@ -1157,12 +1292,13 @@ internal class GalleryBlitGridView(
         ) {
             return
         }
-        val source = (if (visible) blitDecodeSource(item) else blitAheadDecodeSource(item)) ?: return
-        val fallback = if (source.second != null) {
-            (gridPaintModel(item, mediaCache) as? DiskThumb)?.file?.takeIf { it.isFile }
-        } else {
-            null
+        if (savedThumbOnly) {
+            val thumb = savedThumbFile(item) ?: return
+            jobs.add(DecodeJob(item.canonicalPath, thumb, null))
+            return
         }
+        val source = (if (visible) blitDecodeSource(item) else blitAheadDecodeSource(item)) ?: return
+        val fallback = if (source.second != null) savedThumbFile(item) else null
         jobs.add(DecodeJob(item.canonicalPath, source.first, source.second, fallback))
     }
 
@@ -1184,7 +1320,7 @@ internal class GalleryBlitGridView(
      * Se a própria janela passar do orçamento, ela permanece — a tela não fica cinza.
      */
     private fun trimSession() {
-        if (scrollActive || pinchActive || released) return
+        if (pinchActive || released) return
         synchronized(cacheLock) {
             if (sessionByteCount <= sessionBudgetBytes || slots.isEmpty()) return
             val indexes = HashMap<String, Int>(slots.size)
@@ -1261,8 +1397,12 @@ internal class GalleryBlitGridView(
         return blitDecodeSource(item)
     }
 
-    /** Foto local entra pelo arquivo do aparelho. Vídeo e nuvem ficam na miniatura já gravada. */
+    private fun savedThumbFile(item: GalleryDisplayItem): File? =
+        (gridPaintModel(item, mediaCache) as? DiskThumb)?.file?.takeIf { it.isFile }
+
+    /** A grade lê a miniatura já gravada. Sem ela, a foto local entra pelo arquivo do aparelho. */
     private fun blitDecodeSource(item: GalleryDisplayItem): Pair<File?, Uri?>? {
+        savedThumbFile(item)?.let { return it to null }
         if (item.kind == MediaKind.IMAGE && item.isLocalPhotoOnDevice()) {
             item.localUri?.let { return null to it }
             item.cachedOriginal?.takeIf { it.isFile && it.length() > 0L }?.let { return it to null }
@@ -1291,6 +1431,7 @@ internal fun GalleryBlitPhotoGrid(
     selectionMode: Boolean,
     selectedPaths: Set<String>,
     mediaCache: MediaCacheRepository,
+    zeroDecodeWhileScrolling: Boolean,
     scrollToTopToken: Int,
     onOpen: (GridExpandOrigin) -> Unit,
     onToggle: (String) -> Unit,
@@ -1397,6 +1538,7 @@ internal fun GalleryBlitPhotoGrid(
                     yearHeaderHeight = yearHeader,
                     showTimeline = dateTimeline,
                 )
+                view.zeroDecodeWhileScrolling = zeroDecodeWhileScrolling
                 view.bindSelection(selectionMode, selectedPaths)
                 view.bindEntries(entries)
                 view.inlineVideoPreviewPath = inlinePreview?.canonicalPath
