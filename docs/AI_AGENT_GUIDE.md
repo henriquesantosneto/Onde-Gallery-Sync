@@ -80,7 +80,7 @@ Arquivo: `SyncCoordinator` — `activeSyncItemsBacking`, `scheduleActiveItemsPub
 
 Throttle progresso: `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` (280 ms).
 
-Paralelismo miniaturas: **`PARALLEL_THUMBNAILS = 3`** (semáforo em `runMissingThumbnailPrefetch`).
+Paralelismo miniaturas: **`PARALLEL_THUMBNAILS = 8`** fora da galeria. Com a galeria parada, **`GALLERY_IDLE_THUMB_PARALLEL = 2`**. Na rolagem ou com a foto aberta, **1**.
 
 ## 4. Invariantes de miniaturas e rede
 

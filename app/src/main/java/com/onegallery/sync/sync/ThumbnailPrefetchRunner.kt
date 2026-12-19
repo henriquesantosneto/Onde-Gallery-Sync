@@ -169,7 +169,8 @@ internal class ThumbnailPrefetchRunner(
                                 )
                                 GalleryGridScrollGate.withGalleryFriendlyThumbnailSlot {
                                     withContext(host.thumbnailPrefetchBlocking) {
-                                        val quiet = GalleryGridScrollGate.shouldUseQuietThumbnailSlot()
+                                        val quiet = GalleryGridScrollGate.galleryInUse ||
+                                            GalleryGridScrollGate.isUserScrollingGrid
                                         if (quiet) {
                                             Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
                                         }
@@ -245,7 +246,11 @@ internal class ThumbnailPrefetchRunner(
     companion object {
         fun adaptiveParallelSlots(requested: Int = PARALLEL_THUMBNAILS): Int {
             val max = requested.coerceIn(1, PARALLEL_THUMBNAILS)
-            return if (GalleryGridScrollGate.shouldUseQuietThumbnailSlot()) 1 else max
+            if (GalleryGridScrollGate.shouldUseQuietThumbnailSlot()) return 1
+            if (GalleryGridScrollGate.galleryInUse) {
+                return max.coerceAtMost(GalleryGridScrollGate.galleryIdleParallelSlots())
+            }
+            return max
         }
 
         private const val THUMB_PREFETCH_RUN_CHUNK = 40

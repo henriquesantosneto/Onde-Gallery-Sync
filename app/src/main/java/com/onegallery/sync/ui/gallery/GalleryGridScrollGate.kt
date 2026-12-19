@@ -26,29 +26,39 @@ object GalleryGridScrollGate {
     var inlineVideoPreviewEnabled: Boolean = true
 
     private val browseThumbnailPermit = Semaphore(1)
+    private val galleryIdleThumbnailPermit = Semaphore(GALLERY_IDLE_THUMB_PARALLEL)
 
     fun shouldDeferCatalogThumbnailRefresh(): Boolean = isUserScrollingGrid
 
     fun shouldDeferBulkThumbnailPrefetch(): Boolean = isUserScrollingGrid
 
-    fun shouldUseQuietThumbnailSlot(): Boolean = isUserScrollingGrid || galleryInUse
+    /** Rolagem ou foto aberta: uma miniatura por vez. */
+    fun shouldUseQuietThumbnailSlot(): Boolean =
+        isUserScrollingGrid || !inlineVideoPreviewEnabled
+
+    /** Galeria aberta e lista parada: duas miniaturas, o tamanho da fila de decode. */
+    fun galleryIdleParallelSlots(): Int = GALLERY_IDLE_THUMB_PARALLEL
 
     /**
-     * Na galeria, uma miniatura por vez e só com a lista parada.
-     * Fora dela (tela Sync, segundo plano) o bloco segue direto.
+     * Na rolagem ou com a foto aberta, uma miniatura por vez.
+     * Com a galeria parada, duas em paralelo. Fora dela o bloco segue direto.
      */
     suspend fun <T> withGalleryFriendlyThumbnailSlot(block: suspend () -> T): T {
         while (isUserScrollingGrid) {
             delay(32)
         }
         if (!galleryInUse) return block()
-        return browseThumbnailPermit.withPermit {
+        val quiet = shouldUseQuietThumbnailSlot()
+        val permit = if (quiet) browseThumbnailPermit else galleryIdleThumbnailPermit
+        return permit.withPermit {
             while (isUserScrollingGrid) {
                 delay(32)
             }
-            delay(GALLERY_BROWSE_THUMB_GAP_MS)
-            while (isUserScrollingGrid) {
-                delay(32)
+            if (shouldUseQuietThumbnailSlot()) {
+                delay(GALLERY_BROWSE_THUMB_GAP_MS)
+                while (isUserScrollingGrid) {
+                    delay(32)
+                }
             }
             block()
         }
@@ -69,6 +79,8 @@ object GalleryGridScrollGate {
 
     private const val GALLERY_BROWSE_THUMB_GAP_MS = 64L
 }
+
+const val GALLERY_IDLE_THUMB_PARALLEL = 2
 
 internal fun routeKeepsSyncQuiet(route: String?): Boolean {
     if (route.isNullOrBlank()) return false

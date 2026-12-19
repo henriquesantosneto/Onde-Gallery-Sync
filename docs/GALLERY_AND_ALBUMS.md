@@ -65,6 +65,7 @@ O toque abre a foto já no tamanho em que ela cabe na tela. A pinça na grade n�
 A grade (`GalleryBlitGridView`) desenha numa view só. Com o dedo na tela ou no embalo:
 
 - copia miniaturas que já estão na memória, sem decodificar;
+- o prefetch em massa espera a lista parar; com a grade parada seguem 2 miniaturas por vez, e na rolagem volta a 1;
 - desliga o filtro bilinear e liga de novo quando a lista para;
 - a barra de data atualiza no máximo a cada 48 ms.
 

@@ -40,6 +40,7 @@ O sincronismo **termina** quando os envios e o índice acabam. A contagem e o re
 
 - Progresso não lê/escreve `StateFlow` na IO thread para lista ativa — **backing list** + publish coalescido.
 - Refresh de galeria em bulk a cada **5 s**, não a cada miniatura.
+- Com a galeria aberta e a lista parada, **2** miniaturas em paralelo (`GALLERY_IDLE_THUMB_PARALLEL`). Na rolagem ou com a foto aberta, **1** por vez.
 - Timeouts HTTP no Graph.
 
 ## Originais completos

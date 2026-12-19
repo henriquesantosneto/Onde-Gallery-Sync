@@ -15,7 +15,8 @@ Em `app/build.gradle.kts`: `versionName`, `versionCode` (ex.: 0.8.211 / 263).
 | `ALBUM_COVER_REVISION_COALESCE_MS` | 280 | Agrupar revisões de capa |
 | `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` | 280 | Throttle barras de transferência |
 | `PARALLEL_UPLOADS` | 3 | Uploads Graph simultâneos |
-| `PARALLEL_THUMBNAILS` | 3 | Miniaturas simultâneas |
+| `PARALLEL_THUMBNAILS` | 8 | Miniaturas simultâneas fora da galeria |
+| `GALLERY_IDLE_THUMB_PARALLEL` | 2 | Miniaturas simultâneas com a galeria aberta e a lista parada |
 | `ROOM_UPSERT_CHUNK` | 64 | Upsert em lote Room |
 | `THUMB_CACHE_MAX_SIDE_PX` | 1280 | Lado máx. miniatura local |
 | `THUMB_CACHE_JPEG_QUALITY` | 88 | Qualidade JPEG thumb |
