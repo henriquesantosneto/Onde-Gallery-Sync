@@ -2,7 +2,6 @@ package com.onegallery.sync.sync
 
 import com.onegallery.sync.data.local.db.SyncMetadataDao
 import com.onegallery.sync.ui.gallery.AlbumCoverThumbnailPlanner
-import com.onegallery.sync.ui.gallery.GalleryMapper
 import kotlinx.coroutines.yield
 
 /**
@@ -39,54 +38,9 @@ internal class SyncGalleryThumbnailEngine(
             }
             .sortedWith(missingThumbnailPrefetchComparator)
             .toList()
-        val localRows = missing.filter { thumbnails.hasLocalThumbnailSource(it) }
         val remoteRows = missing.filter {
             !thumbnails.hasLocalThumbnailSource(it) && !it.oneDriveItemId.isNullOrBlank()
         }
-        val localImages = localRows.filter { !GalleryMapper.isVideoFileName(it.displayName) }
-        val localVideos = localRows.filter { GalleryMapper.isVideoFileName(it.displayName) }
-        if (localImages.isNotEmpty()) {
-            host.setSyncProgress(
-                SyncProgressPhase.PREFETCH_THUMBNAILS,
-                "Miniaturas das fotos locais…",
-                host.thumbnailOverallProgressDetail(),
-                alsoUpdateLastMessage = false,
-            )
-            host.warmLocalItemsForThumbnailPass()
-            host.withThumbnailPrefetchUi {
-                host.runMissingThumbnailPrefetchUnified(
-                    rows = localImages.take(LOCAL_PASS_CAP),
-                    progressHeadline = "Miniaturas das fotos locais…",
-                    publishUi = true,
-                    localSourcesOnly = true,
-                )
-            }
-            host.clearActiveSyncItems()
-            host.trimThumbnailRunQueueUi()
-            host.notifyGalleryDisplayRefresh()
-        }
-        host.ensureNotCancelled()
-        if (localVideos.isNotEmpty()) {
-            host.setSyncProgress(
-                SyncProgressPhase.PREFETCH_THUMBNAILS,
-                "Miniaturas dos vídeos locais…",
-                host.thumbnailOverallProgressDetail(),
-                alsoUpdateLastMessage = false,
-            )
-            host.warmLocalItemsForThumbnailPass()
-            host.withThumbnailPrefetchUi {
-                host.runMissingThumbnailPrefetchUnified(
-                    rows = localVideos.take(LOCAL_PASS_CAP),
-                    progressHeadline = "Miniaturas dos vídeos locais…",
-                    publishUi = true,
-                    localSourcesOnly = true,
-                )
-            }
-            host.clearActiveSyncItems()
-            host.trimThumbnailRunQueueUi()
-            host.notifyGalleryDisplayRefresh()
-        }
-        host.ensureNotCancelled()
         if (remoteRows.isNotEmpty() && host.isOnline() && host.isOneDriveGraphMode()) {
             host.setSyncProgress(
                 SyncProgressPhase.PREFETCH_THUMBNAILS,

@@ -2107,11 +2107,7 @@ class SyncCoordinator(
                                             upsertMetadataRows(listOf(indexed))
                                             mutated.set(true)
                                         }
-                                        generateThumbnailsAlongsideIndex(
-                                            paths = listOf(canonical),
-                                            localSourcesOnly = true,
-                                            cloudSourcesOnly = false,
-                                        )
+                                        generateLocalThumbnailForItem(canonical)
                                         scheduleGalleryDisplayRefreshCoalesced()
                                     } finally {
                                         val done = finished.incrementAndGet()
@@ -4198,6 +4194,22 @@ class SyncCoordinator(
     private fun rowNeedsThumbnailPrefetch(row: SyncMetadataEntity): Boolean =
         galleryThumbnailService.needsThumbnailPrefetch(row)
 
+    /** Miniatura deste arquivo local, com uma nova tentativa antes de liberar o item. */
+    private suspend fun generateLocalThumbnailForItem(canonical: String) {
+        generateThumbnailsAlongsideIndex(
+            paths = listOf(canonical),
+            localSourcesOnly = true,
+            cloudSourcesOnly = false,
+        )
+        val row = syncMetadataDao.getByCanonicalPath(canonical) ?: return
+        if (!rowNeedsThumbnailPrefetch(row) || !hasLocalThumbnailSource(row)) return
+        generateThumbnailsAlongsideIndex(
+            paths = listOf(canonical),
+            localSourcesOnly = true,
+            cloudSourcesOnly = false,
+        )
+    }
+
     /** Gera a miniatura no mesmo passo em que o item entra no índice. */
     private suspend fun generateThumbnailsAlongsideIndex(
         paths: List<String>,
@@ -5538,7 +5550,6 @@ class SyncCoordinator(
             )
             rewriteDropboxRateLimitErrors()
             clearLegacyPendingDownloadStates()
-            prepareLocalThumbnailsBeforeCloudValidation()
             return localLibraryMutated
         } finally {
             deviceLibraryPrepActive = false
@@ -5546,57 +5557,10 @@ class SyncCoordinator(
         }
     }
 
-    /** Gera as miniaturas que o aparelho já consegue criar, com progresso, antes de ir à nuvem. */
-    private suspend fun prepareLocalThumbnailsBeforeCloudValidation() {
-        val totalAtStart = countLocalMissingThumbnails()
-        if (totalAtStart == 0) return
-        var stalledPasses = 0
-        while (true) {
-            ensureNotCancelled()
-            val remaining = countLocalMissingThumbnails()
-            if (remaining == 0) return
-            val done = (totalAtStart - remaining).coerceAtLeast(0)
-            setSyncProgress(
-                SyncProgressPhase.PREFETCH_THUMBNAILS,
-                "Miniaturas locais no cache…",
-                "$done/$totalAtStart · faltam $remaining",
-                alsoUpdateLastMessage = false,
-                done = done,
-                total = totalAtStart,
-            )
-            ensureLocalMediaThumbnailsEarly(
-                maxPerRun = ThumbnailSyncPipeline.LOCAL_THUMB_EARLY_POST_SYNC_MAX,
-                showProgress = true,
-            )
-            val after = countLocalMissingThumbnails()
-            if (after >= remaining) {
-                stalledPasses++
-                if (stalledPasses >= 2) return
-            } else {
-                stalledPasses = 0
-            }
-        }
-    }
-
-    private suspend fun countLocalMissingThumbnails(): Int {
-        return syncMetadataDao.getAll().count { row ->
-            galleryThumbnailService.canBuildThumbnail(row) &&
-                galleryThumbnailService.hasLocalThumbnailSource(row) &&
-                galleryThumbnailService.needsThumbnailPrefetch(row)
-        }
-    }
-
     private fun rowHasLocalMediaSource(row: SyncMetadataEntity): Boolean =
         row.localMediaId != null ||
             !row.localContentUri.isNullOrBlank() ||
             !row.cachedFilePath.isNullOrBlank()
-
-    private suspend fun ensureLocalMediaThumbnailsEarly(
-        maxPerRun: Int = ThumbnailSyncPipeline.LOCAL_THUMB_EARLY_POST_SYNC_MAX,
-        showProgress: Boolean = true,
-    ) {
-        thumbnailSyncPipeline.ensureLocalMediaThumbnailsEarly(maxPerRun, showProgress)
-    }
 
     private suspend fun ensureCloudThumbnailsPrefetch(
         maxPerRun: Int = ThumbnailSyncPipeline.CLOUD_THUMB_PREFETCH_MAX_PER_PASS,
