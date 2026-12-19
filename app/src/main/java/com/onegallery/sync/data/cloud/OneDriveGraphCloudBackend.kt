@@ -18,9 +18,10 @@ class OneDriveGraphCloudBackend(
     override suspend fun listRemoteFiles(
         indexBaseline: List<RemoteCloudFile>,
         forceRecursiveComplement: Boolean,
+        onListed: ((Int) -> Unit)?,
     ): Result<CloudRemoteListing> {
         val baseline = indexBaseline.map { it.toRemoteDriveFile() }
-        return oneDriveRepository.listMirrorFiles(baseline, forceRecursiveComplement).map { listing ->
+        return oneDriveRepository.listMirrorFiles(baseline, forceRecursiveComplement, onListed).map { listing ->
             CloudRemoteListing(
                 files = listing.files.map { it.toRemoteCloudFile() },
                 incremental = listing.incremental,

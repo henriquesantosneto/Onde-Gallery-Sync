@@ -17,9 +17,10 @@ class DropboxCloudBackend(
     override suspend fun listRemoteFiles(
         indexBaseline: List<RemoteCloudFile>,
         forceRecursiveComplement: Boolean,
+        onListed: ((Int) -> Unit)?,
     ): Result<CloudRemoteListing> {
         val baseline = indexBaseline.map { it.toRemoteDriveFile() }
-        return dropboxRepository.listRemoteFiles(baseline, forceRecursiveComplement).map { listing ->
+        return dropboxRepository.listRemoteFiles(baseline, forceRecursiveComplement, onListed).map { listing ->
             CloudRemoteListing(
                 files = listing.files.map { file ->
                     RemoteCloudFile(

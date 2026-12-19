@@ -18,6 +18,7 @@ interface CloudSyncBackend {
     suspend fun listRemoteFiles(
         indexBaseline: List<RemoteCloudFile>,
         forceRecursiveComplement: Boolean = false,
+        onListed: ((Int) -> Unit)? = null,
     ): Result<CloudRemoteListing>
 
     suspend fun uploadLocalFile(

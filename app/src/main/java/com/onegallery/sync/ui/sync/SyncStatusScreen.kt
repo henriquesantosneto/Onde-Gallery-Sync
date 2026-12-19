@@ -199,33 +199,38 @@ fun SyncStatusScreen(
                                     coordinatorState.indexingCaptureDate ||
                                     coordinatorState.progressPhase != SyncProgressPhase.IDLE
                                 )
-                            if (showPercent && syncPercent != null) {
+                            val preparingOnly = coordinatorState.progressPhase == SyncProgressPhase.PREPARING &&
+                                syncPercent == null &&
+                                operationPercent == null
+                            if (showPercent && !preparingOnly) {
+                                val shownSync = syncPercent ?: 0
                                 Text(
-                                    "Sincronismo $syncPercent%",
+                                    "Sincronismo $shownSync%",
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary,
                                     modifier = Modifier.padding(top = 10.dp),
                                 )
                                 LinearProgressIndicator(
-                                    progress = { syncPercent / 100f },
+                                    progress = { shownSync / 100f },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(top = 8.dp),
                                 )
                             }
-                            if (showPercent && operationPercent != null) {
+                            if (showPercent && !preparingOnly) {
+                                val shownOperation = operationPercent ?: 0
                                 Text(
                                     syncProgressStatusText(
                                         coordinatorState.currentSyncOperationName(),
-                                        operationPercent,
+                                        shownOperation,
                                     ),
                                     style = MaterialTheme.typography.bodyLarge,
                                     fontWeight = FontWeight.Medium,
                                     modifier = Modifier.padding(top = 10.dp),
                                 )
                                 LinearProgressIndicator(
-                                    progress = { operationPercent / 100f },
+                                    progress = { shownOperation / 100f },
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .padding(top = 8.dp),
@@ -267,6 +272,7 @@ fun SyncStatusScreen(
                             )
                         }
                         if (showLiveActivity &&
+                            coordinatorState.progressPhase == SyncProgressPhase.PREPARING &&
                             coordinatorState.syncProgressPercent == null &&
                             coordinatorState.operationProgressPercent == null &&
                             !coordinatorState.prefetchingThumbnails &&

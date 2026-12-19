@@ -77,16 +77,17 @@ class DropboxRepository(
     suspend fun listRemoteFiles(
         indexBaseline: List<RemoteDriveFile>,
         forceFullListing: Boolean,
+        onListed: ((Int) -> Unit)? = null,
     ): Result<RemoteDriveListing> = withContext(Dispatchers.IO) {
         try {
             val root = folders.syncRootPath ?: error("Escolha a pasta do Dropbox.")
             ensureMountPrefix()
             val cursor = folders.cursor
             if (!forceFullListing && !cursor.isNullOrBlank()) {
-                val delta = continueListing(cursor, root, indexBaseline)
+                val delta = continueListing(cursor, root, indexBaseline, onListed)
                 if (delta != null) return@withContext Result.success(delta)
             }
-            Result.success(fullListing(root))
+            Result.success(fullListing(root, onListed))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -326,7 +327,10 @@ class DropboxRepository(
         }
     }
 
-    private suspend fun fullListing(root: String): RemoteDriveListing {
+    private suspend fun fullListing(
+        root: String,
+        onListed: ((Int) -> Unit)? = null,
+    ): RemoteDriveListing {
         val files = mutableListOf<RemoteDriveFile>()
         var cursor: String? = null
         var hasMore = true
@@ -347,6 +351,7 @@ class DropboxRepository(
             }
             first = false
             changes += collectFiles(json, root, files)
+            onListed?.invoke(files.size)
             cursor = json.optString("cursor")
             hasMore = json.optBoolean("has_more")
         }
@@ -362,6 +367,7 @@ class DropboxRepository(
         cursor: String,
         root: String,
         baseline: List<RemoteDriveFile>,
+        onListed: ((Int) -> Unit)? = null,
     ): RemoteDriveListing? {
         val byPath = baseline.associateBy { it.canonicalPath }.toMutableMap()
         var next = cursor
@@ -389,6 +395,7 @@ class DropboxRepository(
                 }
                 next = json.optString("cursor")
                 hasMore = json.optBoolean("has_more")
+                onListed?.invoke(byPath.size)
             }
         } catch (failure: DropboxApiException) {
             if (failure.resetCursor) {

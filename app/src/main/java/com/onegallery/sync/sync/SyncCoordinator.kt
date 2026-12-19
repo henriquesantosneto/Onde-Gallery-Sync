@@ -494,6 +494,7 @@ class SyncCoordinator(
         done: Int? = null,
         total: Int? = null,
         percentOverride: Int? = null,
+        indeterminate: Boolean = false,
     ) {
         if (syncCancelRequested.get()) return
         if (syncEpoch.get() != uiEpoch.get()) return
@@ -520,27 +521,26 @@ class SyncCoordinator(
                     phase == SyncProgressPhase.PREFETCH_THUMBNAILS ||
                         phase == SyncProgressPhase.BACKFILL_CAPTURE_DATE
                     )
-            val preparing = phase == SyncProgressPhase.PREPARING
-            val pipeline = if (preparing || captureDuringPreview || previewDuringCoreSync) {
+            val pipeline = if (indeterminate || captureDuringPreview || previewDuringCoreSync) {
                 null
             } else {
                 percentOverride ?: syncOverallPercent(phase, countedDone, countedTotal)
             }
             val nextPercent = when {
-                preparing -> null
+                indeterminate -> null
                 groupedSyncProcess && pipeline != null ->
                     maxOf(state.syncProgressPercent ?: 0, pipeline)
-                groupedSyncProcess -> state.syncProgressPercent
+                groupedSyncProcess -> state.syncProgressPercent ?: percentOverride ?: 0
                 percentOverride != null -> percentOverride
                 slice != null -> slice
                 pipeline != null -> maxOf(state.syncProgressPercent ?: 0, pipeline)
-                else -> state.syncProgressPercent
+                else -> state.syncProgressPercent ?: 0
             }
             val nextSlice = when {
-                preparing -> null
+                indeterminate -> null
                 slice != null -> slice
-                phase != state.progressPhase -> null
-                else -> state.operationProgressPercent
+                phase != state.progressPhase -> 0
+                else -> state.operationProgressPercent ?: 0
             }
             statusChanged = nextPercent != state.syncProgressPercent ||
                 nextSlice != state.operationProgressPercent ||
@@ -1825,6 +1825,8 @@ class SyncCoordinator(
                 activityHeadline = "Indexando biblioteca local…",
                 activityDetail = "Lendo fotos e vídeos do aparelho.",
                 lastMessage = "Indexando biblioteca local…",
+                syncProgressPercent = 0,
+                operationProgressPercent = 0,
             )
         }
         return withContext(Dispatchers.Default) {
@@ -1832,6 +1834,16 @@ class SyncCoordinator(
             ensureNotCancelled()
             coroutineContext.ensureActive()
             val items = localMediaRepository.loadAllMedia()
+            if (_state.value.isRunning) {
+                setSyncProgress(
+                    SyncProgressPhase.INDEXING_LOCAL,
+                    "Indexando biblioteca do aparelho…",
+                    "0/${items.size} arquivos lidos no aparelho.",
+                    alsoUpdateLastMessage = false,
+                    done = 0,
+                    total = items.size.coerceAtLeast(1),
+                )
+            }
             indexPassLocalItemsById = items.associateBy { it.id }
             val seenLocalIds = items.map { it.id }.toSet()
             ensureNotCancelled()
@@ -1864,6 +1876,8 @@ class SyncCoordinator(
                     progressPhase = SyncProgressPhase.IDLE,
                     activityHeadline = "",
                     activityDetail = "",
+                    syncProgressPercent = null,
+                    operationProgressPercent = null,
                     lastMessage = "Indexação local: ${items.size} itens. GPS/data extra no sync ou em Sync → indexar GPS.",
                 )
             } else {
@@ -1880,6 +1894,8 @@ class SyncCoordinator(
                     progressPhase = SyncProgressPhase.IDLE,
                     activityHeadline = "",
                     activityDetail = "",
+                    syncProgressPercent = null,
+                    operationProgressPercent = null,
                     lastMessage = if (cancelled) {
                         autoSyncPausedMessage("Indexação cancelada.")
                     } else {
@@ -2000,12 +2016,11 @@ class SyncCoordinator(
         if (_state.value.isRunning || syncCancelRequested.get()) return
         _state.update {
             it.copy(
-                progressPhase = SyncProgressPhase.PREPARING,
                 activityHeadline = headline,
                 activityDetail = detail,
                 lastMessage = syncingMessage(),
-                syncProgressPercent = null,
-                operationProgressPercent = null,
+                syncProgressPercent = it.syncProgressPercent ?: 0,
+                operationProgressPercent = it.operationProgressPercent ?: 0,
             )
         }
         refreshSyncNotification()
@@ -2042,7 +2057,13 @@ class SyncCoordinator(
     }
 
     private fun clearSyncStartingStatus(message: String) {
-        if (_state.value.isRunning) return
+        if (_state.value.isRunning ||
+            _state.value.prefetchingThumbnails ||
+            _state.value.thumbnailWorkActive ||
+            _state.value.indexingCaptureDate
+        ) {
+            return
+        }
         _state.update {
             it.copy(
                 progressPhase = SyncProgressPhase.IDLE,
@@ -2197,12 +2218,18 @@ class SyncCoordinator(
                         SyncProgressPhase.PREPARING,
                         "Preparando sincronismo…",
                         preparingAccountDetail(),
+                        indeterminate = true,
                     )
                     validateCloudSyncReady().getOrThrow()
                     setSyncProgress(
                         SyncProgressPhase.PREPARING,
                         "Verificando pendências antigas…",
                         "Exclusões legadas e rebuild de índice, se necessário.",
+                        percentOverride = syncOverallPercent(
+                            SyncProgressPhase.INDEXING_LOCAL,
+                            done = 1,
+                            total = 1,
+                        ) ?: 14,
                     )
                     flushLegacyPendingDeletes()
                     rewriteDropboxRateLimitErrors()
@@ -2210,16 +2237,22 @@ class SyncCoordinator(
                     applyPendingIndexRebuildIfNeeded()
                     kickLocalMediaThumbnailPrefetchDuringSync()
                     ensureSyncMayContinue()
+                    val indexBeforeRemote = syncMetadataDao.countAll()
                     setSyncProgress(
                         SyncProgressPhase.LISTING_REMOTE,
                         "Listando pasta no ${cloudServiceName()}…",
                         (if (usesDropbox()) dropboxRepository.syncRootLabel() else oneDriveRepository.syncRootLabel())
                             ?.let { "Pasta: $it" }
                             ?: "Aguarde — pode demorar com bibliotecas grandes.",
+                        done = 0,
+                        total = indexBeforeRemote.coerceAtLeast(1),
                     )
                     ensureNotCancelled()
-                    val indexBeforeRemote = syncMetadataDao.countAll()
-                    val remoteListing = listRemoteFiles(userInitiated = userInitiated).getOrThrow()
+                    val remoteListing = listRemoteFiles(
+                        userInitiated = userInitiated,
+                        estimatedTotal = indexBeforeRemote,
+                        publishListingProgress = true,
+                    ).getOrThrow()
                     ensureNotCancelled()
                     val remoteFiles = remoteListing.files
                     if (syncPreferences.forceRemoteFullListingOnce &&
@@ -2253,6 +2286,8 @@ class SyncCoordinator(
                                 append(" · ${remoteListing.unresolvedDeltaSkips} ignorado(s) no delta (sem caminho)")
                             }
                         },
+                        done = remoteFiles.size.coerceAtLeast(1),
+                        total = remoteFiles.size.coerceAtLeast(1),
                     )
 
                     var uploaded = 0
@@ -2470,6 +2505,8 @@ class SyncCoordinator(
                             "Registrando fotos/vídeos só na nuvem…",
                             "0 / $cloudOnlyCandidates · até $PARALLEL_CLOUD_ONLY_REGISTER em paralelo.",
                             alsoUpdateLastMessage = false,
+                            done = 0,
+                            total = cloudOnlyCandidates.coerceAtLeast(1),
                         )
                     }
                     fun topUpCloudOnlyQueue() {
@@ -2670,6 +2707,8 @@ class SyncCoordinator(
                     activityHeadline = "Indexando localização (GPS)…",
                     activityDetail = "Preparando fila…",
                     lastMessage = "Indexando localização das fotos…",
+                    syncProgressPercent = 0,
+                    operationProgressPercent = 0,
                     runQueue = emptyList(),
                     activeItems = emptyList(),
                 )
@@ -2693,6 +2732,8 @@ class SyncCoordinator(
                         progressPhase = SyncProgressPhase.IDLE,
                         activityHeadline = "",
                         activityDetail = "",
+                        syncProgressPercent = null,
+                        operationProgressPercent = null,
                         lastMessage = when {
                             withGps == 0 ->
                                 "Nenhuma foto com GPS encontrada. Conceda “Localização das mídias” " +
@@ -2709,6 +2750,8 @@ class SyncCoordinator(
                     _state.value = _state.value.copy(
                         isRunning = false,
                         activeItems = emptyList(),
+                        syncProgressPercent = null,
+                        operationProgressPercent = null,
                         lastMessage = if (cancelled) {
                             cancellationResultMessage()
                         } else {
@@ -4002,7 +4045,7 @@ class SyncCoordinator(
             progressPhase = SyncProgressPhase.PREFETCH_THUMBNAILS,
             activityHeadline = "Baixando miniaturas…",
             activityDetail = "Seguindo o total que ainda falta no índice.",
-            operationProgressPercent = null,
+            operationProgressPercent = _state.value.operationProgressPercent ?: 0,
             lastMessage = coreSyncMessage,
         )
         scheduleThumbnailStatsRefresh(
@@ -5909,12 +5952,33 @@ class SyncCoordinator(
         }
     }
 
-    private suspend fun listRemoteFiles(userInitiated: Boolean = false): Result<RemoteListingSnapshot> {
+    private suspend fun listRemoteFiles(
+        userInitiated: Boolean = false,
+        estimatedTotal: Int = 0,
+        publishListingProgress: Boolean = false,
+    ): Result<RemoteListingSnapshot> {
+        val onListed: ((Int) -> Unit)? = if (publishListingProgress) {
+            { listed ->
+                val total = maxOf(estimatedTotal, listed, 1)
+                setSyncProgress(
+                    SyncProgressPhase.LISTING_REMOTE,
+                    "Listando pasta no ${cloudServiceName()}…",
+                    "$listed arquivo(s) encontrados na nuvem.",
+                    alsoUpdateLastMessage = false,
+                    done = listed.coerceAtMost(total),
+                    total = total,
+                )
+            }
+        } else {
+            null
+        }
         return when (syncPreferences.syncMode) {
             SyncMode.ONEDRIVE_LOCAL_MIRROR -> localMirrorRepository.listMirrorFiles().map { files ->
+                onListed?.invoke(files.size)
                 RemoteListingSnapshot(files = files, incremental = false, changedCount = files.size)
             }
             SyncMode.ONEDRIVE_FOLDER -> saOneDriveRepository.listMirrorFiles().map { files ->
+                onListed?.invoke(files.size)
                 RemoteListingSnapshot(files = files, incremental = false, changedCount = files.size)
             }
             SyncMode.ONEDRIVE_GRAPH, SyncMode.DROPBOX -> {
@@ -5938,7 +6002,7 @@ class SyncCoordinator(
                         oneDriveRepository.resetRemoteListingState()
                     }
                 }
-                backend.listRemoteFiles(baseline, forceRecursive).map { listing ->
+                backend.listRemoteFiles(baseline, forceRecursive, onListed).map { listing ->
                     RemoteListingSnapshot(
                         files = listing.files.map { it.toRemoteDriveFile() },
                         incremental = listing.incremental,

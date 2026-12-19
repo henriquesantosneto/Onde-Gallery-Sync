@@ -71,6 +71,7 @@ import com.onegallery.sync.auth.MsalAuthManager
 import com.onegallery.sync.data.local.MediaStorageAccess
 import com.onegallery.sync.sync.SyncMode
 import com.onegallery.sync.sync.SyncPreferences
+import com.onegallery.sync.sync.SyncProgressPhase
 import com.onegallery.sync.sync.cloudServiceName
 import com.onegallery.sync.sync.runningHeadlineFallback
 import com.onegallery.sync.ui.theme.ZeroScaffoldContentInsets
@@ -374,18 +375,21 @@ fun SettingsScreen(
                                     )
                                 }
                                 val syncPercent = syncState.syncProgressPercent
-                                if (syncPercent != null) {
+                                val preparingOnly = syncState.progressPhase == SyncProgressPhase.PREPARING &&
+                                    syncPercent == null
+                                if (!preparingOnly) {
+                                    val shownPercent = syncPercent ?: 0
                                     Text(
                                         syncProgressStatusText(
                                             syncState.currentSyncOperationName(),
-                                            syncPercent,
+                                            shownPercent,
                                         ),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.padding(top = 4.dp),
                                     )
                                     LinearProgressIndicator(
-                                        progress = { syncPercent / 100f },
+                                        progress = { shownPercent / 100f },
                                         modifier = Modifier
                                             .fillMaxWidth()
                                             .padding(top = 8.dp),

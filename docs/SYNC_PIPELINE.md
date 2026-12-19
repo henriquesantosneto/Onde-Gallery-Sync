@@ -45,7 +45,7 @@ O sync começa pela biblioteca do aparelho, antes da validação da nuvem.
 
 ### 2. Preparação (`PREPARING`)
 
-- Depois da indexação local, verifica modo configurado (`SyncMode`), sessão da nuvem ativa (Graph ou Dropbox), rede, política **só Wi‑Fi** e a regra de bateria (ligada por padrão, **30%**, ajustável nos Ajustes; com o carregador ligado o sync segue). Essa validação não mostra percentual: a tela e a notificação ficam só com a barra girando.
+- Depois da indexação local, verifica modo configurado (`SyncMode`), sessão da nuvem ativa (Graph ou Dropbox), rede, política **só Wi‑Fi** e a regra de bateria (ligada por padrão, **30%**, ajustável nos Ajustes; com o carregador ligado o sync segue). Só essa validação inicial fica sem percentual, com a barra girando. Indexação, listagem, comparação, envio, registro, GPS, miniaturas, data de captura, saneamento, zerar índice e a espera das miniaturas mostram progresso. A listagem avança com os arquivos já encontrados na nuvem.
 - `SyncForegroundGuard` mostra a notificação enquanto o sync, o preview ou a data de captura estão em andamento. A notificação mostra o percentual do processo inteiro e o nome da operação atual, sem o nome do arquivo. A tela Sync mostra duas barras: o total do sincronismo e o total da operação em curso. Baixar preview e data de captura entram nesse total quando seguem o sync. Miniaturas mostram o total que faltava no início.
 - Flush de exclusões legadas pendentes, rebuild de índice se a pasta raiz na nuvem mudou.
 
@@ -98,7 +98,7 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 ## UI de progresso (tela Sync)
 
 - **`activityHeadline` / `activityDetail`**: texto principal da fase. Enquanto o sync está ocupado, a tela não volta para “Pronto para sincronizar.” O nome da nuvem nesses textos e na notificação é o provedor em uso: Dropbox ou OneDrive.
-- Se as miniaturas ainda seguram o mutex, o status diz que está aguardando e o sync começa quando essa etapa solta.
+- Se as miniaturas ainda seguram o mutex, o status diz que está aguardando, mantém o percentual das miniaturas e o sync começa quando essa etapa solta. Só a validação inicial de **Preparando sincronismo** fica com a barra girando.
 - **`activeItems`**: até N transferências ativas com bytes (lista autoritativa em memória + publish coalescido na main thread).
 - **`runQueue`**: fila da leva atual (miniaturas / residual). Cada item concluído sai da lista e os seguintes sobem. As saídas são publicadas a cada `RUN_QUEUE_UI_COALESCE_MS` (250 ms); um item que termina em seguida não reinicia essa espera. O texto de progresso e as transferências ativas não recolocam na fila um item que já saiu. Durante o prefetch de miniaturas a tela Sync mostra essa fila viva, com o status em rodando e **Parar** disponível.
 
