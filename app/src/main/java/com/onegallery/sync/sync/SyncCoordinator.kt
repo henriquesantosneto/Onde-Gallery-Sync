@@ -5238,8 +5238,7 @@ class SyncCoordinator(
     }
 
     /**
-     * Índice e metadados locais, antes da validação da nuvem.
-     * As miniaturas seguem depois, sem segurar essa checagem.
+     * Índice, metadados locais e miniaturas do aparelho, antes da validação da nuvem.
      * @return se a biblioteca local mudou nesta passagem.
      */
     private suspend fun prepareDeviceLibraryBeforeCloudValidation(): Boolean {
@@ -5260,7 +5259,55 @@ class SyncCoordinator(
         )
         rewriteDropboxRateLimitErrors()
         clearLegacyPendingDownloadStates()
+        prepareLocalThumbnailsBeforeCloudValidation()
         return localLibraryMutated
+    }
+
+    /** Gera as miniaturas que o aparelho já consegue criar, com progresso, antes de ir à nuvem. */
+    private suspend fun prepareLocalThumbnailsBeforeCloudValidation() {
+        val totalAtStart = countLocalMissingThumbnails()
+        if (totalAtStart == 0) return
+        var stalledPasses = 0
+        while (true) {
+            ensureNotCancelled()
+            val remaining = countLocalMissingThumbnails()
+            if (remaining == 0) return
+            val done = (totalAtStart - remaining).coerceAtLeast(0)
+            setSyncProgress(
+                SyncProgressPhase.PREFETCH_THUMBNAILS,
+                "Miniaturas locais no cache…",
+                "$done/$totalAtStart · faltam $remaining",
+                alsoUpdateLastMessage = false,
+                done = done,
+                total = totalAtStart,
+            )
+            ensureLocalMediaThumbnailsEarly(
+                maxPerRun = ThumbnailSyncPipeline.LOCAL_THUMB_EARLY_POST_SYNC_MAX,
+                showProgress = true,
+            )
+            val after = countLocalMissingThumbnails()
+            if (after >= remaining) {
+                stalledPasses++
+                if (stalledPasses >= 2) return
+            } else {
+                stalledPasses = 0
+            }
+        }
+    }
+
+    private suspend fun countLocalMissingThumbnails(): Int {
+        return syncMetadataDao.getAll().count { row ->
+            galleryThumbnailService.canBuildThumbnail(row) &&
+                galleryThumbnailService.hasLocalThumbnailSource(row) &&
+                galleryThumbnailService.needsThumbnailPrefetch(row)
+        }
+    }
+
+    private suspend fun ensureLocalMediaThumbnailsEarly(
+        maxPerRun: Int = ThumbnailSyncPipeline.LOCAL_THUMB_EARLY_POST_SYNC_MAX,
+        showProgress: Boolean = true,
+    ) {
+        thumbnailSyncPipeline.ensureLocalMediaThumbnailsEarly(maxPerRun, showProgress)
     }
 
     private suspend fun ensureCloudThumbnailsPrefetch(

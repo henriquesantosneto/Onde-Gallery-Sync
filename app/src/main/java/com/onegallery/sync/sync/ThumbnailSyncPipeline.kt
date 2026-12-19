@@ -45,6 +45,75 @@ internal class ThumbnailSyncPipeline(
     private val thumbnails: GalleryThumbnailService,
     private val host: ThumbnailSyncPipelineHost,
 ) {
+    suspend fun ensureLocalMediaThumbnailsEarly(
+        maxPerRun: Int = LOCAL_THUMB_EARLY_POST_SYNC_MAX,
+        showProgress: Boolean = true,
+    ) {
+        host.ensureNotCancelled()
+        if (showProgress) {
+            host.ensureThumbnailOverallProgress()
+            host.setSyncProgress(
+                SyncProgressPhase.PREFETCH_THUMBNAILS,
+                "Miniaturas locais no cache…",
+                host.thumbnailOverallProgressDetail(),
+                alsoUpdateLastMessage = false,
+            )
+        }
+        yield()
+        val rows = syncMetadataDao.getAll()
+            .asSequence()
+            .filter { row ->
+                thumbnails.canBuildThumbnail(row) &&
+                    thumbnails.hasLocalThumbnailSource(row) &&
+                    thumbnails.needsThumbnailPrefetch(row)
+            }
+            .sortedWith(missingThumbnailPrefetchComparator)
+            .take(maxPerRun)
+            .toList()
+        if (rows.isEmpty()) {
+            if (showProgress) {
+                host.setSyncProgress(
+                    SyncProgressPhase.PREFETCH_THUMBNAILS,
+                    "Miniaturas locais",
+                    host.thumbnailOverallProgressDetail(),
+                    alsoUpdateLastMessage = false,
+                )
+            }
+            return
+        }
+        host.warmLocalItemsForThumbnailPass()
+        if (showProgress) {
+            host.setSyncProgress(
+                SyncProgressPhase.PREFETCH_THUMBNAILS,
+                "Miniaturas locais…",
+                host.thumbnailOverallProgressDetail(),
+                alsoUpdateLastMessage = false,
+            )
+        }
+        host.withThumbnailPrefetchUi {
+            host.runMissingThumbnailPrefetch(
+                rows,
+                honorSyncCancel = true,
+                parallelSlots = PARALLEL_THUMB_PREFETCH,
+                localSourcesOnly = true,
+                cloudSourcesOnly = false,
+                progressHeadline = "Miniaturas locais no cache…",
+                publishUi = showProgress,
+            )
+        }
+        if (showProgress) {
+            host.clearActiveSyncItems()
+            host.trimThumbnailRunQueueUi()
+            host.setSyncProgress(
+                SyncProgressPhase.PREFETCH_THUMBNAILS,
+                "Miniaturas locais concluídas",
+                host.thumbnailOverallProgressDetail(),
+                alsoUpdateLastMessage = false,
+            )
+        }
+        host.notifyGalleryDisplayRefresh()
+    }
+
     suspend fun ensureCloudThumbnailsPrefetch(
         maxPerRun: Int = CLOUD_THUMB_PREFETCH_MAX_PER_PASS,
     ) {
@@ -224,6 +293,7 @@ internal class ThumbnailSyncPipeline(
 
     companion object {
         const val LOCAL_THUMB_EARLY_DURING_SYNC_MAX = 800
+        const val LOCAL_THUMB_EARLY_POST_SYNC_MAX = 1_200
         const val PARALLEL_THUMB_PREFETCH = 8
         const val CLOUD_THUMB_PREFETCH_MAX_PER_PASS = 2_000
     }
