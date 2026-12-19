@@ -134,6 +134,14 @@ data class SyncUiState(
     val isSyncBusy: Boolean
         get() = isRunning || extraCancellableWork
 
+    /** Operação em curso: transferência atual, ou a fase do sync. */
+    fun currentSyncOperationName(): String {
+        activeItems.firstOrNull()?.operationLabel?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+        if (activityHeadline.isNotBlank()) return activityHeadline
+        if (progressPhase != SyncProgressPhase.IDLE) return progressPhase.runningHeadlineFallback()
+        return "Sincronizando…"
+    }
+
     /** Linha principal na aba Ajustes → Sync. */
     fun settingsSyncStatusHeadline(): String {
         if (!isSyncBusy) {
@@ -471,12 +479,13 @@ class SyncCoordinator(
         if (syncCancelRequested.get()) return
         if (syncEpoch.get() != uiEpoch.get()) return
         val computed = percentOverride ?: syncOverallPercent(phase, done, total)
-        var percentChanged = false
+        var statusChanged = false
         _state.update { state ->
             val nextPercent = computed?.let { value ->
                 maxOf(state.syncProgressPercent ?: 0, value)
             } ?: state.syncProgressPercent
-            percentChanged = nextPercent != state.syncProgressPercent
+            statusChanged = nextPercent != state.syncProgressPercent ||
+                headline != state.activityHeadline
             state.copy(
                 progressPhase = phase,
                 activityHeadline = headline,
@@ -491,7 +500,7 @@ class SyncCoordinator(
                 },
             )
         }
-        if (percentChanged) refreshSyncNotification()
+        if (statusChanged) refreshSyncNotification()
         val step = if (detail.isBlank()) headline else "$headline — $detail"
         SyncProcessMarker.note(
             filesDir = appContext.filesDir,

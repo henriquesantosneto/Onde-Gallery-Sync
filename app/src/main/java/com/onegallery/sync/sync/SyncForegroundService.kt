@@ -76,14 +76,13 @@ class SyncForegroundService : Service() {
     private fun syncNotificationMessage(requested: String?): String {
         val thumbnails = getString(R.string.sync_notification_thumbnails_message)
         if (requested == thumbnails) return thumbnails
-        val prefs = (application as? OneGalleryApplication)?.syncPreferencesOrNull()
-        val base = if (prefs != null) {
-            prefs.syncMode.syncingMessage()
-        } else {
-            requested?.takeIf { it.isNotBlank() } ?: getString(R.string.sync_notification_message)
-        }
-        val percent = currentSyncPercent()
-        return if (percent != null) "$base $percent%" else base
+        val app = applicationContext as? OneGalleryApplication
+        val state = app?.takeIf { it.isSyncCoordinatorReady() }?.syncCoordinator?.state?.value
+        val operation = state?.currentSyncOperationName()
+            ?: app?.syncPreferencesOrNull()?.syncMode?.syncingMessage()
+            ?: requested?.takeIf { it.isNotBlank() }
+            ?: getString(R.string.sync_notification_message)
+        return syncProgressStatusText(operation, state?.syncProgressPercent)
     }
 
     private fun currentSyncPercent(): Int? {

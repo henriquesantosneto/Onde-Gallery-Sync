@@ -27,6 +27,15 @@ class SyncOverallProgressTest {
     }
 
     @Test
+    fun statusTextKeepsOperationAndPercent() {
+        assertEquals(
+            "Enviando para Dropbox… 42%",
+            syncProgressStatusText("Enviando para Dropbox…", 42),
+        )
+        assertEquals("Sincronizando…", syncProgressStatusText("  ", null))
+    }
+
+    @Test
     fun compareThenUploadStayInOrder() {
         val compared = reconcileComparePercent(done = 100, total = 100)
         val uploadStart = reconcileUploadPercent(done = 0, total = 10)

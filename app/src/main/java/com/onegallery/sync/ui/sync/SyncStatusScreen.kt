@@ -65,6 +65,7 @@ import com.onegallery.sync.sync.SyncMode
 import com.onegallery.sync.sync.cloudServiceName
 import com.onegallery.sync.sync.SyncPreferences
 import com.onegallery.sync.sync.SyncTaskLauncher
+import com.onegallery.sync.sync.syncProgressStatusText
 import com.onegallery.sync.ui.components.LazyColumnScrollbarEndPadding
 import com.onegallery.sync.ui.components.LazyColumnVerticalScrollbar
 import com.onegallery.sync.sync.ActiveSyncItem
@@ -193,7 +194,10 @@ fun SyncStatusScreen(
                             val syncPercent = coordinatorState.syncProgressPercent
                             if (coordinatorState.isRunning && syncPercent != null) {
                                 Text(
-                                    "$syncPercent%",
+                                    syncProgressStatusText(
+                                        coordinatorState.currentSyncOperationName(),
+                                        syncPercent,
+                                    ),
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.SemiBold,
                                     color = MaterialTheme.colorScheme.primary,
