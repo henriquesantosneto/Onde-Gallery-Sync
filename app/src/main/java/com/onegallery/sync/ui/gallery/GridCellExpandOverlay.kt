@@ -65,6 +65,7 @@ internal fun GridCellExpandOverlay(
                 fraction = progress,
             )
             drawRect(Color.Black.copy(alpha = progress.coerceIn(0f, 1f)))
+            if (bitmap.config == android.graphics.Bitmap.Config.HARDWARE) return@Canvas
             val dstW = rect.width.roundToInt().coerceAtLeast(1)
             val dstH = rect.height.roundToInt().coerceAtLeast(1)
             val (srcOffset, srcSize) = centerCropSourceOffsetSize(

@@ -11,8 +11,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import android.content.Context
 import android.graphics.Bitmap
-import android.net.Uri
-import java.io.File
 import android.graphics.drawable.BitmapDrawable
 import androidx.compose.ui.platform.LocalContext
 import coil.compose.AsyncImage
@@ -46,8 +44,8 @@ fun LabSamsungStylePhotoViewer(
     val useThumbnailPipeline = remember(fullModel) {
         item.detailImageUsesThumbnailPipeline(fullModel)
     }
-    val matchGridCrop = remember(fullModel, openingPreview) {
-        openingPreview != null || fullModel is Uri || fullModel is File
+    val previewBitmap = openingPreview?.takeIf { bitmap ->
+        !bitmap.isRecycled && bitmap.config != Bitmap.Config.HARDWARE
     }
     Box(
         modifier = modifier.then(immersiveModifier),
@@ -61,15 +59,15 @@ fun LabSamsungStylePhotoViewer(
                     val m = context.resources.displayMetrics
                     (maxOf(m.widthPixels, m.heightPixels) * 2).coerceIn(720, 4096)
                 }
-                val request = remember(fullModel, decodeMaxPx, openingPreview, matchGridCrop) {
+                val request = remember(fullModel, decodeMaxPx, previewBitmap) {
                     ImageRequest.Builder(context)
                         .data(fullModel)
                         .size(decodeMaxPx)
-                        .crossfade(if (openingPreview != null) 0 else 160)
+                        .crossfade(if (previewBitmap != null) 0 else 160)
                         .allowHardware(false)
                         .apply {
-                            val preview = openingPreview
-                            if (preview != null && !preview.isRecycled) {
+                            val preview = previewBitmap
+                            if (preview != null) {
                                 placeholder(BitmapDrawable(context.resources, preview))
                             }
                         }
@@ -87,7 +85,7 @@ fun LabSamsungStylePhotoViewer(
                     AsyncImage(
                         model = request,
                         contentDescription = item.displayName,
-                        contentScale = if (matchGridCrop) ContentScale.Crop else ContentScale.Fit,
+                        contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize(),
                     )
                 }

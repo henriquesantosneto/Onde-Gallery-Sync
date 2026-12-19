@@ -3,9 +3,8 @@ package com.onegallery.sync.ui
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import android.graphics.Bitmap
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -33,6 +32,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import com.onegallery.sync.ui.gallery.GalleryGridScrollGate
 import com.onegallery.sync.ui.gallery.routeKeepsSyncQuiet
@@ -70,6 +71,7 @@ import com.onegallery.sync.ui.gallery.GalleryViewModel
 import com.onegallery.sync.ui.gallery.GalleryViewModelFactory
 import com.onegallery.sync.ui.gallery.GridCellExpandOverlay
 import com.onegallery.sync.ui.gallery.GridExpandOrigin
+import com.onegallery.sync.ui.gallery.copyOwnedSoftwareBitmap
 import com.onegallery.sync.ui.gallery.releaseGridExpandBitmap
 import com.onegallery.sync.ui.gallery.MediaDetailScreen
 import com.onegallery.sync.ui.onedrive.OneDriveCloudBrowserScreen
@@ -82,7 +84,9 @@ import com.onegallery.sync.ui.navigation.encodeBrowseNavKey
 import java.net.URLDecoder
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private const val PLACES_MAP_ROUTE = "places_map"
 /** Conteúdo filtrado de um álbum/local; mantém a aba Álbuns selecionada na barra inferior. */
@@ -361,6 +365,21 @@ fun OneGalleryApp(
         openMediaPath = path
     }
 
+    LaunchedEffect(gridExpand?.bitmap) {
+        val origin = gridExpand ?: return@LaunchedEffect
+        val bitmap = origin.bitmap ?: return@LaunchedEffect
+        if (bitmap.isRecycled || bitmap.config != Bitmap.Config.HARDWARE) return@LaunchedEffect
+        val copy = withContext(Dispatchers.Default) {
+            bitmap.copyOwnedSoftwareBitmap()
+        } ?: return@LaunchedEffect
+        val current = gridExpand
+        if (current?.bitmap !== bitmap) {
+            if (!copy.isRecycled) copy.recycle()
+            return@LaunchedEffect
+        }
+        gridExpand = current.copy(bitmap = copy, ownsBitmap = true)
+    }
+
     val chromeRoute = if (openMediaPath != null) "media/viewer" else currentRoute
     OneGalleryEdgeToEdgeEffect(currentRoute = chromeRoute)
 
@@ -575,11 +594,16 @@ fun OneGalleryApp(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {},
-                ),
+                .pointerInput(Unit) {
+                    awaitPointerEventScope {
+                        while (true) {
+                            val event = awaitPointerEvent(PointerEventPass.Final)
+                            event.changes.forEach { change ->
+                                if (!change.isConsumed) change.consume()
+                            }
+                        }
+                    }
+                },
         ) {
             if (showDetail) {
                 Box(

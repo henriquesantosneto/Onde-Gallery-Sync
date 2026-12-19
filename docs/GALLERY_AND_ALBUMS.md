@@ -54,7 +54,7 @@ Ao terminar uma leva de prefetch, refresh final + `flushPendingAlbumCoverRevisio
 
 ## Abrir a foto
 
-O toque usa a miniatura que a grade já tem, sem copiar o bitmap na hora. A lista do carrossel é montada fora da thread da tela; até lá a prévia da célula cobre a tela cheia. A faixa de baixo só começa a buscar miniaturas depois que a foto já abriu.
+O toque usa a miniatura que a grade já tem. A cópia para a tela cheia acontece fora da thread da tela, para o toque não travar. A foto aberta cabe inteira (`ContentScale.Fit`) e a pinça amplia essa imagem. O carrossel só é criado quando a lista da sessão já existe, na página da foto tocada; até lá a prévia da célula fica na tela. A faixa de baixo só começa a buscar miniaturas depois que a foto já abriu.
 
 ## Rolagem da grade
 
