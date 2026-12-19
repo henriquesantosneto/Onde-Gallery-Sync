@@ -13,13 +13,16 @@ class SyncOverallProgressTest {
     }
 
     @Test
+    fun preparingHasNoPercent() {
+        assertNull(syncOverallPercent(SyncProgressPhase.PREPARING))
+    }
+
+    @Test
     fun phasesAdvanceAndStayBelowOneHundred() {
-        val preparing = syncOverallPercent(SyncProgressPhase.PREPARING)!!
         val indexing = syncOverallPercent(SyncProgressPhase.INDEXING_LOCAL, done = 50, total = 100)!!
         val listing = syncOverallPercent(SyncProgressPhase.LISTING_REMOTE)!!
         val cloud = syncOverallPercent(SyncProgressPhase.REGISTERING_CLOUD_ONLY, done = 10, total = 10)!!
         val finishing = syncOverallPercent(SyncProgressPhase.FINISHING)!!
-        assertTrue(preparing < indexing)
         assertTrue(indexing < listing)
         assertTrue(listing < cloud)
         assertTrue(cloud <= finishing)

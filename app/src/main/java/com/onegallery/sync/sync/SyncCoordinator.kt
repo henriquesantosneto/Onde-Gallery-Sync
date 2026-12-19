@@ -520,12 +520,14 @@ class SyncCoordinator(
                     phase == SyncProgressPhase.PREFETCH_THUMBNAILS ||
                         phase == SyncProgressPhase.BACKFILL_CAPTURE_DATE
                     )
-            val pipeline = if (captureDuringPreview || previewDuringCoreSync) {
+            val preparing = phase == SyncProgressPhase.PREPARING
+            val pipeline = if (preparing || captureDuringPreview || previewDuringCoreSync) {
                 null
             } else {
                 percentOverride ?: syncOverallPercent(phase, countedDone, countedTotal)
             }
             val nextPercent = when {
+                preparing -> null
                 groupedSyncProcess && pipeline != null ->
                     maxOf(state.syncProgressPercent ?: 0, pipeline)
                 groupedSyncProcess -> state.syncProgressPercent
@@ -535,6 +537,7 @@ class SyncCoordinator(
                 else -> state.syncProgressPercent
             }
             val nextSlice = when {
+                preparing -> null
                 slice != null -> slice
                 phase != state.progressPhase -> null
                 else -> state.operationProgressPercent
@@ -2001,7 +2004,8 @@ class SyncCoordinator(
                 activityHeadline = headline,
                 activityDetail = detail,
                 lastMessage = syncingMessage(),
-                syncProgressPercent = 0,
+                syncProgressPercent = null,
+                operationProgressPercent = null,
             )
         }
         refreshSyncNotification()
@@ -2044,9 +2048,64 @@ class SyncCoordinator(
                 progressPhase = SyncProgressPhase.IDLE,
                 activityHeadline = "",
                 activityDetail = "",
+                syncProgressPercent = null,
+                operationProgressPercent = null,
                 lastMessage = message,
             )
         }
+    }
+
+    /** Conta, pasta, rede, Wi‑Fi e bateria. Sem percentual: a tela só gira a barra. */
+    private suspend fun validateCloudSyncReady(): Result<Unit> {
+        when (syncPreferences.syncMode) {
+            SyncMode.LOCAL_ONLY -> {
+                return Result.failure(IllegalStateException("Modo só galeria local. Conecte uma nuvem em Ajustes."))
+            }
+            SyncMode.ONEDRIVE_FOLDER -> if (!saOneDriveRepository.isConnected()) {
+                return Result.failure(IllegalStateException("Escolha a pasta local que o OneDrive sincroniza (Ajustes)."))
+            }
+            SyncMode.ONEDRIVE_LOCAL_MIRROR -> {
+                localMirrorRepository.ensureMirrorRootReady().getOrElse {
+                    return Result.failure(IllegalStateException(it.message ?: "Não foi possível criar Pictures/OneGallerySync."))
+                }
+            }
+            SyncMode.ONEDRIVE_GRAPH -> {
+                if (!oneDriveRepository.isSyncRootConfigured()) {
+                    return Result.failure(IllegalStateException("Escolha uma pasta no OneDrive (explorador na nuvem) em Ajustes."))
+                }
+                ensureGraphSessionOnMain().getOrElse {
+                    val message = if (com.onegallery.sync.auth.MsalAuthInteraction.needsInteractiveSignIn(it)) {
+                        "Login Microsoft necessário — abrindo tela de entrada… " +
+                            "Se não abrir, use Ajustes → Entrar com Microsoft."
+                    } else {
+                        it.message ?: "Não foi possível renovar a sessão Microsoft."
+                    }
+                    return Result.failure(IllegalStateException(message))
+                }
+            }
+            SyncMode.DROPBOX -> {
+                if (!dropboxRepository.isSyncRootConfigured()) {
+                    return Result.failure(IllegalStateException("Escolha uma pasta no Dropbox em Ajustes."))
+                }
+                dropboxRepository.ensureSession().getOrElse {
+                    return Result.failure(IllegalStateException(it.message ?: "Entre no Dropbox para sincronizar."))
+                }
+            }
+        }
+        if (!networkMonitor.isOnline()) {
+            _state.value = _state.value.copy(isOffline = true)
+            return Result.failure(IllegalStateException("Sem conexão. Miniaturas locais e cache offline continuam visíveis."))
+        }
+        if (_state.value.isOffline) {
+            _state.value = _state.value.copy(isOffline = false)
+        }
+        if (violatesWifiOnlyPolicy()) {
+            return Result.failure(IllegalStateException(WIFI_POLICY_MESSAGE))
+        }
+        if (violatesBatteryPolicy()) {
+            return Result.failure(IllegalStateException(batteryPolicyMessage()))
+        }
+        return Result.success(Unit)
     }
 
     suspend fun runBidirectionalSync(
@@ -2063,82 +2122,12 @@ class SyncCoordinator(
         val epoch = syncEpoch.get()
         uiEpoch.set(epoch)
         ensureAutoSyncAllowed(userInitiated)?.let { return Result.failure(it.exceptionOrNull()!!) }
-        if (violatesBatteryPolicy()) {
-            clearSyncStartingStatus(batteryPolicyMessage())
-            return Result.failure(IllegalStateException(batteryPolicyMessage()))
-        }
         if (!userInitiated && shouldDeferAutomaticBidirectionalSync()) {
             BackgroundSyncScheduler.enqueueDeferredAutoSync(appContext, syncPreferences)
             return Result.success(SyncSummary(0, 0, 0))
         }
         if (!SyncCapability.bidirectionalSyncEnabled) {
             return Result.failure(UnsupportedOperationException(SyncCapability.NOT_ENABLED_MESSAGE))
-        }
-        publishSyncStartingStatus(
-            headline = "Preparando sincronismo…",
-            detail = preparingAccountDetail(),
-        )
-        when (syncPreferences.syncMode) {
-            SyncMode.LOCAL_ONLY -> {
-                indexLocalLibrary()
-                clearSyncStartingStatus("Modo só galeria local. Conecte uma nuvem em Ajustes.")
-                return Result.failure(IllegalStateException("Sync na nuvem desativada"))
-            }
-            SyncMode.ONEDRIVE_FOLDER -> if (!saOneDriveRepository.isConnected()) {
-                clearSyncStartingStatus("Escolha a pasta local que o OneDrive sincroniza (Ajustes).")
-                return Result.failure(IllegalStateException("Pasta de sync não conectada"))
-            }
-            SyncMode.ONEDRIVE_LOCAL_MIRROR -> {
-                localMirrorRepository.ensureMirrorRootReady().getOrElse {
-                    clearSyncStartingStatus(it.message ?: "Não foi possível criar Pictures/OneGallerySync.")
-                    return Result.failure(it)
-                }
-            }
-            SyncMode.ONEDRIVE_GRAPH -> {
-                if (!oneDriveRepository.isSyncRootConfigured()) {
-                    clearSyncStartingStatus("Escolha uma pasta no OneDrive (explorador na nuvem) em Ajustes.")
-                    return Result.failure(IllegalStateException("Pasta na nuvem não escolhida"))
-                }
-                ensureGraphSessionOnMain().getOrElse {
-                    clearSyncStartingStatus(
-                        if (com.onegallery.sync.auth.MsalAuthInteraction
-                                .needsInteractiveSignIn(it)
-                        ) {
-                            "Login Microsoft necessário — abrindo tela de entrada… " +
-                                "Se não abrir, use Ajustes → Entrar com Microsoft."
-                        } else {
-                            it.message ?: "Não foi possível renovar a sessão Microsoft."
-                        },
-                    )
-                    return Result.failure(it)
-                }
-            }
-            SyncMode.DROPBOX -> {
-                if (!dropboxRepository.isSyncRootConfigured()) {
-                    clearSyncStartingStatus("Escolha uma pasta no Dropbox em Ajustes.")
-                    return Result.failure(IllegalStateException("Pasta do Dropbox não escolhida"))
-                }
-                dropboxRepository.ensureSession().getOrElse {
-                    clearSyncStartingStatus(it.message ?: "Entre no Dropbox para sincronizar.")
-                    return Result.failure(it)
-                }
-            }
-        }
-        if (!networkMonitor.isOnline()) {
-            _state.value = _state.value.copy(isOffline = true)
-            clearSyncStartingStatus("Sem conexão. Miniaturas locais e cache offline continuam visíveis.")
-            return Result.failure(IllegalStateException("Offline"))
-        }
-        if (_state.value.isOffline) {
-            _state.value = _state.value.copy(isOffline = false)
-        }
-        if (violatesWifiOnlyPolicy()) {
-            clearSyncStartingStatus(WIFI_POLICY_MESSAGE)
-            return Result.failure(IllegalStateException(WIFI_POLICY_MESSAGE))
-        }
-        if (violatesBatteryPolicy()) {
-            clearSyncStartingStatus(batteryPolicyMessage())
-            return Result.failure(IllegalStateException(batteryPolicyMessage()))
         }
 
         if (!longTaskMutex.tryLock()) {
@@ -2183,24 +2172,15 @@ class SyncCoordinator(
                     runQueue = emptyList(),
                     activeItems = emptyList(),
                     lastMessage = syncingMessage(),
-                    progressPhase = SyncProgressPhase.PREPARING,
-                    activityHeadline = "Preparando sincronismo…",
-                    activityDetail = preparingAccountDetail(),
-                    syncProgressPercent = 1,
+                    progressPhase = SyncProgressPhase.INDEXING_LOCAL,
+                    activityHeadline = "Indexando biblioteca do aparelho…",
+                    activityDetail = "Lendo MediaStore (fotos, vídeos, pastas).",
+                    syncProgressPercent = 0,
                     operationProgressPercent = null,
                 )
                 refreshSyncNotification()
                 runCatching {
                     ensureNotCancelled()
-                    setSyncProgress(
-                        SyncProgressPhase.PREPARING,
-                        "Verificando pendências antigas…",
-                        "Exclusões legadas e rebuild de índice, se necessário.",
-                    )
-                    flushLegacyPendingDeletes()
-                    rewriteDropboxRateLimitErrors()
-                    clearLegacyPendingDownloadStates()
-                    applyPendingIndexRebuildIfNeeded()
                     setSyncProgress(
                         SyncProgressPhase.INDEXING_LOCAL,
                         "Indexando biblioteca do aparelho…",
@@ -2213,6 +2193,21 @@ class SyncCoordinator(
                         "Indexação local concluída",
                         "$localCount item(ns) vistos no aparelho nesta passagem.",
                     )
+                    setSyncProgress(
+                        SyncProgressPhase.PREPARING,
+                        "Preparando sincronismo…",
+                        preparingAccountDetail(),
+                    )
+                    validateCloudSyncReady().getOrThrow()
+                    setSyncProgress(
+                        SyncProgressPhase.PREPARING,
+                        "Verificando pendências antigas…",
+                        "Exclusões legadas e rebuild de índice, se necessário.",
+                    )
+                    flushLegacyPendingDeletes()
+                    rewriteDropboxRateLimitErrors()
+                    clearLegacyPendingDownloadStates()
+                    applyPendingIndexRebuildIfNeeded()
                     kickLocalMediaThumbnailPrefetchDuringSync()
                     ensureSyncMayContinue()
                     setSyncProgress(

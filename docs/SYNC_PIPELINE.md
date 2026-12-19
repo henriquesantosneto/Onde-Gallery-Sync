@@ -22,8 +22,8 @@ Estados expostos em `SyncUiState.progressPhase` (`SyncProgressPhase`):
 
 ```mermaid
 flowchart TD
-    A[PREPARING] --> B[INDEXING_LOCAL]
-    B --> C[LISTING_REMOTE]
+    B[INDEXING_LOCAL] --> A[PREPARING]
+    A --> C[LISTING_REMOTE]
     C --> D[RECONCILING_LOCAL]
     D --> E[Uploads paralelos]
     E --> F[REGISTERING_CLOUD_ONLY]
@@ -34,18 +34,20 @@ flowchart TD
     M --> L[data de captura em 2º plano]
 ```
 
-### 1. Preparação (`PREPARING`)
+### 1. Indexação local (`INDEXING_LOCAL`)
 
-- Verifica modo configurado (`SyncMode`), sessão da nuvem ativa (Graph ou Dropbox), rede, política **só Wi‑Fi** e a regra de bateria (ligada por padrão, **30%**, ajustável nos Ajustes; com o carregador ligado o sync segue).
-- `SyncForegroundGuard` mostra a notificação enquanto o sync, o preview ou a data de captura estão em andamento. A notificação mostra o percentual do processo inteiro e o nome da operação atual, sem o nome do arquivo. A tela Sync mostra duas barras: o total do sincronismo e o total da operação em curso. Baixar preview e data de captura entram nesse total quando seguem o sync. Miniaturas mostram o total que faltava no início.
-- Flush de exclusões legadas pendentes, rebuild de índice se a pasta raiz na nuvem mudou.
-
-### 2. Indexação local (`INDEXING_LOCAL`)
+O sync começa pela biblioteca do aparelho, antes da validação da nuvem.
 
 - `LocalMediaRepository` varre **imagens e vídeos** via MediaStore.
 - `SyncPolicy.shouldIncludeLocalItem` exclui lixeira e caminhos irrelevantes.
 - Upsert em `sync_metadata` por **`canonicalPath`** (ver [DATA_AND_INDEX.md](DATA_AND_INDEX.md)).
 - Caminhos WhatsApp e pastas do usuário são normalizados em `SyncPaths`.
+
+### 2. Preparação (`PREPARING`)
+
+- Depois da indexação local, verifica modo configurado (`SyncMode`), sessão da nuvem ativa (Graph ou Dropbox), rede, política **só Wi‑Fi** e a regra de bateria (ligada por padrão, **30%**, ajustável nos Ajustes; com o carregador ligado o sync segue). Essa validação não mostra percentual: a tela e a notificação ficam só com a barra girando.
+- `SyncForegroundGuard` mostra a notificação enquanto o sync, o preview ou a data de captura estão em andamento. A notificação mostra o percentual do processo inteiro e o nome da operação atual, sem o nome do arquivo. A tela Sync mostra duas barras: o total do sincronismo e o total da operação em curso. Baixar preview e data de captura entram nesse total quando seguem o sync. Miniaturas mostram o total que faltava no início.
+- Flush de exclusões legadas pendentes, rebuild de índice se a pasta raiz na nuvem mudou.
 
 ### 3. Listagem remota (`LISTING_REMOTE`)
 
