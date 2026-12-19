@@ -128,6 +128,8 @@ data class SyncUiState(
     val thumbnailStats: ThumbnailCacheStats? = null,
     /** Prefetch de miniaturas (sync ou 2º plano com tela Sync aberta). */
     val prefetchingThumbnails: Boolean = false,
+    /** Job ou continuação de miniaturas ainda em curso, mesmo entre uma leva e outra. */
+    val thumbnailWorkActive: Boolean = false,
     /** Jobs gerenciados / prefetch em 2º plano ainda sem flag de UI. */
     val extraCancellableWork: Boolean = false,
     /** Leitura de data de captura depois do sync. */
@@ -139,7 +141,8 @@ data class SyncUiState(
      */
     val isSyncBusy: Boolean
         get() = isRunning || extraCancellableWork || prefetchingThumbnails ||
-            indexingCaptureDate || groupedSyncProcess
+            thumbnailWorkActive || indexingCaptureDate || groupedSyncProcess ||
+            progressPhase == SyncProgressPhase.PREFETCH_THUMBNAILS
 
     /** Operação em curso: transferência atual, ou a fase do sync. */
     fun currentSyncOperationName(): String {
@@ -711,6 +714,7 @@ class SyncCoordinator(
             )
         }
         stopThumbnailPrefetchForCancel(inProgressMessage)
+        setThumbnailWorkActive(false)
         endGroupedSyncProcess()
         _state.update {
             it.copy(
@@ -1165,7 +1169,7 @@ class SyncCoordinator(
                 syncWorkerSession.get(),
                 ui.prefetchingThumbnails,
                 ui.indexingCaptureDate,
-                ui.groupedSyncProcess,
+                ui.groupedSyncProcess || ui.thumbnailWorkActive,
             )
         ) {
             return
@@ -1203,7 +1207,7 @@ class SyncCoordinator(
             syncWorkerSession.get(),
             ui.prefetchingThumbnails,
             ui.indexingCaptureDate,
-            ui.groupedSyncProcess,
+            ui.groupedSyncProcess || ui.thumbnailWorkActive,
         )
     }
 
@@ -1517,6 +1521,7 @@ class SyncCoordinator(
     private fun shouldPublishSyncActivityUi(): Boolean =
         _state.value.isRunning ||
             _state.value.prefetchingThumbnails ||
+            _state.value.thumbnailWorkActive ||
             _state.value.indexingCaptureDate ||
             _state.value.groupedSyncProcess
 
@@ -1531,11 +1536,12 @@ class SyncCoordinator(
         }
         _state.update { state ->
             if (!active) {
+                val keepBusy = state.isRunning || state.groupedSyncProcess || state.thumbnailWorkActive
                 state.copy(
                     prefetchingThumbnails = false,
-                    progressPhase = if (state.isRunning) state.progressPhase else SyncProgressPhase.IDLE,
-                    activityHeadline = if (state.isRunning) state.activityHeadline else "",
-                    activityDetail = if (state.isRunning) state.activityDetail else "",
+                    progressPhase = if (keepBusy) state.progressPhase else SyncProgressPhase.IDLE,
+                    activityHeadline = if (keepBusy) state.activityHeadline else "",
+                    activityDetail = if (keepBusy) state.activityDetail else "",
                 )
             } else {
                 state.copy(
@@ -4136,6 +4142,13 @@ class SyncCoordinator(
         }
     }
 
+    private fun setThumbnailWorkActive(active: Boolean) {
+        _state.update { state ->
+            if (state.thumbnailWorkActive == active) state
+            else state.copy(thumbnailWorkActive = active)
+        }
+    }
+
     private fun thumbnailOverallProgressDetail(): String {
         val total = thumbnailOverallTotal
         if (total <= 0) return "Contando o total de miniaturas…"
@@ -4993,6 +5006,7 @@ class SyncCoordinator(
         if (!longTaskMutex.tryLock()) {
             return ScheduledThumbnailContinuation(moreRemain = true, stalled = false, busy = true)
         }
+        setThumbnailWorkActive(true)
         try {
             if (!shouldPersistThumbnailContinuation()) {
                 return ScheduledThumbnailContinuation(moreRemain = false, stalled = false, busy = false)
@@ -5030,6 +5044,9 @@ class SyncCoordinator(
             )
         } finally {
             longTaskMutex.unlock()
+            if (backgroundThumbPrefetchJob?.isActive != true) {
+                setThumbnailWorkActive(false)
+            }
         }
     }
 
@@ -5038,6 +5055,7 @@ class SyncCoordinator(
         enqueueDurableThumbnailContinuation()
         if (backgroundThumbPrefetchJob?.isActive == true) return
         val scope = backgroundScope ?: return
+        setThumbnailWorkActive(true)
         backgroundThumbPrefetchJob = scope.launch {
             var keepGoingInBackground = true
             try {
@@ -5157,6 +5175,7 @@ class SyncCoordinator(
             }
             } finally {
                 backgroundThumbPrefetchJob = null
+                setThumbnailWorkActive(false)
                 clearThumbnailOverallProgress()
                 if (!groupedSyncProcess &&
                     !_state.value.isRunning &&

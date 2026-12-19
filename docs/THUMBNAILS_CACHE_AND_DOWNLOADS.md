@@ -28,7 +28,7 @@ Parâmetros de qualidade local:
 | Máx. itens só na nuvem nessa leva | 400 |
 | Continuação em segundo plano | levas de 800, algumas passagens |
 
-Os envios e o índice encerram `isRunning`. Enquanto o preview ainda baixa, a tela Sync fica em rodando, **Sincronizar agora** espera e **Parar** continua disponível.
+Os envios e o índice encerram `isRunning`. Enquanto o preview ainda baixa, inclusive entre uma leva e outra, a tela Sync fica em rodando, **Sincronizar agora** espera e **Parar** continua disponível.
 
 O app continua até não faltar miniatura. A notificação e o status mostram o total que faltava no início, e a contagem segue somando até o fim. Gerar arquivo novo na rolagem continua uma por vez; com a lista parada segue o paralelismo dos Ajustes. A grade lê a miniatura já salva durante a rolagem. Só entra na grade o item cuja miniatura já está gravada.
 
