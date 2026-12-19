@@ -35,8 +35,8 @@ fun MediaDetailTransparentTopBar(
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
-                        Color.Black.copy(alpha = 0.55f),
-                        Color.Black.copy(alpha = 0.2f),
+                        Color.Black.copy(alpha = 0.42f),
+                        Color.Black.copy(alpha = 0.16f),
                         Color.Transparent,
                     ),
                 ),

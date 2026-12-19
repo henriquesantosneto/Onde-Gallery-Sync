@@ -27,6 +27,8 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
@@ -129,9 +131,18 @@ fun MediaDetailFilmstrip(
         modifier = modifier
             .zIndex(2f)
             .fillMaxWidth()
-            .height(FilmstripBarHeight)
             .graphicsLayer { alpha = if (stripCentered) 1f else 0f }
-            .background(Color.Black.copy(alpha = 0.92f)),
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        Color.Black.copy(alpha = 0.28f),
+                        Color.Black.copy(alpha = 0.52f),
+                    ),
+                ),
+            )
+            .navigationBarsPadding()
+            .height(FilmstripBarHeight),
         contentPadding = PaddingValues(horizontal = sidePadding, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(FilmstripGap),
         verticalAlignment = Alignment.CenterVertically,
