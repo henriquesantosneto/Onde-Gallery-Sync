@@ -22,8 +22,7 @@ Estados expostos em `SyncUiState.progressPhase` (`SyncProgressPhase`):
 
 ```mermaid
 flowchart TD
-    B[INDEXING_LOCAL: cada arquivo com data, GPS e miniatura] --> Dloc[o que ainda faltar no aparelho]
-    Dloc --> A[PREPARING]
+    B[INDEXING_LOCAL: cada arquivo com data, GPS e miniatura] --> A[PREPARING]
     A --> C[LISTING_REMOTE]
     C --> D[RECONCILING_LOCAL]
     D --> E[Uploads paralelos]
@@ -32,7 +31,6 @@ flowchart TD
     G --> H[FINISHING]
     H --> M[IDLE]
     M --> J[preview: tela segue em rodando]
-    M --> L[data de captura em 2º plano]
 ```
 
 ### 1. Indexação local (`INDEXING_LOCAL`)
@@ -47,11 +45,11 @@ O sync começa pelo que já está no aparelho, antes da validação da nuvem.
 - Cada arquivo do aparelho é fechado por vez: índice, data de captura, GPS e miniatura. Só então ele sai da fila e o seguinte sobe. A grade mostra o item assim que a miniatura entra no cache.
 - O passo se chama **Indexando e gerando miniaturas…**. A fila da tela Sync lista os arquivos do aparelho. A grade relê o índice a cada poucos décimos de segundo.
 - Se ainda faltar miniatura local depois dessa passagem, o app completa o restante antes da validação da nuvem.
-- O que ainda faltar de data de captura ou GPS no aparelho é lido em seguida, um arquivo por vez. A leitura abre o arquivo original para o EXIF trazer o GPS, e o vídeo usa a localização gravada nele. Se o arquivo não tiver GPS, o índice segue sem coordenadas e a nuvem entra em seguida. A contagem mostra quantos arquivos já foram lidos, sem passar do total. Quando o GPS entra no índice, a aba Locais remonta.
+- A data de captura e o GPS do aparelho saem no mesmo item, antes da miniatura. A leitura abre o arquivo original para o EXIF trazer o GPS, e o vídeo usa a localização gravada nele. Se o arquivo não tiver GPS, o índice segue sem coordenadas. Quando o GPS entra no índice, a aba Locais remonta. A nuvem entra só depois dessa passagem do aparelho.
 
 ### 2. Preparação (`PREPARING`)
 
-- Depois do índice, das miniaturas locais, da data de captura e do GPS do aparelho, verifica só a conta da nuvem ativa (Graph ou Dropbox), a rede, a política **só Wi‑Fi** e a regra de bateria (ligada por padrão, **30%**, ajustável nos Ajustes; com o carregador ligado o sync segue). O texto dessa etapa fala em conta, rede, Wi‑Fi e bateria. A checagem espera a conta responder. A fila de preview local sai da tela antes dessa validação. Só essa validação inicial fica sem percentual, com a barra girando. Indexação, miniaturas locais, listagem, comparação, envio, registro, GPS, miniaturas, data de captura, saneamento, zerar índice e a espera das miniaturas mostram progresso. A listagem avança com os arquivos já encontrados na nuvem.
+- Depois do índice, das miniaturas, da data de captura e do GPS de cada arquivo do aparelho, verifica só a conta da nuvem ativa (Graph ou Dropbox), a rede, a política **só Wi‑Fi** e a regra de bateria (ligada por padrão, **30%**, ajustável nos Ajustes; com o carregador ligado o sync segue). O texto dessa etapa fala em conta, rede, Wi‑Fi e bateria. A checagem espera a conta responder. A fila de preview local sai da tela antes dessa validação. Só essa validação inicial fica sem percentual, com a barra girando. Indexação, miniaturas locais, listagem, comparação, envio, registro, GPS, miniaturas, data de captura, saneamento, zerar índice e a espera das miniaturas mostram progresso. A listagem avança com os arquivos já encontrados na nuvem.
 - `SyncForegroundGuard` mostra a notificação enquanto o sync, o preview ou a data de captura estão em andamento. A notificação mostra o percentual do processo inteiro e o nome da operação atual, sem o nome do arquivo. A tela Sync mostra duas barras: o total do sincronismo e o total da operação em curso. Baixar preview e data de captura entram nesse total quando seguem o sync. Miniaturas mostram o total que faltava no início.
 - Depois da validação, aplica exclusões legadas pendentes. O rebuild de índice, se a pasta raiz na nuvem mudou, já aconteceu antes da indexação local.
 
@@ -100,8 +98,8 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 
 1. Exclusões já confirmadas que ainda estavam na fila são aplicadas.
 2. A leva de miniaturas (fotos locais, vídeos locais, nuvem, capas) e a contagem do que falta seguem com a tela em rodando, até o preview terminar.
-3. **`backfillMissingCaptureTimes`**: ordenação por data de captura, com status, percentual e notificação. A fila lista os arquivos ainda sem data; cada um sai quando a leitura termina e os seguintes sobem.
-4. O sync já lê o GPS local na indexação, quando o item ainda não tem coordenadas. A leitura de GPS nos arquivos da nuvem fica em `refreshPhotoLocations` (`BACKFILL_GPS`, até 48 passagens). A tela Sync hoje não mostra um botão separado para essa leitura; o texto de fim de sync ainda cita “indexar GPS”.
+3. A data de captura e o GPS já foram lidos em cada arquivo, no aparelho e depois no item só da nuvem. O sync não abre um passo exclusivo em massa para essas leituras.
+4. A leitura manual de GPS continua em `refreshPhotoLocations` (`BACKFILL_GPS`, até 48 passagens). A tela Sync hoje não mostra um botão separado para essa leitura; o texto de fim de sync ainda cita “indexar GPS”.
 
 ## UI de progresso (tela Sync)
 

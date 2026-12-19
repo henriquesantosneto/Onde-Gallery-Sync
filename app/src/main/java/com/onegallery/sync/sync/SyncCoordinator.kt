@@ -2075,7 +2075,7 @@ class SyncCoordinator(
                                         markSyncProcessingPath(
                                             canonical,
                                             item.displayName,
-                                            "Indexando o arquivo…",
+                                            "Lendo data e local…",
                                         )
                                     }
                                     try {
@@ -2092,8 +2092,8 @@ class SyncCoordinator(
                                             seenPaths.add(existingByLocal.canonicalPath)
                                             pathsToDelete.add(existingByLocal.canonicalPath)
                                         }
-                                        val indexed = if (isLocalIndexRowUnchanged(existing, item, canonical)) {
-                                            fillMissingLocalItemMetadata(existing!!, item)
+                                        val base = if (isLocalIndexRowUnchanged(existing, item, canonical)) {
+                                            existing!!
                                         } else {
                                             mergeLocalIntoEntity(
                                                 item = item,
@@ -2102,6 +2102,7 @@ class SyncCoordinator(
                                                 lightMetadataOnly = false,
                                             )
                                         }
+                                        val indexed = completeLocalItemMetadata(base, item)
                                         if (indexed != existing) {
                                             upsertMetadataRows(listOf(indexed))
                                             mutated.set(true)
@@ -4181,7 +4182,6 @@ class SyncCoordinator(
             debounceMs = if (appForegroundState.isInForeground()) 30_000L else 0L,
         )
         scheduleBackgroundThumbnailPrefetchIfNeeded()
-        scheduleCaptureTimeBackfillAfterSync()
         holdGroupedForeground()
         if (syncPreferences.cachedPendingTransferCount > 0) {
             BackgroundSyncScheduler.enqueueDeferredAutoSync(appContext, syncPreferences)
@@ -5062,25 +5062,36 @@ class SyncCoordinator(
         )
     }
 
-    /** Completa data e GPS que a linha inalterada ainda não tem, antes de liberar o item. */
-    private fun fillMissingLocalItemMetadata(
+    /** Lê data e GPS deste arquivo agora, antes da miniatura e antes de liberar o item. */
+    private suspend fun completeLocalItemMetadata(
         row: SyncMetadataEntity,
         item: LocalMediaItem,
     ): SyncMetadataEntity {
         var next = row
         if ((next.capturedAtSeconds ?: 0L) <= 0L) {
-            resolveCaptureTimeForItem(item, next)?.let { captured ->
+            val captured = resolveCaptureTimeForBackfill(next)
+                ?: resolveCaptureTimeForItem(item, next)
+            if (captured != null && captured > 0L) {
                 next = next.copy(capturedAtSeconds = captured)
             }
         }
         if (next.latitude == null || next.longitude == null) {
-            val location = resolveLocationForItem(item, next)
-            if (location.second != null && location.third != null) {
+            val located = resolveLocationForBackfill(next, allowCloud = false)
+            if (located != null) {
                 next = next.copy(
-                    locationLabel = location.first,
-                    latitude = location.second,
-                    longitude = location.third,
+                    locationLabel = located.label,
+                    latitude = located.latitude,
+                    longitude = located.longitude,
                 )
+            } else {
+                val location = resolveLocationForItem(item, next)
+                if (location.second != null && location.third != null) {
+                    next = next.copy(
+                        locationLabel = location.first,
+                        latitude = location.second,
+                        longitude = location.third,
+                    )
+                }
             }
         }
         return next
@@ -5528,8 +5539,6 @@ class SyncCoordinator(
             rewriteDropboxRateLimitErrors()
             clearLegacyPendingDownloadStates()
             prepareLocalThumbnailsBeforeCloudValidation()
-            prepareLocalCaptureTimesBeforeCloudValidation()
-            prepareLocalGpsBeforeCloudValidation()
             return localLibraryMutated
         } finally {
             deviceLibraryPrepActive = false
@@ -5581,41 +5590,6 @@ class SyncCoordinator(
         row.localMediaId != null ||
             !row.localContentUri.isNullOrBlank() ||
             !row.cachedFilePath.isNullOrBlank()
-
-    /** Completa no aparelho a data de captura que a indexação ainda não leu. */
-    private suspend fun prepareLocalCaptureTimesBeforeCloudValidation() {
-        val missing = syncMetadataDao.getRowsMissingCaptureTime().count(::rowHasLocalMediaSource)
-        if (missing == 0) return
-        setSyncProgress(
-            SyncProgressPhase.BACKFILL_CAPTURE_DATE,
-            "Lendo data de captura no aparelho…",
-            "$missing arquivo(s) locais sem data.",
-            done = 0,
-            total = missing,
-        )
-        try {
-            backfillMissingCaptureTimes(localOnly = true)
-        } finally {
-            clearRunQueueAndActiveTransfers()
-        }
-    }
-
-    /** Completa no aparelho o GPS que a indexação ainda não leu. A nuvem fica para depois. */
-    private suspend fun prepareLocalGpsBeforeCloudValidation() {
-        val missing = syncMetadataDao.getRowsMissingGps().count(::rowHasLocalMediaSource)
-        if (missing == 0) return
-        setSyncProgress(
-            SyncProgressPhase.BACKFILL_GPS,
-            "Lendo GPS no aparelho…",
-            "$missing arquivo(s) locais sem coordenadas.",
-            done = 0,
-            total = missing,
-        )
-        backfillMissingGpsLocations(
-            maxRounds = GPS_BACKFILL_MANUAL_ROUNDS,
-            localOnly = true,
-        )
-    }
 
     private suspend fun ensureLocalMediaThumbnailsEarly(
         maxPerRun: Int = ThumbnailSyncPipeline.LOCAL_THUMB_EARLY_POST_SYNC_MAX,
@@ -6052,96 +6026,6 @@ class SyncCoordinator(
                     "Data de captura",
                     "$indexed item(ns) indexado(s)$suffix",
                 )
-            }
-        }
-    }
-
-    /** Data de captura depois que o status do sync já soltou. */
-    private fun scheduleCaptureTimeBackfillAfterSync() {
-        val scope = backgroundScope ?: return
-        scope.launch {
-            repeat(8) {
-                delay(BACKGROUND_THUMB_PREFETCH_INITIAL_DELAY_MS)
-                if (_state.value.isRunning) return@launch
-                while (backgroundThumbPrefetchJob?.isActive == true) {
-                    delay(BACKGROUND_THUMB_PREFETCH_RETRY_DELAY_MS)
-                    if (_state.value.isRunning) return@launch
-                }
-                if (!longTaskMutex.tryLock()) return@repeat
-                try {
-                    if (_state.value.isRunning) return@launch
-                    _state.update {
-                        it.copy(
-                            indexingCaptureDate = true,
-                            progressPhase = SyncProgressPhase.BACKFILL_CAPTURE_DATE,
-                            activityHeadline = "Indexando data de captura…",
-                            activityDetail = "Lendo a data das fotos e dos vídeos.",
-                            syncProgressPercent = if (groupedSyncProcess) {
-                                it.syncProgressPercent
-                            } else {
-                                0
-                            },
-                            operationProgressPercent = 0,
-                        )
-                    }
-                    foregroundGuard.enter(syncNotificationStatusText())
-                    try {
-                        try {
-                            backfillMissingCaptureTimes()
-                        } finally {
-                            clearRunQueueAndActiveTransfers()
-                        }
-                    } finally {
-                        foregroundGuard.leave()
-                        _state.update {
-                            it.copy(
-                                indexingCaptureDate = false,
-                                progressPhase = if (it.isRunning || it.prefetchingThumbnails) {
-                                    it.progressPhase
-                                } else {
-                                    SyncProgressPhase.IDLE
-                                },
-                                activityHeadline = if (it.isRunning || it.prefetchingThumbnails) {
-                                    it.activityHeadline
-                                } else {
-                                    ""
-                                },
-                                activityDetail = if (it.isRunning || it.prefetchingThumbnails) {
-                                    it.activityDetail
-                                } else {
-                                    ""
-                                },
-                                syncProgressPercent = if (
-                                    it.isRunning || it.prefetchingThumbnails || groupedSyncProcess
-                                ) {
-                                    it.syncProgressPercent
-                                } else {
-                                    null
-                                },
-                                operationProgressPercent = if (it.isRunning || it.prefetchingThumbnails) {
-                                    it.operationProgressPercent
-                                } else {
-                                    null
-                                },
-                            )
-                        }
-                        if (!_state.value.isRunning && !_state.value.prefetchingThumbnails) {
-                            endGroupedSyncProcess()
-                        }
-                        releaseForegroundIfIdle()
-                    }
-                } finally {
-                    longTaskMutex.unlock()
-                }
-                return@launch
-            }
-            if (groupedSyncProcess &&
-                !_state.value.isRunning &&
-                !_state.value.prefetchingThumbnails &&
-                !_state.value.indexingCaptureDate
-            ) {
-                endGroupedSyncProcess()
-                releaseForegroundIfIdle()
             }
         }
     }
