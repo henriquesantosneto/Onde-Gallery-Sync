@@ -87,6 +87,8 @@ class OneGalleryApplication : Application() {
     fun syncPreferencesOrNull(): SyncPreferences? =
         if (::syncPreferences.isInitialized) syncPreferences else null
 
+    fun isSyncCoordinatorReady(): Boolean = ::syncCoordinator.isInitialized
+
     lateinit var oneDriveFolderPreferences: OneDriveFolderPreferences
         private set
 
@@ -236,6 +238,7 @@ class OneGalleryApplication : Application() {
         registerBatterySyncGuard()
         rescheduleBackgroundSync()
         syncCoordinator.warmLocalIndexIfEmpty()
+        syncCoordinator.dismissIdleSyncNotification()
     }
 
     private fun registerWifiSyncNetworkGuard() {

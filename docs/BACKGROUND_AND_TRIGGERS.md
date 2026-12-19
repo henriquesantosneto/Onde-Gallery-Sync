@@ -14,7 +14,7 @@ Manter o índice `sync_metadata` alinhado com o MediaStore e com a nuvem ativa (
 | MediaStore | `sync/MediaLibraryChangeWatcher.kt` | ContentObserver imagens/vídeos |
 | Rede | `OneGalleryApplication.registerWifiSyncNetworkGuard` | Callback de rede padrão |
 | Bateria | `OneGalleryApplication.registerBatterySyncGuard` | `ACTION_BATTERY_CHANGED`; ao sair do bloqueio, agenda sync em 5 s |
-| Foreground | `sync/SyncForegroundService.kt` + `SyncForegroundGuard` | Notificação durante sync longo. O texto diz Dropbox ou OneDrive conforme o provedor |
+| Foreground | `sync/SyncForegroundService.kt` + `SyncForegroundGuard` | Notificação só enquanto o sync está rodando. O texto diz Dropbox ou OneDrive conforme o provedor |
 
 ## WorkManager
 
@@ -64,8 +64,11 @@ Manter o índice `sync_metadata` alinhado com o MediaStore e com a nuvem ativa (
 ## Foreground service
 
 - Tipo `dataSync` (Android 14+).
-- Ref-count em `SyncForegroundGuard`: várias fases podem compartilhar a mesma notificação.
-- Canal: `onegallery_sync`, notification id `4101`.
+- A notificação **Sincronizando** aparece só enquanto o sync bidirecional está em andamento, inclusive se o app foi minimizado no meio dele.
+- Quando o sync termina, para ou falha, a notificação sai. Miniaturas, contagem e data de captura seguem sem essa notificação.
+- Se o processo voltar sem sync ativo, o serviço encerra e remove o aviso que tiver ficado.
+- Ref-count em `SyncForegroundGuard` durante o sync.
+- Canal: `onegallery_sync_v2`, notification id `4101`.
 
 ## Liga/desliga “sempre em segundo plano”
 

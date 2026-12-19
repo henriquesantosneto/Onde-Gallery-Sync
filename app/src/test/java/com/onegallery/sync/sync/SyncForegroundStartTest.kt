@@ -79,6 +79,13 @@ class SyncForegroundStartTest {
     }
 
     @Test
+    fun notification_onlyWhileSyncOrItsWorker() {
+        assertTrue(shouldHoldSyncNotification(syncRunning = true, syncWorkerSession = false))
+        assertTrue(shouldHoldSyncNotification(syncRunning = false, syncWorkerSession = true))
+        assertFalse(shouldHoldSyncNotification(syncRunning = false, syncWorkerSession = false))
+    }
+
+    @Test
     fun currentStop_shutsDown() {
         assertTrue(
             shouldShutdownForegroundService(

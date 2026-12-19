@@ -21,6 +21,11 @@ object SyncForegroundNotifications {
     /** Outro id: o worker de miniaturas não pode apagar a notificação do sync ao terminar. */
     const val THUMBNAIL_NOTIFICATION_ID = 4102
 
+    fun cancel(context: Context) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        manager.cancel(NOTIFICATION_ID)
+    }
+
     fun ensureChannel(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java)

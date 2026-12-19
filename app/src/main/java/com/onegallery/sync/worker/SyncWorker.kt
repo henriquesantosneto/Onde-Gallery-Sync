@@ -5,7 +5,6 @@ import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.WorkerParameters
 import com.onegallery.sync.OneGalleryApplication
-import com.onegallery.sync.R
 import com.onegallery.sync.sync.syncingMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -30,6 +29,7 @@ class SyncWorker(
             return Result.success()
         }
         app.syncCoordinator.setWorkerForegroundSession(true)
+        app.syncCoordinator.setSyncWorkerSession(true)
         app.syncCoordinator.noteWorkerForegroundJob(coroutineContext[Job])
         app.syncCoordinator.holdForegroundIfBackgrounded(
             prefs.syncMode.syncingMessage(),
@@ -39,6 +39,7 @@ class SyncWorker(
         } catch (cancelled: CancellationException) {
             Result.success()
         } finally {
+            app.syncCoordinator.setSyncWorkerSession(false)
             app.syncCoordinator.setWorkerForegroundSession(false)
             app.syncCoordinator.releaseForegroundIfIdle()
         }
@@ -115,10 +116,7 @@ class SyncWorker(
         if (app.syncCoordinator.violatesBatteryPolicy()) {
             return Result.success()
         }
-        if (!ThumbnailContinuationPolicy.shouldPromoteThumbnailForeground(
-                app.syncCoordinator.syncWorkProtected(),
-            )
-        ) {
+        if (app.syncCoordinator.syncWorkProtected()) {
             BackgroundSyncScheduler.enqueueThumbnailContinuation(
                 context = app,
                 prefs = prefs,
@@ -128,9 +126,6 @@ class SyncWorker(
             return Result.success()
         }
         app.syncCoordinator.setWorkerForegroundSession(true)
-        app.syncCoordinator.holdForegroundIfBackgrounded(
-            applicationContext.getString(R.string.sync_notification_thumbnails_message),
-        )
         return try {
             continuePendingThumbnails(app, runningSlot = slot)
         } catch (cancelled: CancellationException) {

@@ -28,8 +28,8 @@ object ThumbnailContinuationPolicy {
         else -> SLOT_PRIMARY
     }
 
-    /** Worker de miniatura não pode chamar setForeground enquanto o sync segura a notificação. */
-    fun shouldPromoteThumbnailForeground(syncActive: Boolean): Boolean = !syncActive
+    /** Miniatura em segundo plano não mostra a notificação de sincronizando. */
+    fun shouldPromoteThumbnailForeground(syncActive: Boolean): Boolean = false
 
     fun shouldScheduleAnother(
         moreRemain: Boolean,

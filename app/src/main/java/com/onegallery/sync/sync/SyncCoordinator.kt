@@ -37,7 +37,6 @@ import com.onegallery.sync.data.onedrive.OneDriveRepository
 import com.onegallery.sync.data.onedrive.RemoteDriveFile
 import com.onegallery.sync.data.onedrive.LocalMirrorRepository
 import com.onegallery.sync.data.onedrive.SaOneDriveRepository
-import com.onegallery.sync.R
 import com.onegallery.sync.debug.SyncProcessMarker
 import com.onegallery.sync.worker.BackgroundSyncScheduler
 import com.onegallery.sync.worker.ScheduledThumbnailContinuation
@@ -301,6 +300,8 @@ class SyncCoordinator(
     private val onDemandOriginalMutexes = ConcurrentHashMap<String, Mutex>()
     private val foregroundGuard = SyncForegroundGuard(appContext)
     private val workerForegroundSession = AtomicBoolean(false)
+    /** Worker de sync bidirecional. Miniatura em segundo plano não entra aqui. */
+    private val syncWorkerSession = AtomicBoolean(false)
     private val foregroundWorkerJob = AtomicReference<Job?>(null)
     private var albumCoverRevisionJob: Job? = null
     private var bulkGalleryDisplayRefreshJob: Job? = null
@@ -974,6 +975,12 @@ class SyncCoordinator(
         }
     }
 
+    fun setSyncWorkerSession(active: Boolean) {
+        syncWorkerSession.set(active)
+    }
+
+    fun holdsForegroundNotification(): Boolean = foregroundGuard.holdsForeground()
+
     fun noteWorkerForegroundJob(job: Job?) {
         foregroundWorkerJob.set(job)
     }
@@ -989,10 +996,7 @@ class SyncCoordinator(
      * sistema fecha o app se a thread principal estiver ocupada.
      */
     fun holdForegroundIfBackgrounded(message: String? = null) {
-        val busy = _state.value.isRunning ||
-            workerForegroundSession.get() ||
-            backgroundThumbPrefetchJob?.isActive == true
-        if (!busy) return
+        if (!shouldHoldSyncNotification(_state.value.isRunning, syncWorkerSession.get())) return
         if (!shouldStartForegroundKeepAlive(
                 appInForeground = appForegroundState.isInForeground(),
                 alreadyTracked = uiBackgroundKeepAlive.get(),
@@ -1006,9 +1010,18 @@ class SyncCoordinator(
 
     fun releaseForegroundIfIdle() {
         if (_state.value.isRunning) return
-        if (workerForegroundSession.get()) return
-        if (backgroundThumbPrefetchJob?.isActive == true) return
+        if (syncWorkerSession.get()) return
         releaseUiBackgroundKeepAlive()
+        dismissIdleSyncNotification()
+    }
+
+    /** Tira notificação que ficou de um processo anterior, se o sync já não está rodando. */
+    fun dismissIdleSyncNotification() {
+        if (_state.value.isRunning || syncWorkerSession.get() || foregroundGuard.holdsForeground()) return
+        SyncForegroundService.stop(appContext) {
+            !_state.value.isRunning && !syncWorkerSession.get() && !foregroundGuard.holdsForeground()
+        }
+        SyncForegroundNotifications.cancel(appContext)
     }
 
     private fun releaseUiBackgroundKeepAlive() {
@@ -1024,9 +1037,10 @@ class SyncCoordinator(
             block()
         } finally {
             if (holdNow) foregroundGuard.leave()
-            if (!workerForegroundSession.get()) {
+            if (!syncWorkerSession.get()) {
                 releaseUiBackgroundKeepAlive()
             }
+            dismissIdleSyncNotification()
         }
     }
 
@@ -1174,6 +1188,7 @@ class SyncCoordinator(
     fun onAppUiVisibilityChanged(inForeground: Boolean) {
         SyncProcessMarker.setForeground(appContext.filesDir, inForeground)
         if (inForeground) {
+            dismissIdleSyncNotification()
             kickThumbnailPrefetchIfIdle()
         } else {
             if (_state.value.isRunning || foregroundGuard.holdsForeground()) {
@@ -4706,20 +4721,10 @@ class SyncCoordinator(
         enqueueDurableThumbnailContinuation()
         if (backgroundThumbPrefetchJob?.isActive == true) return
         val scope = backgroundScope ?: return
-        val thumbMessage = appContext.getString(R.string.sync_notification_thumbnails_message)
-        val handoffForeground = foregroundGuard.holdsForeground()
-        var prefetchHoldsForeground = handoffForeground
-        if (handoffForeground) {
-            foregroundGuard.enter(thumbMessage)
-        }
         backgroundThumbPrefetchJob = scope.launch {
             var keepGoingInBackground = true
             try {
             refreshExtraCancellableWork()
-            if (!prefetchHoldsForeground && !appForegroundState.isInForeground()) {
-                foregroundGuard.enter(thumbMessage)
-                prefetchHoldsForeground = true
-            }
             withThumbnailPrefetchUi {
             backgroundThumbPrefetchDeferred.set(false)
             delay(BACKGROUND_THUMB_PREFETCH_INITIAL_DELAY_MS)
@@ -4838,9 +4843,6 @@ class SyncCoordinator(
             }
             }
             } finally {
-                if (prefetchHoldsForeground) {
-                    foregroundGuard.leave()
-                }
                 backgroundThumbPrefetchJob = null
                 releaseForegroundIfIdle()
                 refreshExtraCancellableWork()

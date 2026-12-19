@@ -36,7 +36,12 @@ class SyncForegroundService : Service() {
             return START_NOT_STICKY
         }
         val commandGeneration = intent?.getIntExtra(EXTRA_GENERATION, 0) ?: 0
+        val app = applicationContext as? OneGalleryApplication
+        val notificationNeeded = app != null &&
+            app.isSyncCoordinatorReady() &&
+            app.syncCoordinator.holdsForegroundNotification()
         if (
+            !notificationNeeded ||
             shouldShutdownForegroundService(
                 commandGeneration = commandGeneration,
                 latestGeneration = generation.get(),
@@ -44,11 +49,11 @@ class SyncForegroundService : Service() {
                 actionStop = intent?.action == ACTION_STOP,
             )
         ) {
-            val detach = intent?.getBooleanExtra(EXTRA_DETACH, false) == true
+            val detach = intent?.getBooleanExtra(EXTRA_DETACH, false) == true && notificationNeeded
             shutdown(removeNotification = !detach)
             return START_NOT_STICKY
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     override fun onTimeout(startId: Int) {
@@ -62,8 +67,9 @@ class SyncForegroundService : Service() {
 
     override fun onDestroy() {
         if (foregroundReady.getAndSet(false)) {
-            runCatching { stopForeground(STOP_FOREGROUND_DETACH) }
+            runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         }
+        SyncForegroundNotifications.cancel(this)
         super.onDestroy()
     }
 
@@ -102,6 +108,7 @@ class SyncForegroundService : Service() {
         foregroundReady.set(false)
         if (removeNotification) {
             runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
+            SyncForegroundNotifications.cancel(this)
         } else {
             runCatching { stopForeground(STOP_FOREGROUND_DETACH) }
         }
@@ -174,6 +181,12 @@ class SyncForegroundService : Service() {
  * (ForegroundServiceDidNotStartInTimeException). Com a tela visível o processo já vive;
  * em segundo plano o [SyncForegroundService] promove dentro do onStartCommand.
  */
+/** A notificação de sincronizando só acompanha o sync, ou o worker que vai iniciá-lo. */
+internal fun shouldHoldSyncNotification(
+    syncRunning: Boolean,
+    syncWorkerSession: Boolean,
+): Boolean = syncRunning || syncWorkerSession
+
 internal fun shouldStartForegroundKeepAlive(
     appInForeground: Boolean,
     alreadyTracked: Boolean,

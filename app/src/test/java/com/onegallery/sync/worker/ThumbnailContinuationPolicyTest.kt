@@ -8,9 +8,9 @@ import org.junit.Test
 class ThumbnailContinuationPolicyTest {
 
     @Test
-    fun thumbnailForegroundWaitsUntilSyncReleasesTheNotification() {
+    fun thumbnailWorkDoesNotShowTheSyncNotification() {
         assertFalse(ThumbnailContinuationPolicy.shouldPromoteThumbnailForeground(syncActive = true))
-        assertTrue(ThumbnailContinuationPolicy.shouldPromoteThumbnailForeground(syncActive = false))
+        assertFalse(ThumbnailContinuationPolicy.shouldPromoteThumbnailForeground(syncActive = false))
     }
 
     @Test
