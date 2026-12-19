@@ -134,7 +134,11 @@ data class SyncUiState(
         if (!isSyncBusy) {
             return lastMessage.lineSequence().firstOrNull()?.trim().orEmpty()
         }
-        return activityHeadline.ifBlank { progressPhase.runningHeadlineFallback() }
+        if (activityHeadline.isNotBlank()) return activityHeadline
+        if (progressPhase != SyncProgressPhase.IDLE) return progressPhase.runningHeadlineFallback()
+        val message = lastMessage.lineSequence().firstOrNull()?.trim().orEmpty()
+        if (message.isNotBlank() && message != "Pronto para sincronizar.") return message
+        return "Sincronizando…"
     }
 }
 
@@ -648,6 +652,9 @@ class SyncCoordinator(
                     bindActiveLongTaskJob()
                     _state.value = _state.value.copy(
                         isRunning = true,
+                        progressPhase = SyncProgressPhase.SANITIZING_INDEX,
+                        activityHeadline = "Verificando índice da galeria…",
+                        activityDetail = "",
                         lastMessage = "Verificando índice da galeria…",
                         runQueue = emptyList(),
                         activeItems = emptyList(),
@@ -684,6 +691,9 @@ class SyncCoordinator(
                     _state.value = _state.value.copy(
                         isRunning = false,
                         activeItems = emptyList(),
+                        progressPhase = SyncProgressPhase.IDLE,
+                        activityHeadline = "",
+                        activityDetail = "",
                         lastMessage = buildSanitizeMessage(rebuilt, sanitized),
                     )
                     sanitized.copy(fullRebuild = rebuilt || sanitized.fullRebuild)
@@ -694,6 +704,9 @@ class SyncCoordinator(
                     _state.value = _state.value.copy(
                         isRunning = false,
                         activeItems = emptyList(),
+                        progressPhase = SyncProgressPhase.IDLE,
+                        activityHeadline = "",
+                        activityDetail = "",
                         lastMessage = when {
                             cancelled -> cancellationResultMessage()
                             else -> error.message ?: "Falha na manutenção do índice."
@@ -1412,6 +1425,9 @@ class SyncCoordinator(
             bindActiveLongTaskJob()
             _state.value = _state.value.copy(
                 isRunning = true,
+                progressPhase = SyncProgressPhase.INDEXING_LOCAL,
+                activityHeadline = "Indexando biblioteca local…",
+                activityDetail = "Lendo fotos e vídeos do aparelho.",
                 lastMessage = "Indexando biblioteca local…",
             )
         }
@@ -1448,7 +1464,10 @@ class SyncCoordinator(
                 _state.value = _state.value.copy(
                     lastIndexedLocalCount = items.size,
                     isRunning = false,
-                activeItems = emptyList(),
+                    activeItems = emptyList(),
+                    progressPhase = SyncProgressPhase.IDLE,
+                    activityHeadline = "",
+                    activityDetail = "",
                     lastMessage = "Indexação local: ${items.size} itens. GPS/data extra no sync ou em Sync → indexar GPS.",
                 )
             } else {
@@ -1461,7 +1480,10 @@ class SyncCoordinator(
             if (manageRunningState) {
                 _state.value = _state.value.copy(
                     isRunning = false,
-                activeItems = emptyList(),
+                    activeItems = emptyList(),
+                    progressPhase = SyncProgressPhase.IDLE,
+                    activityHeadline = "",
+                    activityDetail = "",
                     lastMessage = if (cancelled) {
                         autoSyncPausedMessage("Indexação cancelada.")
                     } else {
@@ -1576,6 +1598,30 @@ class SyncCoordinator(
         )
     }
 
+    private fun publishSyncStartingStatus(headline: String, detail: String) {
+        if (_state.value.isRunning) return
+        _state.update {
+            it.copy(
+                progressPhase = SyncProgressPhase.PREPARING,
+                activityHeadline = headline,
+                activityDetail = detail,
+                lastMessage = "Sincronizando com OneDrive…",
+            )
+        }
+    }
+
+    private fun clearSyncStartingStatus(message: String) {
+        if (_state.value.isRunning) return
+        _state.update {
+            it.copy(
+                progressPhase = SyncProgressPhase.IDLE,
+                activityHeadline = "",
+                activityDetail = "",
+                lastMessage = message,
+            )
+        }
+    }
+
     suspend fun runBidirectionalSync(userInitiated: Boolean = false): Result<SyncSummary> {
         ensureAutoSyncAllowed(userInitiated)?.let { return Result.failure(it.exceptionOrNull()!!) }
         if (!userInitiated && shouldDeferAutomaticBidirectionalSync()) {
@@ -1585,38 +1631,34 @@ class SyncCoordinator(
         if (!SyncCapability.bidirectionalSyncEnabled) {
             return Result.failure(UnsupportedOperationException(SyncCapability.NOT_ENABLED_MESSAGE))
         }
+        publishSyncStartingStatus(
+            headline = "Preparando sincronismo…",
+            detail = "Conta Microsoft, pendências e índice local.",
+        )
         when (syncPreferences.syncMode) {
             SyncMode.LOCAL_ONLY -> {
                 indexLocalLibrary()
-                _state.value = _state.value.copy(
-                    lastMessage = "Modo só galeria local. Conecte OneDrive em Ajustes.",
-                )
+                clearSyncStartingStatus("Modo só galeria local. Conecte OneDrive em Ajustes.")
                 return Result.failure(IllegalStateException("Sync na nuvem desativada"))
             }
             SyncMode.ONEDRIVE_FOLDER -> if (!saOneDriveRepository.isConnected()) {
-                _state.value = _state.value.copy(
-                    lastMessage = "Escolha a pasta local que o OneDrive sincroniza (Ajustes).",
-                )
+                clearSyncStartingStatus("Escolha a pasta local que o OneDrive sincroniza (Ajustes).")
                 return Result.failure(IllegalStateException("Pasta de sync não conectada"))
             }
             SyncMode.ONEDRIVE_LOCAL_MIRROR -> {
                 localMirrorRepository.ensureMirrorRootReady().getOrElse {
-                    _state.value = _state.value.copy(
-                        lastMessage = it.message ?: "Não foi possível criar Pictures/OneGallerySync.",
-                    )
+                    clearSyncStartingStatus(it.message ?: "Não foi possível criar Pictures/OneGallerySync.")
                     return Result.failure(it)
                 }
             }
             SyncMode.ONEDRIVE_GRAPH -> {
                 if (!oneDriveRepository.isSyncRootConfigured()) {
-                    _state.value = _state.value.copy(
-                        lastMessage = "Escolha uma pasta no OneDrive (explorador na nuvem) em Ajustes.",
-                    )
+                    clearSyncStartingStatus("Escolha uma pasta no OneDrive (explorador na nuvem) em Ajustes.")
                     return Result.failure(IllegalStateException("Pasta na nuvem não escolhida"))
                 }
                 ensureGraphSessionOnMain().getOrElse {
-                    _state.value = _state.value.copy(
-                        lastMessage = if (com.onegallery.sync.auth.MsalAuthInteraction
+                    clearSyncStartingStatus(
+                        if (com.onegallery.sync.auth.MsalAuthInteraction
                                 .needsInteractiveSignIn(it)
                         ) {
                             "Login Microsoft necessário — abrindo tela de entrada… " +
@@ -1630,25 +1672,36 @@ class SyncCoordinator(
             }
         }
         if (!networkMonitor.isOnline()) {
-            _state.value = _state.value.copy(
-                isOffline = true,
-                lastMessage = "Sem conexão. Miniaturas locais e cache offline continuam visíveis.",
-            )
+            _state.value = _state.value.copy(isOffline = true)
+            clearSyncStartingStatus("Sem conexão. Miniaturas locais e cache offline continuam visíveis.")
             return Result.failure(IllegalStateException("Offline"))
         }
         if (_state.value.isOffline) {
             _state.value = _state.value.copy(isOffline = false)
         }
         if (violatesWifiOnlyPolicy()) {
-            _state.value = _state.value.copy(lastMessage = WIFI_POLICY_MESSAGE)
+            clearSyncStartingStatus(WIFI_POLICY_MESSAGE)
             return Result.failure(IllegalStateException(WIFI_POLICY_MESSAGE))
         }
 
         if (!longTaskMutex.tryLock()) {
-            // Outra execução já está no sync. Esperar o fim sem começar de novo
-            // mantém o worker em primeiro plano até o app poder ficar minimizado.
-            longTaskMutex.withLock { }
-            return Result.success(SyncSummary(0, 0, 0))
+            if (_state.value.isRunning) {
+                // Outro sync já está em andamento. Esperar o fim sem começar de novo.
+                longTaskMutex.withLock { }
+                return Result.success(SyncSummary(0, 0, 0))
+            }
+            // Miniaturas ou data de captura ainda seguram o mutex. O sync começa quando soltar.
+            publishSyncStartingStatus(
+                headline = "Aguardando as miniaturas…",
+                detail = "O sincronismo começa assim que essa etapa soltar.",
+            )
+            longTaskMutex.lock()
+            if (!userInitiated && shouldDeferAutomaticBidirectionalSync()) {
+                longTaskMutex.unlock()
+                clearSyncStartingStatus(_state.value.lastMessage)
+                BackgroundSyncScheduler.enqueueDeferredAutoSync(appContext, syncPreferences)
+                return Result.success(SyncSummary(0, 0, 0))
+            }
         }
         try {
             return withSyncForeground {
