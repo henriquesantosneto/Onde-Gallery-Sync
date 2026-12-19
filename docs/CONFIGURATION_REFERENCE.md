@@ -23,7 +23,8 @@ Em `app/build.gradle.kts`: `versionName`, `versionCode` (ex.: 0.8.211 / 263).
 | `THUMB_PREFETCH_BATCH` | 512 | Itens por leva de miniatura |
 | `LOCAL_PASS_CAP` | 1200 | Fotos/vídeos locais na leva de miniaturas depois que o status do sync solta |
 | `REMOTE_PASS_CAP` | 400 | Itens só na nuvem nessa mesma leva |
-| `THUMB_BACKGROUND_MAX_TOTAL_PER_PASS` | 800 | Continuação em segundo plano |
+| `THUMB_BACKGROUND_MAX_TOTAL_PER_PASS` | 800 | Continuação curta, com preparar miniaturas desligado |
+| `THUMB_PREPARE_GALLERY_MAX_PER_PASS` | 2000 | Leva enquanto prepara todas as miniaturas da galeria |
 | `GPS_BACKFILL_ROUNDS` | 8 | Passagens GPS |
 | `GPS_LOCAL_BATCH` / `GPS_CLOUD_BATCH` | 500 | Probes por passagem |
 | `PARALLEL_GPS_BACKFILL` | 3 | Análises EXIF/GPS em paralelo por passagem |
@@ -41,7 +42,7 @@ Tolerância de timestamp na reconciliação: **2 s** (privado no coordinator).
 | `MEDIA_LIBRARY_SUPPRESS_AFTER_LOCAL_RELEASE_MS` | 10 min | Watcher off após release |
 | `DEFAULT_LOCAL_IDLE_RELEASE_DAYS` | 90 | Padrão auto-release (1–180) |
 
-Chaves booleanas comuns: `wifiOnly`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `autoFreeLocalSpaceWhenSynced`, pausa automática.
+Chaves booleanas comuns: `wifiOnly`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `autoFreeLocalSpaceWhenSynced`, `aggressiveThumbnailPrefetch` (preparar miniaturas da galeria, padrão ligado), pausa automática.
 
 ## Background
 

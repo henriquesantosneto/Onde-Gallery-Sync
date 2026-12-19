@@ -997,6 +997,18 @@ class SyncCoordinator(
         }
     }
 
+    /**
+     * Ligado: segue gerando até não faltar miniatura na galeria.
+     * Desligado: o laço em andamento para na próxima leva e o WorkManager não continua.
+     */
+    fun onAggressiveThumbnailPrefetchChanged(enabled: Boolean) {
+        if (enabled) {
+            kickThumbnailPrefetchIfIdle()
+            return
+        }
+        BackgroundSyncScheduler.cancelThumbnailContinuation(appContext)
+    }
+
     /** Retoma miniaturas pendentes (ex.: ao abrir a tela Sync com milhares no índice). */
     fun kickThumbnailPrefetchIfIdle() {
         if (_state.value.isRunning) return
@@ -1010,7 +1022,7 @@ class SyncCoordinator(
 
     private fun galleryPreferences(): GalleryPreferences = GalleryPreferences(appContext)
 
-    /** Modo agressivo: prefetch forte em 1º plano (grade só com miniatura ou opção explícita). */
+    /** Continua miniaturas com o app aberto se a galeria pede miniatura ou o interruptor de preparar está ligado. */
     private fun allowForegroundThumbnailPrefetch(): Boolean {
         if (syncStatusScreenVisibleCount.get() > 0) return true
         if (syncPreferences.aggressiveThumbnailPrefetch) return true
@@ -1018,7 +1030,7 @@ class SyncCoordinator(
     }
 
     /**
-     * Prefetch pós-sync: em modo agressivo continua com app aberto; senão só tela Sync ou 2º plano.
+     * Prefetch pós-sync: com preparar miniaturas ligado, segue até a galeria ficar pronta.
      */
     fun onAppUiVisibilityChanged(inForeground: Boolean) {
         SyncProcessMarker.setForeground(appContext.filesDir, inForeground)
@@ -4328,7 +4340,8 @@ class SyncCoordinator(
 
     /** WorkManager pode continuar miniaturas se o processo morrer. */
     fun shouldPersistThumbnailContinuation(): Boolean =
-        syncPreferences.hasCompletedSetup &&
+        syncPreferences.aggressiveThumbnailPrefetch &&
+            syncPreferences.hasCompletedSetup &&
             syncPreferences.backgroundSyncAlwaysEnabled &&
             !syncPreferences.isAutoSyncPaused() &&
             !isUserCancellation()
@@ -4430,8 +4443,13 @@ class SyncCoordinator(
             delay(BACKGROUND_THUMB_PREFETCH_INITIAL_DELAY_MS)
             var stalledPasses = 0
             var galleryPassDone = false
+            var completedPasses = 0
             try {
-            repeat(THUMB_BACKGROUND_CONTINUE_PASSES) {
+            while (true) {
+                val prepareAll = syncPreferences.aggressiveThumbnailPrefetch
+                if (!prepareAll && completedPasses >= THUMB_BACKGROUND_CONTINUE_PASSES) {
+                    break
+                }
                 if (syncCancelRequested.get()) {
                     if (isUserCancellation()) keepGoingInBackground = false
                     return@launch
@@ -4439,7 +4457,7 @@ class SyncCoordinator(
                 if (_state.value.isRunning) return@launch
                 if (com.onegallery.sync.ui.gallery.GalleryGridScrollGate.shouldDeferBulkThumbnailPrefetch()) {
                     delay(180)
-                    return@repeat
+                    continue
                 }
                 if (galleryPassDone && countIndexedMissingThumbnails() == 0) {
                     keepGoingInBackground = false
@@ -4456,7 +4474,7 @@ class SyncCoordinator(
                             BACKGROUND_THUMB_PREFETCH_RETRY_DELAY_MS
                         },
                     )
-                    return@repeat
+                    continue
                 }
                 try {
                     if (!galleryPassDone) {
@@ -4475,10 +4493,10 @@ class SyncCoordinator(
                     }
                     prefetchMissingThumbnails(
                         honorUserSyncCancel = false,
-                        maxTotalPerRun = if (idleForeground) {
-                            THUMB_FOREGROUND_IDLE_MAX_PER_PASS
-                        } else {
-                            THUMB_BACKGROUND_MAX_TOTAL_PER_PASS
+                        maxTotalPerRun = when {
+                            prepareAll -> THUMB_PREPARE_GALLERY_MAX_PER_PASS
+                            idleForeground -> THUMB_FOREGROUND_IDLE_MAX_PER_PASS
+                            else -> THUMB_BACKGROUND_MAX_TOTAL_PER_PASS
                         },
                         completeAllPending = false,
                         parallelSlots = if (idleForeground) {
@@ -4493,9 +4511,13 @@ class SyncCoordinator(
                         thumbnailQueueDrained()
                         return@launch
                     }
+                    completedPasses++
                     if (after >= before) {
                         stalledPasses++
-                        if (stalledPasses >= 6) return@launch
+                        if (stalledPasses >= 6) {
+                            keepGoingInBackground = prepareAll
+                            break
+                        }
                     } else {
                         stalledPasses = 0
                     }
@@ -5520,6 +5542,8 @@ class SyncCoordinator(
         const val GALLERY_DISPLAY_REFRESH_AFTER_SCROLL_MS = 450L
         const val THUMB_BACKGROUND_MAX_TOTAL_PER_PASS = 800
         const val THUMB_BACKGROUND_CONTINUE_PASSES = 6
+        /** Com o interruptor de preparar a galeria, cada leva anda mais antes de contar de novo. */
+        const val THUMB_PREPARE_GALLERY_MAX_PER_PASS = 2_000
         const val BACKGROUND_THUMB_PREFETCH_INITIAL_DELAY_MS = 600L
         const val BACKGROUND_THUMB_PREFETCH_RETRY_DELAY_MS = 1_200L
         const val THUMB_MAX_FAILURE_ATTEMPTS = 5

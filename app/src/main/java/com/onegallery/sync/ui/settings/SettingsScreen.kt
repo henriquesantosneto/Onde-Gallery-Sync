@@ -805,19 +805,21 @@ fun SettingsScreen(
             }
             item {
                 SettingsSwitchRow(
-                    title = "Miniaturas agressivas em 1º plano",
-                    summary = "Mais paralelismo e levas maiores com o app aberto (usa mais rede/CPU).",
+                    title = "Preparar miniaturas da galeria",
+                    summary = "Gera as miniaturas que faltam até a biblioteca ficar pronta.",
                     info = SettingsInfoDialog(
-                        title = "Prefetch agressivo",
-                        body = "Ligado (padrão): o app continua gerando miniaturas mesmo na galeria, " +
-                            "até 8 itens em paralelo e levas maiores. Desligue se o aparelho esquentar " +
-                            "ou a UI ficar pesada.",
+                        title = "Preparar miniaturas",
+                        body = "Ligado: o app segue gerando as miniaturas que ainda não existem, " +
+                            "com o app aberto ou em segundo plano, até a galeria ficar pronta. " +
+                            "Na rolagem continua uma por vez; com a lista parada, duas. " +
+                            "Desligado: só algumas levas curtas depois do sync.",
                     ),
                     checked = aggressiveThumbPrefetch,
                     onInfoClick = { settingsInfo = it },
                     onCheckedChange = { enabled ->
                         aggressiveThumbPrefetch = enabled
                         syncPreferences.aggressiveThumbnailPrefetch = enabled
+                        app.syncCoordinator.onAggressiveThumbnailPrefetchChanged(enabled)
                     },
                 )
             }

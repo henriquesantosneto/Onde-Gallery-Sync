@@ -56,7 +56,7 @@ class SyncPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_BACKGROUND_SYNC_ALWAYS, true)
         set(value) = prefs.edit().putBoolean(KEY_BACKGROUND_SYNC_ALWAYS, value).apply()
 
-    /** Miniaturas em 1º plano com mais paralelismo e levas maiores (padrão ligado). */
+    /** Segue gerando miniaturas até a galeria ficar pronta (padrão ligado). */
     var aggressiveThumbnailPrefetch: Boolean
         get() = prefs.getBoolean(KEY_AGGRESSIVE_THUMB_PREFETCH, true)
         set(value) = prefs.edit().putBoolean(KEY_AGGRESSIVE_THUMB_PREFETCH, value).apply()

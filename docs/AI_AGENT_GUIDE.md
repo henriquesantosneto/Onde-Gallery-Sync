@@ -88,6 +88,7 @@ Ordem em `ensureThumbnailCachedOnIo`: cache → local URI → cached original �
 
 - Graph HTTP client **com timeouts** (connect/read/call) — não remover sem substituir.
 - Prefetch limitado por sync: `THUMB_PREFETCH_MAX_TOTAL_PER_SYNC`, `THUMB_PREFETCH_MAX_ROUNDS` — evita ficar preso só em miniaturas.
+- Interruptor **Preparar miniaturas da galeria** (`aggressiveThumbnailPrefetch`): ligado, o laço em segundo plano segue até não faltar miniatura; desligado, para nas levas curtas e não agenda a continuação do WorkManager. O ritmo da galeria (2 parada, 1 na rolagem ou foto aberta) não depende desse interruptor.
 
 ## 5. Invariantes de background
 
