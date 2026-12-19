@@ -106,7 +106,7 @@ Work só se `backgroundSyncAlwaysEnabled && hasCompletedSetup && !isAutoSyncPaus
 
 Bateria: a regra `pauseSyncOnLowBattery` vem ligada, com limite padrão **30%** (`pauseSyncBatteryPercent`, de 5 a 80). Ligada, sem carregar e no limite ou abaixo: não iniciar sync nem miniaturas; se já estiver rodando, parar. Com carregador, ou com a regra desligada, o sync segue.
 
-Foreground: a notificação de sincronizando fica só enquanto o sync está rodando. Miniaturas em segundo plano não a mantêm.
+Foreground: a notificação de sincronizando fica enquanto o sync está rodando e enquanto o índice está sendo zerado. Miniaturas em segundo plano não a mantêm.
 
 ## 6. Roteiro: onde implementar X
 

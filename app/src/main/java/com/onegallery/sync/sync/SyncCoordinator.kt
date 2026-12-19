@@ -900,31 +900,87 @@ class SyncCoordinator(
         ensureAutoSyncAllowed(userInitiated)?.let { denied ->
             return Result.failure(denied.exceptionOrNull() ?: IllegalStateException("Sync pausado"))
         }
-        return longTaskMutex.withLock {
-            withContext(Dispatchers.IO) {
-                runCatching {
-                    pendingIndexRebuild.set(false)
-                    rebuildSyncMetadataIndex(syncMetadataDao, mediaCacheRepository)
-                    syncPreferences.resetIndexMaintenanceState()
-                    if (syncPreferences.syncMode == SyncMode.ONEDRIVE_GRAPH) {
-                        oneDriveRepository.resetRemoteListingState()
-                    } else if (usesDropbox()) {
-                        dropboxRepository.resetRemoteListingState()
+        _state.value = _state.value.copy(
+            isRunning = true,
+            progressPhase = SyncProgressPhase.PREPARING,
+            activityHeadline = "Zerando índice…",
+            activityDetail = "Preparando para apagar o índice e o cache.",
+            lastMessage = "Zerando índice…",
+            syncProgressPercent = 1,
+            runQueue = emptyList(),
+            activeItems = emptyList(),
+        )
+        foregroundGuard.enter(syncNotificationStatusText())
+        return try {
+            longTaskMutex.withLock {
+                withSyncForeground {
+                    withContext(Dispatchers.IO) {
+                        runCatching {
+                            prepareSyncSession(userInitiated)
+                            uiEpoch.set(syncEpoch.get())
+                            bindActiveLongTaskJob()
+                            setSyncProgress(
+                                SyncProgressPhase.PREPARING,
+                                "Zerando índice…",
+                                "Apagando o índice e o cache de miniaturas.",
+                                percentOverride = 2,
+                            )
+                            pendingIndexRebuild.set(false)
+                            rebuildSyncMetadataIndex(syncMetadataDao, mediaCacheRepository) { detail, done, total ->
+                                ensureNotCancelled()
+                                val percent = 2 + ((done * 5) / total.coerceAtLeast(1))
+                                setSyncProgress(
+                                    SyncProgressPhase.PREPARING,
+                                    "Zerando índice…",
+                                    detail,
+                                    percentOverride = percent,
+                                )
+                            }
+                            ensureNotCancelled()
+                            setSyncProgress(
+                                SyncProgressPhase.PREPARING,
+                                "Zerando índice…",
+                                "Reiniciando a listagem da nuvem.",
+                                percentOverride = 8,
+                            )
+                            syncPreferences.resetIndexMaintenanceState()
+                            if (syncPreferences.syncMode == SyncMode.ONEDRIVE_GRAPH) {
+                                oneDriveRepository.resetRemoteListingState()
+                            } else if (usesDropbox()) {
+                                dropboxRepository.resetRemoteListingState()
+                            }
+                            indexPassLocalItemsById = emptyMap()
+                            notifyGalleryDisplayRefresh()
+                            _state.value = _state.value.copy(
+                                isRunning = false,
+                                runQueue = emptyList(),
+                                activeItems = emptyList(),
+                                progressPhase = SyncProgressPhase.IDLE,
+                                activityHeadline = "",
+                                activityDetail = "",
+                                syncProgressPercent = null,
+                                lastMessage = "Índice zerado. Começando o sincronismo para reconstruir.",
+                            )
+                        }.onFailure { error ->
+                            val cancelled = error is CancellationException || isComposeScopeCancellation(error)
+                            _state.value = _state.value.copy(
+                                isRunning = false,
+                                progressPhase = SyncProgressPhase.IDLE,
+                                activityHeadline = "",
+                                activityDetail = "",
+                                syncProgressPercent = null,
+                                lastMessage = when {
+                                    cancelled -> cancellationResultMessage()
+                                    else -> error.message ?: "Não foi possível zerar o índice."
+                                },
+                            )
+                        }
                     }
-                    indexPassLocalItemsById = emptyMap()
-                    notifyGalleryDisplayRefresh()
-                    _state.value = _state.value.copy(
-                        isRunning = false,
-                        runQueue = emptyList(),
-                        activeItems = emptyList(),
-                        lastMessage = "Índice zerado. Sincronize para reconstruir a partir do aparelho e da nuvem.",
-                    )
-                }.onFailure { error ->
-                    _state.value = _state.value.copy(
-                        lastMessage = error.message ?: "Não foi possível zerar o índice.",
-                    )
                 }
             }
+        } finally {
+            foregroundGuard.leave()
+            releaseForegroundIfIdle()
         }
     }
 

@@ -86,7 +86,10 @@ class SyncTaskLauncher(
             coordinator.resetSyncIndexForFreshStart(userInitiated = userInitiated).getOrElse {
                 return@launchManaged
             }
-            if (userInitiated) {
+            if (userInitiated && app.appForegroundState.isInForeground()) {
+                BackgroundSyncScheduler.enqueueRunningSyncHandoff(app, app.syncPreferences)
+                coordinator.runBidirectionalSync(userInitiated = true)
+            } else if (userInitiated) {
                 BackgroundSyncScheduler.enqueueUserRequestedSync(app, app.syncPreferences)
             } else {
                 BackgroundSyncScheduler.enqueueSyncSoon(app, app.syncPreferences, delaySeconds = 0L)

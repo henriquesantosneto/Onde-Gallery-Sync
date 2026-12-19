@@ -75,6 +75,7 @@ import com.onegallery.sync.sync.cloudServiceName
 import com.onegallery.sync.sync.runningHeadlineFallback
 import com.onegallery.sync.ui.theme.ZeroScaffoldContentInsets
 import com.onegallery.sync.sync.SyncTaskLauncher
+import com.onegallery.sync.sync.syncProgressStatusText
 import com.onegallery.sync.system.AppStartupPermissions
 import com.onegallery.sync.system.BatteryOptimization
 import com.onegallery.sync.data.local.MediaAccessPermissions
@@ -372,11 +373,30 @@ fun SettingsScreen(
                                         modifier = Modifier.padding(top = 2.dp),
                                     )
                                 }
-                                LinearProgressIndicator(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(top = 8.dp),
-                                )
+                                val syncPercent = syncState.syncProgressPercent
+                                if (syncPercent != null) {
+                                    Text(
+                                        syncProgressStatusText(
+                                            syncState.currentSyncOperationName(),
+                                            syncPercent,
+                                        ),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(top = 4.dp),
+                                    )
+                                    LinearProgressIndicator(
+                                        progress = { syncPercent / 100f },
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 8.dp),
+                                    )
+                                } else {
+                                    LinearProgressIndicator(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(top = 8.dp),
+                                    )
+                                }
                                 OutlinedButton(
                                     onClick = { syncCoordinator.requestStop() },
                                     modifier = Modifier

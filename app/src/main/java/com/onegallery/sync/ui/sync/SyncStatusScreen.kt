@@ -251,6 +251,7 @@ fun SyncStatusScreen(
                             )
                         }
                         if (showLiveActivity &&
+                            coordinatorState.syncProgressPercent == null &&
                             !coordinatorState.prefetchingThumbnails &&
                             activeItems.isEmpty() &&
                             queueWaiting.isEmpty()

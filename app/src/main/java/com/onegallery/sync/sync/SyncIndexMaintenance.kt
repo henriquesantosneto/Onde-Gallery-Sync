@@ -127,7 +127,11 @@ private suspend fun purgeOrphans(
 suspend fun rebuildSyncMetadataIndex(
     dao: SyncMetadataDao,
     mediaCacheRepository: MediaCacheRepository,
+    onProgress: suspend (detail: String, done: Int, total: Int) -> Unit = { _, _, _ -> },
 ) {
+    onProgress("Apagando o índice local…", 0, 2)
     dao.deleteAll()
+    onProgress("Limpando miniaturas e originais em cache…", 1, 2)
     mediaCacheRepository.clearAll()
+    onProgress("Índice e cache limpos.", 2, 2)
 }
