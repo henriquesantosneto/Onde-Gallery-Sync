@@ -1,5 +1,6 @@
 package com.onegallery.sync.data.onedrive
 
+import com.onegallery.sync.data.cloud.InFlightHttpCalls
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import okhttp3.MediaType.Companion.toMediaType
@@ -30,6 +31,11 @@ class GraphResumableTransfer(
         .add(KotlinJsonAdapterFactory())
         .build()
         .adapter(DriveItem::class.java)
+    private val inFlightCalls = InFlightHttpCalls()
+
+    fun cancelInFlightCalls() {
+        inFlightCalls.cancelAll()
+    }
 
     suspend fun uploadFile(
         authorization: String,
@@ -66,14 +72,15 @@ class GraphResumableTransfer(
                 input.seek(nextStart)
                 input.readFully(buffer)
 
-                val httpResponse = httpClient.newCall(
+                val httpResponse = inFlightCalls.execute(
+                    httpClient,
                     Request.Builder()
                         .url(uploadUrl)
                         .put(buffer.toRequestBody(OCTET_STREAM))
                         .header("Content-Length", chunkLength.toString())
                         .header("Content-Range", "bytes $nextStart-$chunkEnd/$fileSize")
                         .build(),
-                ).execute()
+                )
 
                 httpResponse.use { response ->
                     val body = response.body?.string().orEmpty()
@@ -130,7 +137,7 @@ class GraphResumableTransfer(
             .header("Range", rangeHeader)
             .get()
             .build()
-        httpClient.newCall(request).execute().use { response ->
+        inFlightCalls.execute(httpClient, request).use { response ->
             if (!response.isSuccessful && response.code != 206) {
                 throw IOException("Download parcial falhou: HTTP ${response.code} ${response.message}")
             }
@@ -191,7 +198,7 @@ class GraphResumableTransfer(
             if (downloaded > 0L) {
                 requestBuilder.header("Range", "bytes=$downloaded-")
             }
-            val httpResponse = httpClient.newCall(requestBuilder.get().build()).execute()
+            val httpResponse = inFlightCalls.execute(httpClient, requestBuilder.get().build())
             httpResponse.use { response ->
                 if (!response.isSuccessful && response.code != 206) {
                     throw IOException("Download falhou: HTTP ${response.code} ${response.message}")
@@ -264,7 +271,7 @@ class GraphResumableTransfer(
     }
 
     private fun queryNextByteOffset(uploadUrl: String): Long {
-        val response = httpClient.newCall(Request.Builder().url(uploadUrl).get().build()).execute()
+        val response = inFlightCalls.execute(httpClient, Request.Builder().url(uploadUrl).get().build())
         response.use { httpResponse ->
             if (!httpResponse.isSuccessful) return 0L
             return parseNextStart(httpResponse.body?.string().orEmpty(), 0L)

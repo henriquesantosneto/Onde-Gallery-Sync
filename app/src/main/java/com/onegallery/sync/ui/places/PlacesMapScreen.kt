@@ -175,7 +175,7 @@ fun PlacesMapScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(top = 16.dp),
-                            enabled = !coordinatorState.isRunning,
+                            enabled = !coordinatorState.isSyncBusy,
                         ) { Text("Permitir localização das mídias") }
                     }
                     OutlinedButton(
@@ -183,11 +183,11 @@ fun PlacesMapScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(top = 12.dp),
-                        enabled = !coordinatorState.isRunning &&
+                        enabled = !coordinatorState.isSyncBusy &&
                             (hasMediaLocation || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q),
                     ) {
                         Text(
-                            if (coordinatorState.isRunning) "Sincronizando…"
+                            if (coordinatorState.isSyncBusy) "Sincronizando…"
                             else "Sincronizar agora (indexa GPS)",
                         )
                     }

@@ -21,6 +21,7 @@ Caminhos relativos à raiz do repo: `app/src/main/java/com/onegallery/sync/`.
 | Política lixeira, estados | `sync/SyncPolicy.kt`, `sync/CloudSyncState` (em SyncPolicy ou arquivo enum) |
 | Caminhos canônicos | `sync/SyncPaths.kt` |
 | Hash / fingerprint | `sync/ContentFingerprint.kt`, `sync/QuickXorHash.kt` |
+| HTTP em andamento cancelável | `data/cloud/InFlightHttpCalls.kt` |
 | Preferências sync | `sync/SyncPreferences.kt` |
 | Modo nuvem enum | `sync/SyncMode.kt` |
 | Foreground service | `sync/SyncForegroundService.kt`, `sync/SyncForegroundGuard.kt` |

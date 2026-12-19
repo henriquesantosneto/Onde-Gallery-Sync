@@ -172,7 +172,7 @@ object BackgroundSyncScheduler {
     fun enqueueRunningSyncHandoff(context: Context, prefs: SyncPreferences) {
         if (!prefs.hasCompletedSetup) return
         val builder = OneTimeWorkRequestBuilder<SyncWorker>()
-            .setInputData(SyncWorker.input(userInitiated = true))
+            .setInputData(SyncWorker.input(userInitiated = true, handoff = true))
             .setConstraints(syncConstraints(prefs))
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)

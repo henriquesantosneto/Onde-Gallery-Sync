@@ -4,11 +4,15 @@ import android.content.Context
 import com.onegallery.sync.data.local.MediaCaptureTimeResolver
 import com.onegallery.sync.data.local.MediaLocation
 import com.onegallery.sync.data.local.MediaLocationResolver
+import com.onegallery.sync.data.cloud.InFlightHttpCalls
 import com.onegallery.sync.data.onedrive.RemoteDriveFile
 import com.onegallery.sync.data.onedrive.RemoteDriveListing
 import java.io.File
 import java.time.Instant
+import kotlin.coroutines.coroutineContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -37,6 +41,11 @@ class DropboxRepository(
         .writeTimeout(90, java.util.concurrent.TimeUnit.SECONDS)
         .callTimeout(120, java.util.concurrent.TimeUnit.SECONDS)
         .build()
+    private val inFlightCalls = InFlightHttpCalls()
+
+    fun cancelInFlightCalls() {
+        inFlightCalls.cancelAll()
+    }
 
     fun syncRootLabel(): String? = folders.displayLabel
 
@@ -59,14 +68,18 @@ class DropboxRepository(
         indexBaseline: List<RemoteDriveFile>,
         forceFullListing: Boolean,
     ): Result<RemoteDriveListing> = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val root = folders.syncRootPath ?: error("Escolha a pasta do Dropbox.")
             val cursor = folders.cursor
             if (!forceFullListing && !cursor.isNullOrBlank()) {
                 val delta = continueListing(cursor, root, indexBaseline)
-                if (delta != null) return@runCatching delta
+                if (delta != null) return@withContext Result.success(delta)
             }
-            fullListing(root)
+            Result.success(fullListing(root))
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
         }
     }
 
@@ -165,12 +178,13 @@ class DropboxRepository(
         }
 
     suspend fun listFolders(path: String): Result<List<DropboxBrowseEntry>> = withContext(Dispatchers.IO) {
-        runCatching {
+        try {
             val entries = mutableListOf<DropboxBrowseEntry>()
             var cursor: String? = null
             var hasMore = true
             var first = true
             while (hasMore) {
+                coroutineContext.ensureActive()
                 val json = if (first) {
                     rpc(
                         "files/list_folder",
@@ -195,7 +209,11 @@ class DropboxRepository(
                 cursor = json.optString("cursor")
                 hasMore = json.optBoolean("has_more")
             }
-            entries.sortedBy { it.name.lowercase() }
+            Result.success(entries.sortedBy { it.name.lowercase() })
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            Result.failure(error)
         }
     }
 
@@ -243,13 +261,14 @@ class DropboxRepository(
         }
     }
 
-    private fun fullListing(root: String): RemoteDriveListing {
+    private suspend fun fullListing(root: String): RemoteDriveListing {
         val files = mutableListOf<RemoteDriveFile>()
         var cursor: String? = null
         var hasMore = true
         var first = true
         var changes = 0
         while (hasMore) {
+            coroutineContext.ensureActive()
             val json = if (first) {
                 rpc(
                     "files/list_folder",
@@ -274,7 +293,7 @@ class DropboxRepository(
         )
     }
 
-    private fun continueListing(
+    private suspend fun continueListing(
         cursor: String,
         root: String,
         baseline: List<RemoteDriveFile>,
@@ -285,6 +304,7 @@ class DropboxRepository(
         var changes = 0
         try {
             while (hasMore) {
+                coroutineContext.ensureActive()
                 val json = rpc(
                     "files/list_folder/continue",
                     JSONObject().put("cursor", next),
@@ -506,7 +526,7 @@ class DropboxRepository(
             .header("Authorization", "Bearer $token")
             .post(arg.toString().toRequestBody("application/json".toMediaType()))
             .build()
-        http.newCall(request).execute().use { response ->
+        inFlightCalls.execute(http, request).use { response ->
             val text = response.body?.string().orEmpty()
             if (response.code == 409 && text.contains("not_found")) return null
             if (!response.isSuccessful) throw apiError(response.code, text)
@@ -536,7 +556,7 @@ class DropboxRepository(
             .header("Dropbox-API-Arg", asciiApiArg(apiArg))
             .post(requestBody)
         if (rangeHeader != null) builder.header("Range", rangeHeader)
-        http.newCall(builder.build()).execute().use { response ->
+        inFlightCalls.execute(http, builder.build()).use { response ->
             if (!response.isSuccessful) {
                 val text = response.body?.string().orEmpty()
                 throw apiError(response.code, text)

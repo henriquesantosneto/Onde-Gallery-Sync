@@ -24,6 +24,7 @@ class SyncWorker(
             return runThumbnailContinuation(app)
         }
         val userInitiated = inputData.getBoolean(KEY_USER_INITIATED, false)
+        val handoff = inputData.getBoolean(KEY_HANDOFF, false)
         if (!userInitiated && app.syncCoordinator.syncWorkProtected()) {
             return Result.success()
         }
@@ -33,7 +34,7 @@ class SyncWorker(
             applicationContext.getString(R.string.sync_notification_message),
         )
         return try {
-            doWorkBody(app, userInitiated)
+            doWorkBody(app, userInitiated, handoff)
         } catch (cancelled: CancellationException) {
             Result.success()
         } finally {
@@ -42,7 +43,11 @@ class SyncWorker(
         }
     }
 
-    private suspend fun doWorkBody(app: OneGalleryApplication, userInitiated: Boolean): Result {
+    private suspend fun doWorkBody(
+        app: OneGalleryApplication,
+        userInitiated: Boolean,
+        handoff: Boolean,
+    ): Result {
         val prefs = app.syncPreferences
         if (!userInitiated && app.syncCoordinator.state.value.isRunning) {
             runAutoReleaseOnly(app)
@@ -59,7 +64,10 @@ class SyncWorker(
         app.syncCoordinator.refreshPendingTransferCache()
         var syncResult: Result = Result.success()
         if (userInitiated || !app.syncCoordinator.shouldDeferAutomaticBidirectionalSync()) {
-            syncResult = app.syncCoordinator.runBidirectionalSync(userInitiated = userInitiated)
+            syncResult = app.syncCoordinator.runBidirectionalSync(
+                userInitiated = userInitiated,
+                restartAfterStop = userInitiated && !handoff,
+            )
                 .fold(
                     onSuccess = { Result.success() },
                     onFailure = {
@@ -168,11 +176,15 @@ class SyncWorker(
     companion object {
         const val UNIQUE_NAME = "onegallery_bidirectional_sync"
         const val KEY_USER_INITIATED = "user_initiated"
+        const val KEY_HANDOFF = "handoff"
         const val KEY_THUMBNAILS_ONLY = "thumbnails_only"
         const val KEY_CONTINUATION_SLOT = "continuation_slot"
 
-        fun input(userInitiated: Boolean): Data =
-            Data.Builder().putBoolean(KEY_USER_INITIATED, userInitiated).build()
+        fun input(userInitiated: Boolean, handoff: Boolean = false): Data =
+            Data.Builder()
+                .putBoolean(KEY_USER_INITIATED, userInitiated)
+                .putBoolean(KEY_HANDOFF, handoff)
+                .build()
 
         fun thumbnailContinuationInput(slot: String): Data =
             Data.Builder()

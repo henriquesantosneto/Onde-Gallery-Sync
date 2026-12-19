@@ -254,6 +254,8 @@ class SyncCoordinator(
 
     private val syncCancelRequested = AtomicBoolean(false)
     private val syncCancelReason = AtomicReference(SyncCancelReason.NONE)
+    private val syncEpoch = AtomicInteger(0)
+    private val uiEpoch = AtomicInteger(0)
     private val activeLongTaskJob = AtomicReference<Job?>(null)
     private val managedSyncJobs = ConcurrentHashMap.newKeySet<Job>()
     private val userStopHooks = CopyOnWriteArrayList<() -> Unit>()
@@ -430,6 +432,8 @@ class SyncCoordinator(
         detail: String = "",
         alsoUpdateLastMessage: Boolean = true,
     ) {
+        if (syncCancelRequested.get()) return
+        if (syncEpoch.get() != uiEpoch.get()) return
         _state.value = _state.value.copy(
             progressPhase = phase,
             activityHeadline = headline,
@@ -484,6 +488,24 @@ class SyncCoordinator(
             if (state.extraCancellableWork == extra) state
             else state.copy(extraCancellableWork = extra)
         }
+        settleStoppedUiIfIdle()
+    }
+
+    /** Quando o trabalho cancelado termina, tira o “Parando…” para o próximo sync começar limpo. */
+    private fun settleStoppedUiIfIdle() {
+        if (!syncCancelRequested.get()) return
+        if (_state.value.isRunning) return
+        if (managedSyncJobs.any { it.isActive }) return
+        if (activeLongTaskJob.get()?.isActive == true) return
+        if (_state.value.activityHeadline != "Parando…") return
+        _state.update { state ->
+            state.copy(
+                progressPhase = SyncProgressPhase.IDLE,
+                activityHeadline = "",
+                activityDetail = "",
+                lastMessage = completedMessageForCancelReason(syncCancelReason.get()),
+            )
+        }
     }
 
     /** Jobs de sync/index lançados fora do mutex (fila, galeria, WorkManager). */
@@ -525,8 +547,11 @@ class SyncCoordinator(
         inProgressMessage: String,
     ) {
         fireUserStopHooks()
+        syncEpoch.incrementAndGet()
         syncCancelReason.set(reason)
         syncCancelRequested.set(true)
+        oneDriveRepository.cancelInFlightCalls()
+        dropboxRepository.cancelInFlightCalls()
         if (applyUserCooldown) {
             syncPreferences.pauseAutoSyncAfterUserCancel()
         }
@@ -559,10 +584,8 @@ class SyncCoordinator(
     }
 
     private fun cancelAllManagedSyncJobs(message: String) {
-        val pending = managedSyncJobs.toList()
-        managedSyncJobs.clear()
         val cancelError = CancellationException(message)
-        pending.forEach { job ->
+        managedSyncJobs.toList().forEach { job ->
             if (job.isActive) {
                 job.cancel(cancelError)
             }
@@ -1649,7 +1672,7 @@ class SyncCoordinator(
     }
 
     private fun publishSyncStartingStatus(headline: String, detail: String) {
-        if (_state.value.isRunning) return
+        if (_state.value.isRunning || syncCancelRequested.get()) return
         _state.update {
             it.copy(
                 progressPhase = SyncProgressPhase.PREPARING,
@@ -1672,7 +1695,17 @@ class SyncCoordinator(
         }
     }
 
-    suspend fun runBidirectionalSync(userInitiated: Boolean = false): Result<SyncSummary> {
+    suspend fun runBidirectionalSync(
+        userInitiated: Boolean = false,
+        restartAfterStop: Boolean = userInitiated,
+    ): Result<SyncSummary> {
+        if (restartAfterStop && userInitiated) {
+            resetSyncCancel()
+        } else if (syncCancelRequested.get()) {
+            return Result.failure(CancellationException("Sincronismo cancelado."))
+        }
+        val epoch = syncEpoch.get()
+        uiEpoch.set(epoch)
         ensureAutoSyncAllowed(userInitiated)?.let { return Result.failure(it.exceptionOrNull()!!) }
         if (!userInitiated && shouldDeferAutomaticBidirectionalSync()) {
             BackgroundSyncScheduler.enqueueDeferredAutoSync(appContext, syncPreferences)
@@ -1745,8 +1778,8 @@ class SyncCoordinator(
         }
 
         if (!longTaskMutex.tryLock()) {
-            if (_state.value.isRunning) {
-                // Outro sync já está em andamento. Esperar o fim sem começar de novo.
+            if (syncEpoch.get() != epoch || syncCancelRequested.get() || _state.value.isRunning) {
+                // Outro sync, ou um Parar, ainda segura o mutex. Esperar sem recomeçar.
                 longTaskMutex.withLock { }
                 return Result.success(SyncSummary(0, 0, 0))
             }
@@ -1756,6 +1789,10 @@ class SyncCoordinator(
                 detail = "O sincronismo começa assim que essa etapa soltar.",
             )
             longTaskMutex.lock()
+            if (syncEpoch.get() != epoch || syncCancelRequested.get()) {
+                longTaskMutex.unlock()
+                return Result.failure(CancellationException("Sincronismo cancelado."))
+            }
             if (!userInitiated && shouldDeferAutomaticBidirectionalSync()) {
                 longTaskMutex.unlock()
                 clearSyncStartingStatus(_state.value.lastMessage)
@@ -1764,6 +1801,9 @@ class SyncCoordinator(
             }
         }
         try {
+            if (syncEpoch.get() != epoch || syncCancelRequested.get()) {
+                return Result.failure(CancellationException("Sincronismo cancelado."))
+            }
             return withSyncForeground {
                 try {
                     prepareSyncSession(userInitiated)
@@ -2202,6 +2242,7 @@ class SyncCoordinator(
                     finishBidirectionalSyncAndRelease(coreSyncMessage)
                     SyncSummary(uploaded, pendingDownloadPlaceholders, cloudOnly)
                 }.onFailure { error ->
+                    if (syncEpoch.get() != epoch) return@onFailure
                     val cancelled = error is CancellationException
                     val userCancelled = cancelled && syncCancelReason.get() == SyncCancelReason.USER
                     _state.value = _state.value.copy(
@@ -2222,6 +2263,11 @@ class SyncCoordinator(
                     }
                 }
             }
+        } catch (cancelled: CancellationException) {
+            if (syncEpoch.get() == epoch) {
+                settleStoppedUiIfIdle()
+            }
+            throw cancelled
         } finally {
             longTaskMutex.unlock()
         }
@@ -4612,7 +4658,7 @@ class SyncCoordinator(
             }
             } finally {
                 clearRunQueueAndActiveTransfers()
-                if (!_state.value.isRunning) {
+                if (!_state.value.isRunning && !syncCancelRequested.get()) {
                     _state.update {
                         it.copy(
                             progressPhase = SyncProgressPhase.IDLE,

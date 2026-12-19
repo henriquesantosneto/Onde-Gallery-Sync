@@ -2,6 +2,7 @@ package com.onegallery.sync.data.onedrive
 
 import android.content.Context
 import com.onegallery.sync.auth.MsalAuthManager
+import com.onegallery.sync.data.cloud.InFlightHttpCalls
 import com.onegallery.sync.data.local.MediaLocation
 import com.onegallery.sync.data.local.MediaCaptureTimeResolver
 import com.onegallery.sync.data.local.MediaLocationResolver
@@ -63,6 +64,13 @@ class OneDriveRepository(
     private val uploadSessionStore = UploadSessionStore(appContext)
     private val resumableTransfer by lazy {
         GraphResumableTransfer(graphApi, uploadSessionStore, graphHttpClient)
+    }
+
+    private val inFlightCalls = InFlightHttpCalls()
+
+    fun cancelInFlightCalls() {
+        inFlightCalls.cancelAll()
+        resumableTransfer.cancelInFlightCalls()
     }
 
     private val graphHttpClient: OkHttpClient by lazy {
@@ -896,7 +904,7 @@ class OneDriveRepository(
             if (useAuth) {
                 builder.header("Authorization", bearerAuth)
             }
-            graphHttpClient.newCall(builder.build()).execute().use(::saveFromResponse)
+            inFlightCalls.execute(graphHttpClient, builder.build()).use(::saveFromResponse)
         }.getOrDefault(false)
         return attempt(useAuth = false) || attempt(useAuth = true)
     }

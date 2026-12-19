@@ -97,7 +97,7 @@ Uploads em lote: **`PARALLEL_UPLOADS = 3`**, com barras de progresso na aba Sync
 
 ## Cancelamento e limites automáticos
 
-- Cancelamento pelo usuário: cooldown (`CANCEL_COOLDOWN_MS`), jobs filhos cancelados.
+- Cancelamento pelo usuário: o status mostra **Parando…** na hora, as chamadas HTTP em andamento são canceladas e os jobs filhos param. O próximo **Sincronizar agora** só começa depois que esse trabalho solta, e não herda o estado de parada. Cooldown (`CANCEL_COOLDOWN_MS`).
 - Sync automático: intervalo mínimo **12 min** entre bidirecionais (`AUTO_BIDIRECTIONAL_MIN_INTERVAL_MS`).
 - Durante sync: **MediaStore watcher suprimido** para evitar loop; idem após liberação de espaço local (janelas em [CONFIGURATION_REFERENCE.md](CONFIGURATION_REFERENCE.md)).
 
