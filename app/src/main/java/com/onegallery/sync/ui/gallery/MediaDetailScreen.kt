@@ -90,49 +90,40 @@ fun MediaDetailScreen(
         return
     }
 
-    val sessionPaths = remember(initialCanonicalPath) {
-        viewModel.detailSessionPaths(initialCanonicalPath)
-            ?.takeIf { initialCanonicalPath in it }
-            .orEmpty()
-    }
-    var libraryByPath by remember(initialCanonicalPath) {
-        mutableStateOf<Map<String, GalleryDisplayItem>>(emptyMap())
-    }
-    LaunchedEffect(liveItems) {
-        val items = liveItems
-        libraryByPath = withContext(Dispatchers.Default) {
-            items.associateBy { it.canonicalPath }
-        }
+    val sessionItems = remember(initialCanonicalPath) {
+        viewModel.detailSessionItems(initialCanonicalPath)
     }
     val openedFromLibrary = remember(initialCanonicalPath, liveItems) {
         liveItems.firstOrNull { it.canonicalPath == initialCanonicalPath }
     }
-    val openedItem = libraryByPath[initialCanonicalPath] ?: openedFromLibrary
-    val itemsByPath = if (openedItem == null || initialCanonicalPath in libraryByPath) {
-        libraryByPath
-    } else {
-        libraryByPath + (initialCanonicalPath to openedItem)
+    val livePaths = remember(liveItems) {
+        liveItems.mapTo(HashSet(liveItems.size)) { it.canonicalPath }
     }
-    val pagerPaths = remember(sessionPaths, initialCanonicalPath, libraryByPath) {
-        val base = if (sessionPaths.isNotEmpty()) sessionPaths else listOf(initialCanonicalPath)
-        if (libraryByPath.isEmpty()) {
+    val contextItems = remember(sessionItems, openedFromLibrary, livePaths, initialCanonicalPath) {
+        val base = if (sessionItems.isNotEmpty()) {
+            sessionItems
+        } else {
+            listOfNotNull(openedFromLibrary)
+        }
+        if (livePaths.isEmpty()) {
             base
         } else {
-            base.filter { path -> path == initialCanonicalPath || path in libraryByPath }
+            base.filter { item ->
+                item.canonicalPath == initialCanonicalPath || item.canonicalPath in livePaths
+            }
         }
     }
-    val contextItems = remember(pagerPaths, itemsByPath, openedItem) {
-        pagerPaths.mapNotNull { path ->
-            itemsByPath[path] ?: openedItem?.takeIf { it.canonicalPath == path }
-        }
+    val itemsByPath = remember(contextItems) {
+        contextItems.associateBy { it.canonicalPath }
     }
+    val pagerPaths = remember(contextItems) { contextItems.map { it.canonicalPath } }
     val previewBitmap = openingPreview?.takeIf { bitmap -> !bitmap.isRecycled }
-    val initialPage = remember(initialCanonicalPath, sessionPaths) {
-        val index = sessionPaths.indexOf(initialCanonicalPath)
+    val initialPage = remember(initialCanonicalPath, pagerPaths) {
+        val index = pagerPaths.indexOf(initialCanonicalPath)
         if (index >= 0) index else 0
     }
     val pagerState = rememberPagerState(
-        initialPage = initialPage.coerceIn(0, (sessionPaths.size - 1).coerceAtLeast(0)),
+        initialPage = initialPage.coerceIn(0, (pagerPaths.size - 1).coerceAtLeast(0)),
     ) { pagerPaths.size.coerceAtLeast(1) }
     var landedOnOpenedPath by remember(initialCanonicalPath) { mutableStateOf(false) }
     LaunchedEffect(initialCanonicalPath, pagerPaths) {

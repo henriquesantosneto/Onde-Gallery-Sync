@@ -1344,6 +1344,7 @@ class GalleryViewModel(
      */
     private var detailSessionAnchor: String? = null
     private var detailSessionPaths: List<String>? = null
+    private var detailSessionItems: List<GalleryDisplayItem>? = null
 
     private var stagedGridExpand: GridExpandOrigin? = null
 
@@ -1362,14 +1363,21 @@ class GalleryViewModel(
         return staged
     }
 
-    fun beginDetailSession(anchorPath: String, browsePaths: List<String>) {
-        if (browsePaths.isEmpty() || anchorPath !in browsePaths) {
+    fun beginDetailSession(anchorPath: String, browseItems: List<GalleryDisplayItem>) {
+        if (browseItems.isEmpty() || browseItems.none { it.canonicalPath == anchorPath }) {
             detailSessionAnchor = null
             detailSessionPaths = null
+            detailSessionItems = null
             return
         }
         detailSessionAnchor = anchorPath
-        detailSessionPaths = browsePaths
+        detailSessionItems = browseItems
+        detailSessionPaths = browseItems.map { it.canonicalPath }
+    }
+
+    fun detailSessionItems(anchorPath: String): List<GalleryDisplayItem> {
+        if (detailSessionAnchor != anchorPath) return emptyList()
+        return detailSessionItems.orEmpty()
     }
 
     fun detailSessionPaths(anchorPath: String): List<String>? {
@@ -1381,6 +1389,7 @@ class GalleryViewModel(
         browseFilter.value = GalleryBrowseFilter.All
         detailSessionAnchor = null
         detailSessionPaths = null
+        detailSessionItems = null
         clearSelection()
     }
 

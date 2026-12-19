@@ -4,10 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -46,8 +43,6 @@ fun LabSamsungStylePhotoViewer(
     val useThumbnailPipeline = remember(fullModel) {
         item.detailImageUsesThumbnailPipeline(fullModel)
     }
-    val previewBitmap = openingPreview?.takeIf { bitmap -> !bitmap.isRecycled }
-    var fullImageReady by remember(item.canonicalPath) { mutableStateOf(previewBitmap == null) }
     Box(
         modifier = modifier.then(immersiveModifier),
         contentAlignment = Alignment.Center,
@@ -64,7 +59,7 @@ fun LabSamsungStylePhotoViewer(
                     ImageRequest.Builder(context)
                         .data(fullModel)
                         .size(decodeMaxPx)
-                        .crossfade(160)
+                        .crossfade(0)
                         .allowHardware(false)
                         .build()
                 }
@@ -77,18 +72,11 @@ fun LabSamsungStylePhotoViewer(
                     interceptSingleTap = false,
                     onZoomActiveChanged = onZoomActiveChanged,
                 ) {
-                    if (!fullImageReady && previewBitmap != null) {
-                        OpeningBitmapPreview(
-                            bitmap = previewBitmap,
-                            modifier = Modifier.fillMaxSize(),
-                        )
-                    }
                     AsyncImage(
                         model = request,
                         contentDescription = item.displayName,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize(),
-                        onSuccess = { fullImageReady = true },
                     )
                 }
             }

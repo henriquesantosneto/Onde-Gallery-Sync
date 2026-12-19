@@ -175,9 +175,6 @@ fun GalleryScreen(
     val gridItems = remember(fullBrowseGridItems, state.gridWindowLimit) {
         fullBrowseGridItems.take(state.gridWindowLimit)
     }
-    val browsePathsForDetail = remember(fullBrowseGridItems) {
-        fullBrowseGridItems.map { it.canonicalPath }
-    }
     val browseGridHasMore = fullBrowseGridItems.size > gridItems.size
     val gridPinch = rememberGalleryGridZoom(galleryPreferences.galleryGridZoom) { scale ->
         galleryPreferences.galleryGridZoom = scale
@@ -400,8 +397,7 @@ fun GalleryScreen(
                     mediaCache = mediaCacheRepository,
                     scrollToTopToken = galleryScrollToTop,
                     onOpen = { origin ->
-                        viewModel.stageGridExpand(origin)
-                        viewModel.beginDetailSession(origin.canonicalPath, browsePathsForDetail)
+                        viewModel.beginDetailSession(origin.canonicalPath, fullBrowseGridItems)
                         onOpenItem(URLEncoder.encode(origin.canonicalPath, StandardCharsets.UTF_8.name()))
                     },
                     onToggle = { path -> viewModel.toggleSelection(path) },
