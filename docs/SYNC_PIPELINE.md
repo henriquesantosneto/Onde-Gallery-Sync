@@ -46,8 +46,9 @@ O sync começa pelo que já está no aparelho, antes da validação da nuvem.
 - Upsert em `sync_metadata` por **`canonicalPath`** (ver [DATA_AND_INDEX.md](DATA_AND_INDEX.md)).
 - Caminhos WhatsApp e pastas do usuário são normalizados em `SyncPaths`.
 - GPS e data de captura locais entram nessa indexação.
-- Em seguida o app gera as miniaturas que o aparelho já consegue criar. Essa etapa se chama **Miniaturas locais no cache…** e mostra percentual.
-- Depois completa, só no aparelho, a data de captura e o GPS que ainda faltarem. Cada arquivo local é lido uma vez nessa passagem. Se o arquivo não tiver GPS, o índice segue sem coordenadas e a nuvem entra em seguida. A contagem mostra quantos arquivos já foram lidos, sem passar do total.
+- A fila da tela Sync lista os arquivos do aparelho. O item em leitura fica no topo; quando termina, ele sai e os seguintes sobem. O índice grava no Room em lotes pequenos, e a grade relê o índice a cada poucos décimos de segundo. O item só entra na grade quando a miniatura já está no cache.
+- Em seguida o app gera as miniaturas que o aparelho já consegue criar. Essa etapa se chama **Miniaturas locais no cache…** e mostra percentual. Enquanto essa geração local roda, a grade também atualiza nesse ritmo curto.
+- Depois completa, só no aparelho, a data de captura e o GPS que ainda faltarem. Cada arquivo local é lido uma vez nessa passagem. Se o arquivo não tiver GPS, o índice segue sem coordenadas e a nuvem entra em seguida. A contagem mostra quantos arquivos já foram lidos, sem passar do total. A fila da data de captura e a do GPS também sobem conforme cada arquivo termina.
 
 ### 2. Preparação (`PREPARING`)
 
@@ -98,7 +99,7 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 
 1. Exclusões já confirmadas que ainda estavam na fila são aplicadas.
 2. A leva de miniaturas (fotos locais, vídeos locais, nuvem, capas) e a contagem do que falta seguem com a tela em rodando, até o preview terminar.
-3. **`backfillMissingCaptureTimes`**: ordenação por data de captura, com status, percentual e notificação.
+3. **`backfillMissingCaptureTimes`**: ordenação por data de captura, com status, percentual e notificação. A fila lista os arquivos ainda sem data; cada um sai quando a leitura termina e os seguintes sobem.
 4. O sync já lê o GPS local na indexação, quando o item ainda não tem coordenadas. A leitura de GPS nos arquivos da nuvem fica em `refreshPhotoLocations` (`BACKFILL_GPS`, até 48 passagens). A tela Sync hoje não mostra um botão separado para essa leitura; o texto de fim de sync ainda cita “indexar GPS”.
 
 ## UI de progresso (tela Sync)
@@ -106,7 +107,7 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 - **`activityHeadline` / `activityDetail`**: texto principal da fase. Enquanto o sync está ocupado, a tela não volta para “Pronto para sincronizar.” O nome da nuvem nesses textos e na notificação é o provedor em uso: Dropbox ou OneDrive.
 - Se as miniaturas ainda seguram o mutex, o status diz que está aguardando, mantém o percentual das miniaturas e o sync começa quando essa etapa solta. Só a validação inicial de **Preparando sincronismo** fica com a barra girando.
 - **`activeItems`**: até N transferências ativas com bytes (lista autoritativa em memória + publish coalescido na main thread).
-- **`runQueue`**: fila da leva atual (miniaturas / residual). Cada item concluído sai da lista e os seguintes sobem. As saídas são publicadas a cada `RUN_QUEUE_UI_COALESCE_MS` (250 ms); um item que termina em seguida não reinicia essa espera. O texto de progresso e as transferências ativas não recolocam na fila um item que já saiu. Durante o prefetch de miniaturas a tela Sync mostra essa fila viva, com o status em rodando e **Parar** disponível.
+- **`runQueue`**: fila viva da etapa atual (indexação, miniaturas, data de captura, GPS, comparação, envio, registro e saneamento). Cada item concluído sai da lista e os seguintes sobem. Enquanto o sync está ocupado, a tela mostra essa fila viva, mesmo vazia, e não volta para a fila parada do Room. As saídas são publicadas a cada `RUN_QUEUE_UI_COALESCE_MS` (250 ms); um item que termina em seguida não reinicia essa espera. O texto de progresso e as transferências ativas não recolocam na fila um item que já saiu. Durante o prefetch de miniaturas a tela Sync mostra essa fila viva, com o status em rodando e **Parar** disponível.
 
 ## Cancelamento e limites automáticos
 

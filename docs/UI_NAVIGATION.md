@@ -51,7 +51,7 @@ Helpers em `OneGalleryApp.kt`: `openGalleryTab`, `openAlbumsTab`, `openMainTab`,
 - Aberta a partir de **Ajustes → Sync** (rota `settings/sync`).
 - Card de status (conexão, fase, headline/detail, a barra do processo de sincronismo e a barra da operação atual). Só a validação inicial de **Preparando sincronismo** usa a barra girando; as outras etapas mostram percentual. Com Dropbox configurado, o status, a listagem, as miniaturas e a notificação falam em Dropbox. Com OneDrive, essas mesmas frases falam em OneDrive. A notificação acompanha o sync, zerar o índice, limpar órfãos, indexar o aparelho, GPS, download de preview e data de captura, com a operação genérica e o percentual do processo inteiro, sem o nome do arquivo. Miniaturas mostram o total geral. Ajustes, exclusão, liberar espaço e o detalhe da foto usam o nome da nuvem em uso.
 - **Transferências em paralelo:** lista `activeItems` com `SyncActiveTransferRow` + barra de progresso.
-- Fila: `runQueue` durante o sync e durante o prefetch de miniaturas; `syncQueue` do Room quando a tela está parada. Cada item concluído sai e os seguintes sobem.
+- Fila: `runQueue` durante o sync, a indexação, a data de captura, o GPS e o prefetch de miniaturas; `syncQueue` do Room quando a tela está parada. Cada item concluído sai e os seguintes sobem. Enquanto o trabalho está em andamento, a lista não volta para a fila parada do Room.
 - Estatísticas derivadas de metadata (problemas, pendentes).
 - Botões: **Sincronizar agora**, **Parar** enquanto o sync ou o download de preview roda, limpar avisos antigos, confirmar exclusões.
 

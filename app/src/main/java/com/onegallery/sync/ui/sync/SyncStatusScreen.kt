@@ -112,8 +112,7 @@ fun SyncStatusScreen(
         syncQueue,
     ) {
         when {
-            showLiveQueue && coordinatorState.runQueue.isNotEmpty() ->
-                coordinatorState.runQueue
+            showLiveQueue -> coordinatorState.runQueue
             else -> syncQueue.map { SyncQueueDisplayRow.fromEntity(it) }
         }
     }

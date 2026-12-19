@@ -28,6 +28,7 @@ Quando o pós-sync baixa milhares de miniaturas:
 
 - **`notifyGalleryDisplayRefresh()`** imediato fora do bulk.
 - **Dentro do bulk:** refresh da galeria **coalescido a cada 20 s** (`GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS`). Fora do prefetch, o agrupamento é **2 s** (`GALLERY_DISPLAY_REFRESH_COALESCE_MS`).
+- **Na etapa local do sync** (indexação, miniaturas do aparelho, data de captura e GPS): a grade relê o índice e o cache a cada **450 ms** (`GALLERY_METADATA_DEBOUNCE_MS`). O item continua aparecendo só com miniatura já gravada.
 - **Capas de álbum:** revisão por caminho com debounce **280 ms** (`scheduleAlbumCoverRevisionForPath`).
 
 Ao terminar uma leva de prefetch, refresh final + `flushPendingAlbumCoverRevisions`.

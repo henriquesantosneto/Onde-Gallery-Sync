@@ -4,14 +4,15 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.561**, `versionCode` **588**.
+Em `app/build.gradle.kts`: `versionName` **0.8.562**, `versionCode` **589**.
 
 ## SyncCoordinator
 
 | Constante | Valor | Descrição |
 |-----------|-------|-----------|
 | `GALLERY_METADATA_DEBOUNCE_MS` | 450 | Debounce do Flow Room → UI, fora do sync |
-| `GALLERY_METADATA_DEBOUNCE_DURING_SYNC_MS` | 4 000 | Debounce da grade enquanto o sync grava o índice |
+| `GALLERY_METADATA_DEBOUNCE_DURING_SYNC_MS` | 4 000 | Debounce da grade nas etapas de nuvem do sync |
+| etapa local do sync | 450 | Indexação, miniaturas, data e GPS do aparelho usam `GALLERY_METADATA_DEBOUNCE_MS` |
 | `GALLERY_METADATA_DEBOUNCE_DURING_PREFETCH_MS` | 20 000 | Debounce da grade durante prefetch em massa |
 | `GALLERY_DISPLAY_REFRESH_COALESCE_MS` | 2 000 | Refresh da galeria fora do prefetch em massa |
 | `GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS` | 20 000 | Refresh da galeria durante prefetch em massa |

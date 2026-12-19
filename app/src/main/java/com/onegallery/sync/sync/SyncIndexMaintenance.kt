@@ -20,6 +20,9 @@ suspend fun sanitizeSyncMetadataIndex(
     seenLocalMediaIds: Set<Long>,
     remoteCanonicalPaths: Set<String>,
     remoteListingAvailable: Boolean,
+    onRow: suspend (SyncMetadataEntity) -> Unit = {},
+    onRowDone: (String) -> Unit = {},
+    beforeDuplicates: suspend () -> Unit = {},
 ): IndexSanitizeResult {
     fun rowStillOnDevice(row: SyncMetadataEntity): Boolean {
         val id = row.localMediaId ?: return false
@@ -30,12 +33,16 @@ suspend fun sanitizeSyncMetadataIndex(
             dao = dao,
             mediaCacheRepository = mediaCacheRepository,
             keep = { row, _ -> rowStillOnDevice(row) },
+            onRow = onRow,
+            onRowDone = onRowDone,
         )
-        val dupes = removeDuplicateMetadataRows(dao, mediaCacheRepository)
+        beforeDuplicates()
+        val dupes = removeDuplicateMetadataRows(dao, mediaCacheRepository, onRow, onRowDone)
         return purged.copy(removedRows = purged.removedRows + dupes)
     }
     if (!remoteListingAvailable) {
-        val dupes = removeDuplicateMetadataRows(dao, mediaCacheRepository)
+        beforeDuplicates()
+        val dupes = removeDuplicateMetadataRows(dao, mediaCacheRepository, onRow, onRowDone)
         return IndexSanitizeResult(removedRows = dupes, fullRebuild = false)
     }
     val purged = purgeOrphans(
@@ -44,8 +51,11 @@ suspend fun sanitizeSyncMetadataIndex(
         keep = { row, _ ->
             rowStillOnDevice(row) || row.canonicalPath in remoteCanonicalPaths
         },
+        onRow = onRow,
+        onRowDone = onRowDone,
     )
-    val dupes = removeDuplicateMetadataRows(dao, mediaCacheRepository)
+    beforeDuplicates()
+    val dupes = removeDuplicateMetadataRows(dao, mediaCacheRepository, onRow, onRowDone)
     return purged.copy(removedRows = purged.removedRows + dupes)
 }
 
@@ -53,6 +63,8 @@ suspend fun sanitizeSyncMetadataIndex(
 suspend fun removeDuplicateMetadataRows(
     dao: SyncMetadataDao,
     mediaCacheRepository: MediaCacheRepository,
+    onRow: suspend (SyncMetadataEntity) -> Unit = {},
+    onRowDone: (String) -> Unit = {},
 ): Int {
     val rows = dao.getAll()
     if (rows.size <= 1) return 0
@@ -73,18 +85,23 @@ suspend fun removeDuplicateMetadataRows(
     val sorted = rows.sortedByDescending { score(it) }
     val keep = mutableSetOf<String>()
     for (row in sorted) {
+        onRow(row)
         val duplicate = row.localMediaId?.let { it in localSeen } == true ||
             row.oneDriveItemId?.let { it in cloudSeen } == true ||
             row.localContentUri?.takeIf { it.isNotBlank() }?.let { it in uriSeen } == true ||
             row.canonicalPath in pathSeen ||
             metadataLocalContentSignature(row)?.let { it in contentSigSeen } == true
-        if (duplicate) continue
+        if (duplicate) {
+            onRowDone(row.canonicalPath)
+            continue
+        }
         row.localMediaId?.let { localSeen.add(it) }
         row.oneDriveItemId?.let { cloudSeen.add(it) }
         row.localContentUri?.takeIf { it.isNotBlank() }?.let { uriSeen.add(it) }
         metadataLocalContentSignature(row)?.let { contentSigSeen.add(it) }
         pathSeen.add(row.canonicalPath)
         keep.add(row.canonicalPath)
+        onRowDone(row.canonicalPath)
     }
     var removed = 0
     for (row in rows) {
@@ -109,6 +126,8 @@ private suspend fun purgeOrphans(
     dao: SyncMetadataDao,
     mediaCacheRepository: MediaCacheRepository,
     keep: (SyncMetadataEntity, Set<String>) -> Boolean,
+    onRow: suspend (SyncMetadataEntity) -> Unit = {},
+    onRowDone: (String) -> Unit = {},
 ): IndexSanitizeResult {
     val rows = dao.getAll()
     var removed = 0
@@ -116,10 +135,15 @@ private suspend fun purgeOrphans(
         if (index % 48 == 0) {
             kotlinx.coroutines.yield()
         }
-        if (keep(row, emptySet())) return@forEachIndexed
-        dao.deleteByCanonicalPath(row.canonicalPath)
-        mediaCacheRepository.deleteCached(row.canonicalPath)
-        removed++
+        onRow(row)
+        try {
+            if (keep(row, emptySet())) return@forEachIndexed
+            dao.deleteByCanonicalPath(row.canonicalPath)
+            mediaCacheRepository.deleteCached(row.canonicalPath)
+            removed++
+        } finally {
+            onRowDone(row.canonicalPath)
+        }
     }
     return IndexSanitizeResult(removedRows = removed, fullRebuild = false)
 }
