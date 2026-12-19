@@ -1,8 +1,9 @@
 package com.onegallery.sync.ui.gallery
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -10,11 +11,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -37,12 +38,20 @@ import androidx.compose.ui.zIndex
 import com.onegallery.sync.OneGalleryApplication
 import com.onegallery.sync.data.local.MediaKind
 import com.onegallery.sync.sync.SyncCoordinator
+import kotlin.math.abs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 
-private val FilmstripItemSize = 72.dp
-private val FilmstripGap = 6.dp
+/** Miniatura da faixa, no tamanho compacto da galeria Samsung. */
+internal val FilmstripThumbSize = 40.dp
+
+/** A foto da vez fica um pouco maior que as vizinhas. */
+internal val FilmstripSelectedSize = 50.dp
+
+internal val FilmstripBarHeight = 62.dp
+
+private val FilmstripGap = 4.dp
 
 /** Miniaturas do álbum / local / lista atual (estilo faixa Samsung). */
 @Composable
@@ -56,20 +65,14 @@ fun MediaDetailFilmstrip(
     if (items.size <= 1) return
 
     val density = LocalDensity.current
-    val itemPx = with(density) { FilmstripItemSize.roundToPx() }
+    val selectedPx = with(density) { FilmstripSelectedSize.roundToPx() }
     val estimatedViewportPx = with(density) {
         LocalConfiguration.current.screenWidthDp.dp.roundToPx()
     }
     val selectedIndex = items.indexOfFirst { it.canonicalPath == currentCanonicalPath }
         .coerceAtLeast(0)
-    val listState = rememberLazyListState(
-        initialFirstVisibleItemIndex = selectedIndex,
-        initialFirstVisibleItemScrollOffset = filmstripCenterScrollOffset(
-            estimatedViewportPx,
-            itemPx,
-        ),
-    )
-    val thumbPx = remember { 144 }
+    val listState = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex)
+    val thumbPx = remember { 120 }
     val context = LocalContext.current
     val thumbCache = remember(context) {
         (context.applicationContext as OneGalleryApplication).galleryThumbnailCache
@@ -100,56 +103,46 @@ fun MediaDetailFilmstrip(
         filmstripThumbNonce++
     }
 
-    LaunchedEffect(currentCanonicalPath, items) {
+    LaunchedEffect(currentCanonicalPath, items, viewportPx) {
         val index = items.indexOfFirst { it.canonicalPath == currentCanonicalPath }
         if (index < 0) return@LaunchedEffect
-        val width = snapshotFlow { listState.layoutInfo.viewportSize.width }.first { it > 0 }
-        viewportPx = width
-        val measuredItem = listState.layoutInfo.visibleItemsInfo
-            .firstOrNull { it.index == index }
-            ?.size
-            ?: itemPx
-        val offset = filmstripCenterScrollOffset(width, measuredItem)
-        if (!stripCentered) {
-            listState.scrollToItem(index, offset)
-            stripCentered = true
-        } else {
-            listState.animateScrollToItem(index, offset)
+        snapshotFlow { listState.layoutInfo.viewportSize.width }.first { it > 0 }
+        if (listState.layoutInfo.visibleItemsInfo.none { it.index == index }) {
+            listState.scrollToItem(index)
         }
+        snapshotFlow { listState.layoutInfo }.first { info ->
+            info.visibleItemsInfo.any { it.index == index && it.size >= selectedPx - 2 }
+        }
+        val width = listState.layoutInfo.viewportSize.width
+        if (width != viewportPx) {
+            viewportPx = width
+            return@LaunchedEffect
+        }
+        listState.centerFilmstripItem(index, animate = stripCentered)
+        stripCentered = true
     }
 
-    val sidePadding = with(density) { filmstripSidePaddingPx(viewportPx, itemPx).toDp() }
+    val sidePadding = with(density) { filmstripSidePaddingPx(viewportPx, selectedPx).toDp() }
 
     LazyRow(
         state = listState,
         modifier = modifier
             .zIndex(2f)
             .fillMaxWidth()
-            .height(88.dp)
+            .height(FilmstripBarHeight)
             .graphicsLayer { alpha = if (stripCentered) 1f else 0f }
             .background(Color.Black.copy(alpha = 0.92f)),
-        contentPadding = PaddingValues(horizontal = sidePadding, vertical = 8.dp),
+        contentPadding = PaddingValues(horizontal = sidePadding, vertical = 6.dp),
         horizontalArrangement = Arrangement.spacedBy(FilmstripGap),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         items(items, key = { it.canonicalPath }) { item ->
             val selected = item.canonicalPath == currentCanonicalPath
-            val shape = RoundedCornerShape(6.dp)
+            val shape = RoundedCornerShape(4.dp)
             Box(
                 modifier = Modifier
-                    .size(FilmstripItemSize)
+                    .size(if (selected) FilmstripSelectedSize else FilmstripThumbSize)
                     .clip(shape)
-                    .then(
-                        if (selected) {
-                            Modifier.border(2.dp, Color.White, shape)
-                        } else {
-                            Modifier.border(
-                                1.dp,
-                                MaterialTheme.colorScheme.outline.copy(alpha = 0.35f),
-                                shape,
-                            )
-                        },
-                    )
                     .clickable { onSelectPath(item.canonicalPath) },
             ) {
                 GalleryThumbnailImage(
@@ -172,7 +165,19 @@ internal fun filmstripSidePaddingPx(viewportPx: Int, itemPx: Int): Int {
     return (viewportPx - itemPx) / 2
 }
 
-/** Offset negativo: o item aberto fica no centro, com as vizinhas dos dois lados. */
-internal fun filmstripCenterScrollOffset(viewportPx: Int, itemPx: Int): Int {
-    return -filmstripSidePaddingPx(viewportPx, itemPx)
+/** Leva o item já medido até o centro da faixa. */
+internal suspend fun LazyListState.centerFilmstripItem(index: Int, animate: Boolean) {
+    if (layoutInfo.visibleItemsInfo.none { it.index == index }) {
+        scrollToItem(index)
+    }
+    val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return
+    val viewportCenter = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2f
+    val itemCenter = item.offset + item.size / 2f
+    val delta = itemCenter - viewportCenter
+    if (abs(delta) < 1f) return
+    if (animate) {
+        animateScrollBy(delta)
+    } else {
+        scroll { scrollBy(delta) }
+    }
 }

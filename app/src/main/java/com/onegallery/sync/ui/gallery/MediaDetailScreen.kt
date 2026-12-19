@@ -279,7 +279,7 @@ fun MediaDetailScreen(
     val filmstripVisible = filmstripItems.size > 1 && !detailsPanelOpen && !immersive
     val playerBottomChromeInset = when {
         immersive -> 32.dp
-        filmstripVisible -> 100.dp
+        filmstripVisible -> 74.dp
         else -> 36.dp
     }
 
