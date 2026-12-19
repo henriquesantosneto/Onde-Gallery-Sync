@@ -50,7 +50,7 @@ flowchart TD
 
 Depende de `SyncPreferences.syncMode` (ver [ONEDRIVE_INTEGRATION.md](ONEDRIVE_INTEGRATION.md)):
 
-- **Graph:** delta quando há `deltaLink` válido; listagem recursiva complementar se delta incompleto ou a cada ~24 h; resolução de caminho canônico via walk de pais.
+- **Graph:** delta quando há `deltaLink` válido. O caminho de cada id fica guardado, então a alteração se encaixa sem relistar a pasta. A listagem recursiva entra só na primeira vez, se o marcador cair, se a contagem não bater, ou se um item continuar sem caminho.
 - **SAF / espelho local:** listagem no backend correspondente.
 
 Resultado: snapshot de arquivos remotos com id, hash QuickXor, tamanho, data de modificação.

@@ -60,7 +60,7 @@ Chaves booleanas comuns: `wifiOnly`, `backgroundSyncAlwaysEnabled`, `hasComplete
 
 | Constante | Valor |
 |-----------|-------|
-| `FULL_REMOTE_LISTING_INTERVAL_MS` | 24 h |
+| `FULL_REMOTE_LISTING_INTERVAL_MS` | 24 h, sem disparar a listagem. A varredura completa fica para a primeira vez, marcador inválido, contagem diferente ou item do delta sem caminho |
 | `PARENT_WALK_MAX_DEPTH` | 48 |
 | `EXIF_PROBE_BYTES` | 512 KiB |
 | `STREAM_BUFFER_BYTES` | 64 KiB |

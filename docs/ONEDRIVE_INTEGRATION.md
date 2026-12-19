@@ -29,10 +29,11 @@ Quatro modos em `SyncMode` (`sync/SyncMode.kt`). O coordinator delega listagem, 
 Implementação em `OneDriveRepository`:
 
 1. **Delta query** quando possível (rápido, incremental).
-2. Se delta omitir caminhos ou pular itens → **listagem recursiva suplementar**.
-3. **Listagem completa recursiva** no máximo a cada **24 h** (`FULL_REMOTE_LISTING_INTERVAL_MS`).
-4. Resolução de caminho canônico: walk de pais até a raiz de sync (`PARENT_WALK_MAX_DEPTH` = 48).
-5. Vincula linhas Room existentes ao `oneDriveItemId` remoto quando o path bate.
+2. Cada id do OneDrive guarda o caminho na pasta de sync. O delta traz o id e o pai; o caminho sai dessa memória, sem relistar a pasta.
+3. Pasta renomeada reescreve o caminho dos filhos, porque o delta não reenvia esses arquivos.
+4. **Listagem recursiva** só na primeira vez, quando o marcador do delta é invalidado, quando a contagem de arquivos não bate, ou quando um item do delta continua sem caminho.
+5. Se o pai ainda for desconhecido, um GET desse item resolve o caminho (`PARENT_WALK_MAX_DEPTH` = 48).
+6. Vincula linhas Room existentes ao `oneDriveItemId` remoto quando o path bate.
 
 ### Upload
 

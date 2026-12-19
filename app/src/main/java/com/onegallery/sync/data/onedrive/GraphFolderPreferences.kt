@@ -4,7 +4,9 @@ import android.content.Context
 
 /** Pasta raiz escolhida no OneDrive (nuvem) para sync via Microsoft Graph. */
 class GraphFolderPreferences(context: Context) {
-    private val prefs = context.getSharedPreferences("onegallery_graph_folder", Context.MODE_PRIVATE)
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences("onegallery_graph_folder", Context.MODE_PRIVATE)
+    private val itemPathFile = java.io.File(appContext.filesDir, "graph_item_paths.txt")
 
     var syncRootItemId: String?
         get() = prefs.getString(KEY_ITEM_ID, null)
@@ -47,6 +49,38 @@ class GraphFolderPreferences(context: Context) {
 
     fun clearDriveDeltaLink() {
         prefs.edit().remove(KEY_DRIVE_DELTA_LINK).apply()
+        clearItemPaths()
+    }
+
+    /** Id do OneDrive → caminho dentro da pasta de sync. Pastas e arquivos. */
+    fun loadItemPaths(): MutableMap<String, String> {
+        if (!itemPathFile.isFile) return mutableMapOf()
+        val loaded = mutableMapOf<String, String>()
+        itemPathFile.forEachLine { line ->
+            val split = line.indexOf('\t')
+            if (split <= 0) return@forEachLine
+            val id = line.substring(0, split)
+            val path = line.substring(split + 1)
+            if (id.isNotBlank()) loaded[id] = path
+        }
+        return loaded
+    }
+
+    fun saveItemPaths(paths: Map<String, String>) {
+        val body = buildString {
+            paths.forEach { (id, path) ->
+                if (id.isBlank() || path.contains('\n') || path.contains('\t')) return@forEach
+                append(id)
+                append('\t')
+                append(path)
+                append('\n')
+            }
+        }
+        itemPathFile.writeText(body)
+    }
+
+    fun clearItemPaths() {
+        if (itemPathFile.exists()) itemPathFile.delete()
     }
 
     /** Última listagem recursiva completa (complemento ao delta). */
@@ -61,6 +95,7 @@ class GraphFolderPreferences(context: Context) {
 
     fun clear() {
         prefs.edit().clear().apply()
+        clearItemPaths()
     }
 
     companion object {
