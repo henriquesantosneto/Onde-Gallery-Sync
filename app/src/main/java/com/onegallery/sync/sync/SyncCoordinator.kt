@@ -4317,15 +4317,16 @@ class SyncCoordinator(
             !row.oneDriveItemId.isNullOrBlank()
     }
 
-    private suspend fun allPendingGpsEntitiesForUi(): List<SyncMetadataEntity> {
+    private suspend fun allPendingGpsEntitiesForUi(localOnly: Boolean = false): List<SyncMetadataEntity> {
         return syncMetadataDao.getRowsMissingGps()
+            .filter { row -> !localOnly || rowHasLocalMediaSource(row) }
             .sortedWith(gpsBackfillComparator)
     }
 
     /** Fila total na tela Sync durante leitura de GPS (como miniaturas). */
-    private suspend fun publishFullPendingGpsQueueToUi(): Int {
+    private suspend fun publishFullPendingGpsQueueToUi(localOnly: Boolean = false): Int {
         if (!shouldPublishSyncActivityUi()) return 0
-        val rows = allPendingGpsEntitiesForUi()
+        val rows = allPendingGpsEntitiesForUi(localOnly)
         val total = rows.size
         val capped = if (rows.size > GPS_RUN_QUEUE_UI_CAP) {
             rows.take(GPS_RUN_QUEUE_UI_CAP)
@@ -4349,8 +4350,9 @@ class SyncCoordinator(
         }
     }
 
-    private suspend fun countIndexedMissingGps(): Int {
-        return syncMetadataDao.countRowsMissingGps()
+    private suspend fun countIndexedMissingGps(localOnly: Boolean = false): Int {
+        if (!localOnly) return syncMetadataDao.countRowsMissingGps()
+        return syncMetadataDao.getRowsMissingGps().count(::rowHasLocalMediaSource)
     }
 
     /**
@@ -5255,6 +5257,8 @@ class SyncCoordinator(
         rewriteDropboxRateLimitErrors()
         clearLegacyPendingDownloadStates()
         prepareLocalThumbnailsBeforeCloudValidation()
+        prepareLocalCaptureTimesBeforeCloudValidation()
+        prepareLocalGpsBeforeCloudValidation()
         return localLibraryMutated
     }
 
@@ -5296,6 +5300,42 @@ class SyncCoordinator(
                 galleryThumbnailService.hasLocalThumbnailSource(row) &&
                 galleryThumbnailService.needsThumbnailPrefetch(row)
         }
+    }
+
+    private fun rowHasLocalMediaSource(row: SyncMetadataEntity): Boolean =
+        row.localMediaId != null ||
+            !row.localContentUri.isNullOrBlank() ||
+            !row.cachedFilePath.isNullOrBlank()
+
+    /** Completa no aparelho a data de captura que a indexação ainda não leu. */
+    private suspend fun prepareLocalCaptureTimesBeforeCloudValidation() {
+        val missing = syncMetadataDao.getRowsMissingCaptureTime().count(::rowHasLocalMediaSource)
+        if (missing == 0) return
+        setSyncProgress(
+            SyncProgressPhase.BACKFILL_CAPTURE_DATE,
+            "Lendo data de captura no aparelho…",
+            "$missing arquivo(s) locais sem data.",
+            done = 0,
+            total = missing,
+        )
+        backfillMissingCaptureTimes(localOnly = true)
+    }
+
+    /** Completa no aparelho o GPS que a indexação ainda não leu. A nuvem fica para depois. */
+    private suspend fun prepareLocalGpsBeforeCloudValidation() {
+        val missing = syncMetadataDao.getRowsMissingGps().count(::rowHasLocalMediaSource)
+        if (missing == 0) return
+        setSyncProgress(
+            SyncProgressPhase.BACKFILL_GPS,
+            "Lendo GPS no aparelho…",
+            "$missing arquivo(s) locais sem coordenadas.",
+            done = 0,
+            total = missing,
+        )
+        backfillMissingGpsLocations(
+            maxRounds = GPS_BACKFILL_MANUAL_ROUNDS,
+            localOnly = true,
+        )
     }
 
     private suspend fun ensureLocalMediaThumbnailsEarly(
@@ -5368,11 +5408,15 @@ class SyncCoordinator(
     private suspend fun backfillMissingGpsLocations(
         maxRounds: Int = GPS_BACKFILL_ROUNDS,
         resetCursor: Boolean = false,
+        localOnly: Boolean = false,
     ) {
         if (resetCursor) {
             syncPreferences.gpsBackfillCursor = 0
         }
-        val globalTotalAtStart = publishFullPendingGpsQueueToUi()
+        val pendingLocal = if (localOnly) countIndexedMissingGps(localOnly = true) else 0
+        val globalTotalAtStart = publishFullPendingGpsQueueToUi(localOnly).let { published ->
+            if (published > 0) published else pendingLocal
+        }
         if (globalTotalAtStart == 0) {
             clearRunQueueAndActiveTransfers()
             return
@@ -5393,15 +5437,16 @@ class SyncCoordinator(
         var hitLimit = false
         try {
             repeat(maxRounds) {
-                if (countIndexedMissingGps() == 0) return@repeat
+                if (countIndexedMissingGps(localOnly) == 0) return@repeat
                 if (_state.value.runQueue.isEmpty()) {
-                    publishFullPendingGpsQueueToUi()
+                    publishFullPendingGpsQueueToUi(localOnly)
                 }
                 val outcome = backfillMissingGpsLocationsOnce(
                     maxLocalProbesPerRun = GPS_LOCAL_BATCH,
-                    maxCloudProbesPerRun = GPS_CLOUD_BATCH,
+                    maxCloudProbesPerRun = if (localOnly) 0 else GPS_CLOUD_BATCH,
                     globalTotalAtStart = globalTotalAtStart,
                     analyzedBeforeBatch = totalAnalyzed,
+                    localOnly = localOnly,
                 )
                 totalIndexed += outcome.indexed
                 totalAnalyzed += outcome.probesAttempted
@@ -5409,7 +5454,7 @@ class SyncCoordinator(
                 if (!outcome.hitProbeLimit && outcome.probesAttempted == 0) return@repeat
             }
             if (totalIndexed > 0 || totalAnalyzed > 0) {
-                val remaining = countIndexedMissingGps()
+                val remaining = countIndexedMissingGps(localOnly)
                 val queueLeft = _state.value.runQueue.size
                 val suffix = when {
                     remaining > 0 && hitLimit ->
@@ -5491,8 +5536,9 @@ class SyncCoordinator(
         maxCloudProbesPerRun: Int,
         globalTotalAtStart: Int = 0,
         analyzedBeforeBatch: Int = 0,
+        localOnly: Boolean = false,
     ): GpsBackfillBatchOutcome {
-        val rows = allPendingGpsEntitiesForUi()
+        val rows = allPendingGpsEntitiesForUi(localOnly)
         if (rows.isEmpty()) return GpsBackfillBatchOutcome(0, false, 0)
         val sorted = rows.sortedWith(gpsBackfillComparator)
         val startCursor = syncPreferences.gpsBackfillCursor % sorted.size
@@ -5577,7 +5623,8 @@ class SyncCoordinator(
         }
         val indexed = indexedCount.get()
         val probesAttempted = work.size
-        val hitLimit = localProbes >= maxLocalProbesPerRun || cloudProbes >= maxCloudProbesPerRun
+        val hitLimit = localProbes >= maxLocalProbesPerRun ||
+            (maxCloudProbesPerRun > 0 && cloudProbes >= maxCloudProbesPerRun)
         return GpsBackfillBatchOutcome(indexed, hitLimit, probesAttempted)
     }
 
@@ -5639,8 +5686,9 @@ class SyncCoordinator(
             }
     }
 
-    private suspend fun backfillMissingCaptureTimes() {
+    private suspend fun backfillMissingCaptureTimes(localOnly: Boolean = false) {
         val rows = syncMetadataDao.getRowsMissingCaptureTime()
+            .filter { row -> !localOnly || rowHasLocalMediaSource(row) }
         if (rows.isEmpty()) return
         var cloudProbes = 0
         val maxCloudProbesPerRun = 200
@@ -5669,7 +5717,7 @@ class SyncCoordinator(
                 val resolved = when {
                     hasLocal -> resolveCaptureTimeForBackfill(row)
                     row.cachedFilePath != null -> resolveCaptureTimeForBackfill(row)
-                    row.oneDriveItemId != null && cloudProbes < maxCloudProbesPerRun -> {
+                    !localOnly && row.oneDriveItemId != null && cloudProbes < maxCloudProbesPerRun -> {
                         cloudProbes++
                         resolveCaptureTimeFromSources(
                             uri = null,

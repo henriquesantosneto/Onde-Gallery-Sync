@@ -18,7 +18,7 @@ Parâmetros de qualidade local:
 
 ## Miniaturas locais antes da validação
 
-No sync bidirecional, depois de indexar o aparelho e antes de validar conta, rede, Wi‑Fi e bateria, o app gera as miniaturas que já têm fonte local. Essa etapa mostra o nome **Miniaturas locais no cache…** e o percentual. As miniaturas que só existem na nuvem ficam para depois da listagem.
+No sync bidirecional, depois de indexar o aparelho e antes de validar conta, rede, Wi‑Fi e bateria, o app gera as miniaturas que já têm fonte local e completa data de captura e GPS no aparelho. A etapa das miniaturas mostra o nome **Miniaturas locais no cache…** e o percentual. As miniaturas que só existem na nuvem ficam para depois da listagem.
 
 ## Prefetch pós-sync
 

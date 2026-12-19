@@ -23,7 +23,8 @@ Estados expostos em `SyncUiState.progressPhase` (`SyncProgressPhase`):
 ```mermaid
 flowchart TD
     B[INDEXING_LOCAL] --> T[miniaturas locais]
-    T --> A[PREPARING]
+    T --> Dloc[data e GPS locais]
+    Dloc --> A[PREPARING]
     A --> C[LISTING_REMOTE]
     C --> D[RECONCILING_LOCAL]
     D --> E[Uploads paralelos]
@@ -45,11 +46,12 @@ O sync começa pelo que já está no aparelho, antes da validação da nuvem.
 - Upsert em `sync_metadata` por **`canonicalPath`** (ver [DATA_AND_INDEX.md](DATA_AND_INDEX.md)).
 - Caminhos WhatsApp e pastas do usuário são normalizados em `SyncPaths`.
 - GPS e data de captura locais entram nessa indexação.
-- Em seguida o app gera as miniaturas que o aparelho já consegue criar. Essa etapa se chama **Miniaturas locais no cache…** e mostra percentual. Só depois disso vem a validação da nuvem.
+- Em seguida o app gera as miniaturas que o aparelho já consegue criar. Essa etapa se chama **Miniaturas locais no cache…** e mostra percentual.
+- Depois completa, só no aparelho, a data de captura e o GPS que ainda faltarem. A nuvem entra só quando essa geração local termina.
 
 ### 2. Preparação (`PREPARING`)
 
-- Depois do índice e das miniaturas locais, verifica só a conta da nuvem ativa (Graph ou Dropbox), a rede, a política **só Wi‑Fi** e a regra de bateria (ligada por padrão, **30%**, ajustável nos Ajustes; com o carregador ligado o sync segue). O texto dessa etapa fala em conta, rede, Wi‑Fi e bateria. A checagem espera a conta responder. A fila de preview local sai da tela antes dessa validação. Só essa validação inicial fica sem percentual, com a barra girando. Indexação, miniaturas locais, listagem, comparação, envio, registro, GPS, miniaturas, data de captura, saneamento, zerar índice e a espera das miniaturas mostram progresso. A listagem avança com os arquivos já encontrados na nuvem.
+- Depois do índice, das miniaturas locais, da data de captura e do GPS do aparelho, verifica só a conta da nuvem ativa (Graph ou Dropbox), a rede, a política **só Wi‑Fi** e a regra de bateria (ligada por padrão, **30%**, ajustável nos Ajustes; com o carregador ligado o sync segue). O texto dessa etapa fala em conta, rede, Wi‑Fi e bateria. A checagem espera a conta responder. A fila de preview local sai da tela antes dessa validação. Só essa validação inicial fica sem percentual, com a barra girando. Indexação, miniaturas locais, listagem, comparação, envio, registro, GPS, miniaturas, data de captura, saneamento, zerar índice e a espera das miniaturas mostram progresso. A listagem avança com os arquivos já encontrados na nuvem.
 - `SyncForegroundGuard` mostra a notificação enquanto o sync, o preview ou a data de captura estão em andamento. A notificação mostra o percentual do processo inteiro e o nome da operação atual, sem o nome do arquivo. A tela Sync mostra duas barras: o total do sincronismo e o total da operação em curso. Baixar preview e data de captura entram nesse total quando seguem o sync. Miniaturas mostram o total que faltava no início.
 - Depois da validação, aplica exclusões legadas pendentes. O rebuild de índice, se a pasta raiz na nuvem mudou, já aconteceu antes da indexação local.
 

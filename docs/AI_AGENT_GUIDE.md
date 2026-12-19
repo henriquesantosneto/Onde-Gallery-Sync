@@ -106,7 +106,7 @@ Work só se `backgroundSyncAlwaysEnabled && hasCompletedSetup && !isAutoSyncPaus
 
 Bateria: a regra `pauseSyncOnLowBattery` vem ligada, com limite padrão **30%** (`pauseSyncBatteryPercent`, de 5 a 80). Ligada, sem carregar e no limite ou abaixo: não iniciar sync nem miniaturas; se já estiver rodando, parar. Com carregador, ou com a regra desligada, o sync segue.
 
-Foreground: a notificação acompanha o sync, zerar o índice, limpar órfãos, indexar o aparelho, GPS, download de preview e data de captura. O texto traz a operação genérica e o percentual do processo inteiro. Miniaturas mostram o total que faltava, sem falar em leva. Na tela Sync, só a validação inicial de **Preparando sincronismo** fica sem percentual; as outras etapas mostram a barra do processo e a da operação. O índice local e as miniaturas do aparelho vêm antes dessa validação, cada um com o próprio status. A validação espera a conta da nuvem responder.
+Foreground: a notificação acompanha o sync, zerar o índice, limpar órfãos, indexar o aparelho, GPS, download de preview e data de captura. O texto traz a operação genérica e o percentual do processo inteiro. Miniaturas mostram o total que faltava, sem falar em leva. Na tela Sync, só a validação inicial de **Preparando sincronismo** fica sem percentual; as outras etapas mostram a barra do processo e a da operação. O índice local, as miniaturas, a data de captura e o GPS do aparelho vêm antes dessa validação, cada um com o próprio status. A nuvem só entra depois dessa geração local. A validação espera a conta da nuvem responder.
 
 ## 6. Roteiro: onde implementar X
 
