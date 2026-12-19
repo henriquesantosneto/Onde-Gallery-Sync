@@ -4,7 +4,7 @@
 
 Galeria Android **nativa** (Kotlin + Jetpack Compose) que substitui a integração descontinuada **Galeria Samsung ↔ OneDrive**, com:
 
-- Sincronização **bidirecional** com Microsoft OneDrive (modo Graph) ou alternativas SAF / espelho local.
+- Sincronização **bidirecional** com Microsoft OneDrive (modo Graph) ou Dropbox. Os modos SAF e espelho local do OneDrive continuam disponíveis.
 - Indexação de **toda mídia visível** no MediaStore (DCIM, WhatsApp, Downloads, etc., conforme permissões).
 - **Uma grade** para itens locais e só na nuvem, com originais **sob demanda**.
 - Álbuns por pasta, lugares (GPS), álbuns do usuário, mapa, aba de status de sync.
@@ -25,11 +25,11 @@ Documentação detalhada por tema: [README.md](README.md).
     │ SyncCoordinator │    │  GalleryViewModel │
     └─────────────────┘    └──────────────────┘
               ▲                    │
-   MediaStore │ Graph/SAF/Mirror   ▼
+   MediaStore │ Graph/Dropbox/SAF  ▼
               │              Compose UI
 ```
 
-Tudo que a galeria mostra passa por **`SyncMetadataEntity`**. MediaStore e OneDrive são **fontes** que o coordinator alinha com essa tabela.
+Tudo que a galeria mostra passa por **`SyncMetadataEntity`**. MediaStore, OneDrive e Dropbox são **fontes** que o coordinator alinha com essa tabela.
 
 ## Camadas
 
@@ -39,8 +39,9 @@ Tudo que a galeria mostra passa por **`SyncMetadataEntity`**. MediaStore e OneDr
 | Sync | `sync/` | Orquestração, política, estado de sync, foreground |
 | Dados locais | `data.local/` | MediaStore, cache, EXIF/GPS, exclusão scoped |
 | Persistência | `data.local.db/` | Room DAOs/entities |
-| Nuvem | `data.onedrive/` | Graph API, SAF, espelho Pictures |
-| Auth | `auth/` | MSAL, tokens Graph |
+| Nuvem OneDrive | `data.onedrive/` | Graph API, SAF, espelho Pictures |
+| Nuvem Dropbox | `data.dropbox/`, `data.cloud/` | OAuth PKCE, API Dropbox, contrato `CloudSyncBackend` |
+| Auth | `auth/`, `data.dropbox/` | MSAL e sessão Dropbox |
 | Background | `worker/` + receivers | WorkManager, boot, watcher |
 
 ## Componentes singleton (Application)
@@ -50,40 +51,42 @@ Tudo que a galeria mostra passa por **`SyncMetadataEntity`**. MediaStore e OneDr
 - `AppDatabase`, `SyncMetadataDao`, `UserAlbumDao`
 - `LocalMediaRepository`, `MediaCacheRepository`
 - `OneDriveRepository`, `SaOneDriveRepository`, `LocalMirrorRepository`
+- `DropboxRepository`, `DropboxAuthManager`, `CloudSyncBackendRegistry`
 - `SyncCoordinator` (coração do sync)
-- `SyncPreferences`, prefs de pasta Graph/SAF
+- `SyncPreferences`, prefs de pasta Graph/SAF/Dropbox
 - `MsalAuthManager`
 - `MediaLibraryChangeWatcher`
 - `SyncTaskLauncher`
 
-Também: Coil, MapLibre, guard de rede Wi‑Fi, re-agendamento de background sync.
+Também: Coil, MapLibre, guard de rede Wi‑Fi, guard de bateria, re-agendamento de background sync.
 
 ## SyncCoordinator (resumo)
 
-Uma classe (~3500 linhas) concentra:
+O coordinator concentra:
 
 - Indexação local e listagem remota
 - Reconciliação upload/download/delete **lógico**
 - Estado `SyncUiState` (fase, fila, transferências ativas, mensagens)
 - Flows: `galleryMetadata`, `albumCoverRevisions`, `galleryDisplayRefreshEpoch`
-- Depois do sync: miniaturas, capas e datas em segundo plano. GPS fica na ação de indexar GPS.
+- Na indexação do sync, lê GPS local do MediaStore/EXIF quando o item ainda não tem coordenadas.
+- Depois do sync: miniaturas, capas e datas em segundo plano. A leitura de GPS na nuvem fica em `refreshPhotoLocations`.
 - APIs de UI: álbuns usuário, mover itens, download original, exclusões
 
 Concorrência:
 
 - **`longTaskMutex`**: um pipeline longo por vez
-- Semáforos para uploads (3) e miniaturas (3)
+- Semáforos para uploads (5) e miniaturas (8)
 - Lista **`activeSyncItemsBacking`** separada do StateFlow para progresso paralelo sem race
 
 Detalhe das fases: [SYNC_PIPELINE.md](SYNC_PIPELINE.md).
 
 ## Modos de nuvem
 
-Enum `SyncMode`: `LOCAL_ONLY`, `ONEDRIVE_LOCAL_MIRROR`, `ONEDRIVE_FOLDER`, `ONEDRIVE_GRAPH`.
+Enum `SyncMode`: `LOCAL_ONLY`, `ONEDRIVE_LOCAL_MIRROR`, `ONEDRIVE_FOLDER`, `ONEDRIVE_GRAPH`, `DROPBOX`.
 
-O coordinator escolhe implementação em `listRemoteFiles`, `uploadLocalFile`, `downloadRemoteFile`, `deleteRemoteFile`.
+O coordinator escolhe implementação em `listRemoteFiles`, `uploadLocalFile`, `downloadRemoteFile`, `deleteRemoteFile`. Graph e Dropbox usam `CloudSyncBackendRegistry`.
 
-Referência: [ONEDRIVE_INTEGRATION.md](ONEDRIVE_INTEGRATION.md).
+Referência: [ONEDRIVE_INTEGRATION.md](ONEDRIVE_INTEGRATION.md), [DROPBOX_INTEGRATION.md](DROPBOX_INTEGRATION.md), [MULTICLOUD.md](MULTICLOUD.md).
 
 ## UI da galeria
 
@@ -123,9 +126,11 @@ flowchart TB
     end
     subgraph cloud [Nuvem]
         Graph[Microsoft Graph OneDrive]
+        Dropbox[API Dropbox]
         ODApp[App OneDrive espelho]
     end
     SC -->|ONEDRIVE_GRAPH| Graph
+    SC -->|DROPBOX| Dropbox
     SC -->|SAF| Graph
     SC -->|LOCAL_MIRROR| ODApp
 ```
@@ -134,9 +139,10 @@ flowchart TB
 
 | Área | Nota |
 |------|------|
-| Conflitos | Timestamps + QuickXorHash; casos extremos podem precisar sync manual |
+| Conflitos | Timestamps em segundos + hash da nuvem ativa (QuickXorHash no OneDrive, content_hash no Dropbox) |
 | WhatsApp / OEM | Visibilidade depende de permissões e fabricante |
 | Graph | Requer app registrado no Entra ID |
+| Dropbox | Requer `DROPBOX_APP_KEY` no APK e o redirect `onegallery://dropbox-auth` |
 | Volume enorme | Prefetch de miniaturas limitado por passagem; múltiplos syncs completam o índice |
 | Paridade Samsung | Objetivo funcional, não certificação oficial Microsoft/Samsung |
 

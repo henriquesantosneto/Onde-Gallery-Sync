@@ -5,15 +5,15 @@ Documento normativo: ao implementar ou corrigir código, a IA **deve** alinhar-s
 ## 1. Modelo mental (não negociável)
 
 ```text
-MediaStore ──┐
-             ├──► SyncCoordinator ──► sync_metadata (Room) ──► GalleryViewModel ──► Compose
-Graph/SAF ───┘              │
-                            ├──► cache/thumbs, cache/originals (MediaCacheRepository)
-                            └──► SyncUiState (aba Sync)
+MediaStore ──────────┐
+Graph / Dropbox / SAF ├──► SyncCoordinator ──► sync_metadata (Room) ──► GalleryViewModel ──► Compose
+                      │         │
+                      │         ├──► cache/thumbs, cache/originals
+                      │         └──► SyncUiState (tela Sync)
 ```
 
-- **Nunca** fazer a grade ler MediaStore ou Graph diretamente para listar a biblioteca espelhada.
-- **Pode** ler MediaStore/Graph dentro do coordinator ou repositórios para **atualizar** Room/cache.
+- **Nunca** fazer a grade ler MediaStore, Graph ou Dropbox diretamente para listar a biblioteca.
+- **Pode** ler essas fontes dentro do coordinator ou dos repositórios para **atualizar** Room e cache.
 
 ## 2. Invariantes de sincronização
 
@@ -67,10 +67,10 @@ Alterar visibilidade **sem** alterar esta função (ou o mapper) quebra o contra
 | Evento | Comportamento esperado |
 |--------|-------------------------|
 | Miniatura commitada (fora bulk) | `notifyGalleryDisplayRefresh()` + `scheduleAlbumCoverRevisionForPath` |
-| Miniatura commitada (bulk prefetch) | **Não** refresh imediato da galeria; coalesce **5 s** (`GALLERY_DISPLAY_REFRESH_COALESCE_MS`); capas ainda agendadas |
+| Miniatura commitada (bulk prefetch) | **Não** refresh imediato da galeria; coalesce **20 s** (`GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS`); capas ainda agendadas |
 | Fim do prefetch bulk | `notifyGalleryDisplayRefresh()` + `flushPendingAlbumCoverRevisions()` |
 
-### 3.3 Progresso paralelo (aba Sync)
+### 3.3 Progresso paralelo (tela Sync)
 
 Arquivo: `SyncCoordinator` — `activeSyncItemsBacking`, `scheduleActiveItemsPublish()`
 
@@ -88,7 +88,8 @@ A grade lê a miniatura já salva durante a rolagem e desenha assim que ela entr
 
 Ordem em `ensureThumbnailCachedOnIo`: cache → local URI → cached original → Graph thumb → prefix image.
 
-- Graph HTTP client **com timeouts** (connect/read/call) — não remover sem substituir.
+- Clientes HTTP do Graph e do Dropbox **com timeouts** (connect/read/call) — não remover sem substituir.
+- Miniatura na nuvem: Graph no OneDrive; `files/get_thumbnail_v2` no Dropbox, com prefixo do arquivo se a miniatura falhar.
 - Prefetch limitado por sync: `THUMB_PREFETCH_MAX_TOTAL_PER_SYNC`, `THUMB_PREFETCH_MAX_ROUNDS` — evita ficar preso só em miniaturas.
 - Interruptor **Preparar miniaturas da galeria** (`aggressiveThumbnailPrefetch`): ligado, o laço em segundo plano segue até não faltar miniatura; desligado, para nas levas curtas e não agenda a continuação do WorkManager. O ritmo da galeria (2 parada, 1 na rolagem ou foto aberta) não depende desse interruptor.
 
@@ -99,7 +100,7 @@ Ordem em `ensureThumbnailCachedOnIo`: cache → local URI → cached original �
 | Periodic work | `SyncWorker.UNIQUE_NAME`, 15 min |
 | One-shot | `IMMEDIATE_UNIQUE`, delay típico 30 s |
 | Boot delay | ~90 s |
-| Watcher debounce | 8 s; delay sync 45 s |
+| Watcher debounce | 8 s; delay sync 30 s |
 
 Work só se `backgroundSyncAlwaysEnabled && hasCompletedSetup && !isAutoSyncPaused()`.
 
@@ -112,7 +113,7 @@ Foreground: `SyncForegroundGuard` ref-count durante sync longo.
 | Pedido do usuário | Ler primeiro | Arquivos principais |
 |-------------------|--------------|---------------------|
 | Sync trava / loop | §2.2, BACKGROUND_AND_TRIGGERS | `SyncCoordinator`, `OneGalleryApp`, `GalleryViewModel`, `MediaLibraryChangeWatcher` |
-| Falta mídia na nuvem | ONEDRIVE_INTEGRATION, SYNC_PIPELINE | `OneDriveRepository`, reconciliação no coordinator |
+| Falta mídia na nuvem | ONEDRIVE_INTEGRATION, DROPBOX_INTEGRATION, SYNC_PIPELINE | `OneDriveRepository`, `DropboxRepository`, reconciliação no coordinator |
 | Nuvem não aparece na galeria | GALLERY_AND_ALBUMS, THUMBNAILS | `GalleryBrowseVisibility`, prefetch, `GalleryMapper` |
 | Barras paralelas erradas | §3.3 | `SyncCoordinator`, `SyncStatusScreen` |
 | ANR / UI congela | §3.3, THUMBNAILS | throttle progress, bulk refresh, debounce metadata |
@@ -126,9 +127,9 @@ Mapa expandido: [CODE_MAP.md](CODE_MAP.md).
 
 | Anti-padrão | Por que falhou |
 |-------------|----------------|
-| Banner global de sync em todas as abas | Usuário pediu revert — progresso **só** aba Sync |
+| Banner global de sync em todas as abas | Usuário pediu revert — progresso **só** na tela Sync |
 | 8 miniaturas paralelas + post Main a cada byte | ANR / travamento |
-| Refresh galeria a cada thumb no bulk | UI overload; substituído por coalesce 5 s |
+| Refresh galeria a cada thumb no bulk | UI overload; substituído por coalesce durante o prefetch |
 | `getAll()` Room a cada leva de prefetch sem limite | Sync “eterno” só em miniaturas |
 | Ler `StateFlow.activeItems` na IO para upsert | Lista “Transferências em paralelo” crescia infinito |
 
@@ -145,9 +146,9 @@ Mapa expandido: [CODE_MAP.md](CODE_MAP.md).
 
 ## 9. Testes manuais sugeridos (pós-mudança em sync/UI)
 
-1. Sync manual completo — fases na aba Sync.
-2. Pós-sync miniaturas — máx. 3 barras; contador não cresce infinito.
-3. Álbum cloud enche após ~5 s durante prefetch.
+1. Sync manual completo — fases na tela Sync.
+2. Pós-sync miniaturas — até 8 em paralelo fora da galeria; a fila da tela Sync mostra no máximo 48 linhas; o contador não cresce infinito.
+3. Álbum da nuvem enche durante o prefetch, com refresh agrupado.
 4. Background: boot/rede não entram em loop (12 min / supressão).
 5. Item cloud-only aparece após thumb; original só no detalhe.
 
@@ -157,3 +158,5 @@ Mapa expandido: [CODE_MAP.md](CODE_MAP.md).
 - [SYNC_PIPELINE.md](SYNC_PIPELINE.md)
 - [CONFIGURATION_REFERENCE.md](CONFIGURATION_REFERENCE.md)
 - [CODE_MAP.md](CODE_MAP.md)
+- [DROPBOX_INTEGRATION.md](DROPBOX_INTEGRATION.md)
+- [MULTICLOUD.md](MULTICLOUD.md)

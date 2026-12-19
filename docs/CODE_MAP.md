@@ -20,7 +20,7 @@ Caminhos relativos à raiz do repo: `app/src/main/java/com/onegallery/sync/`.
 | Estado UI sync, fila, active items | `sync/SyncQueue.kt` (+ campos em coordinator) |
 | Política lixeira, estados | `sync/SyncPolicy.kt`, `sync/CloudSyncState` (em SyncPolicy ou arquivo enum) |
 | Caminhos canônicos | `sync/SyncPaths.kt` |
-| Hash / fingerprint | `sync/ContentFingerprint.kt`, `sync/QuickXorHash.kt` |
+| Hash / fingerprint | `sync/ContentFingerprint.kt`, `sync/QuickXorHash.kt`, `data/dropbox/DropboxContentHash.kt` |
 | HTTP em andamento cancelável | `data/cloud/InFlightHttpCalls.kt` |
 | Preferências sync | `sync/SyncPreferences.kt` |
 | Modo nuvem enum e nome da nuvem nas mensagens | `sync/SyncMode.kt` |
@@ -57,7 +57,7 @@ Caminhos relativos à raiz do repo: `app/src/main/java/com/onegallery/sync/`.
 | Permissões | `data/local/MediaAccessPermissions.kt` |
 | Lugares | `data/local/PlaceComponents.kt`, `PlaceMatchKey.kt` |
 
-## Multicloud (Fase 1)
+## Multicloud
 
 | Responsabilidade | Arquivo |
 |------------------|---------|
@@ -66,9 +66,10 @@ Caminhos relativos à raiz do repo: `app/src/main/java/com/onegallery/sync/`.
 | Adapter OneDrive Graph | `data/cloud/OneDriveGraphCloudBackend.kt` |
 | Registry (provedor ativo) | `data/cloud/CloudSyncBackendRegistry.kt` |
 | Dropbox | `data/cloud/DropboxCloudBackend.kt`, `data/dropbox/DropboxRepository.kt`, `data/dropbox/DropboxPaths.kt` |
-| Login Dropbox | `data/dropbox/DropboxAuthManager.kt`, `ui/dropbox/` |
+| Login Dropbox | `data/dropbox/DropboxAuthManager.kt`, `data/dropbox/DropboxAuthStore.kt`, `ui/dropbox/` |
+| Pasta e chave Dropbox | `data/dropbox/DropboxFolderPreferences.kt`, `data/dropbox/DropboxAppConfig.kt` |
 
-Ver [MULTICLOUD.md](../docs/MULTICLOUD.md).
+Ver [MULTICLOUD.md](MULTICLOUD.md) e [DROPBOX_INTEGRATION.md](DROPBOX_INTEGRATION.md).
 
 ## OneDrive / Graph
 

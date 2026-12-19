@@ -7,9 +7,9 @@ Ordem em `ensureThumbnailCachedOnIo`:
 1. Já existe em `cache/thumbs/` → retorna.
 2. **URI local** (MediaStore) → decode imagem ou frame de vídeo (`VideoThumbnailHelper`).
 3. **Original em cache** (`cachedFilePath`) → gera miniatura localmente.
-4. **Graph** (online, modo `ONEDRIVE_GRAPH`):
-   - `downloadThumbnailToFile` (large, fallback medium)
-   - Se falhar e for imagem: `downloadImagePrefixForThumbnail` (Range 0–2 MiB) + decode
+4. **Nuvem**, se estiver online e o modo usar API (`ONEDRIVE_GRAPH` ou `DROPBOX`):
+   - OneDrive: `downloadThumbnailToFile` (large, fallback medium). Se falhar e for imagem: `downloadImagePrefixForThumbnail` (Range 0–2 MiB) + decode. Vídeo tenta pôster e quadro.
+   - Dropbox: `files/get_thumbnail_v2`. Se falhar, lê um prefixo de até 2 MiB. Vídeo sem miniatura tenta um quadro a partir do começo do arquivo.
 5. Commit via `MediaCacheRepository.commitThumbnail` → dispara `onThumbnailCommitted`.
 
 Parâmetros de qualidade local:
@@ -23,7 +23,7 @@ Parâmetros de qualidade local:
 | Parâmetro | Valor |
 |-----------|--------|
 | Itens por leva | 512 |
-| Paralelismo | **3** (`PARALLEL_THUMBNAILS`) |
+| Paralelismo | **8** (`PARALLEL_THUMBNAILS`) fora da galeria |
 | Máx. fotos locais na leva depois do sync | 1.200 |
 | Máx. itens só na nuvem nessa leva | 400 |
 | Continuação em segundo plano | levas de 800, algumas passagens |
@@ -35,15 +35,15 @@ O sincronismo **termina** quando os envios e o índice acabam. A contagem e o re
 ### UI durante prefetch
 
 - Fase `PREFETCH_THUMBNAILS`, headline *“Completando galeria…”*.
-- **`activeItems`**: no máximo 3 linhas com barras (lista backing + throttle de progresso 280 ms).
-- **`runQueue`**: itens da leva atual.
+- **`activeItems`**: transferências em andamento (lista backing + throttle de progresso 280 ms).
+- **`runQueue`**: itens da leva atual. A tela Sync mostra no máximo 48 linhas de miniatura (`THUMB_RUN_QUEUE_UI_CAP`); o contador usa o total.
 
 ### Anti-travamento (histórico de bugs)
 
 - Progresso não lê/escreve `StateFlow` na IO thread para lista ativa — **backing list** + publish coalescido.
-- Refresh de galeria em bulk a cada **5 s**, não a cada miniatura.
+- Refresh de galeria durante o prefetch em massa a cada **20 s** (`GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS`), não a cada miniatura. Fora disso, o agrupamento é **2 s**.
 - Com a galeria aberta e a lista parada, **2** miniaturas em paralelo (`GALLERY_IDLE_THUMB_PARALLEL`). Na rolagem ou com a foto aberta, **1** por vez.
-- Timeouts HTTP no Graph.
+- Timeouts HTTP no Graph e no Dropbox.
 
 ## Originais completos
 

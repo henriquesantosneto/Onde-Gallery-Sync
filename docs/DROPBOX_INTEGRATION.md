@@ -7,6 +7,8 @@ O Dropbox usa o mesmo motor da galeria: índice Room, miniaturas, recall do orig
 - Login OAuth com PKCE. O redirect cadastrado no app Dropbox é `onegallery://dropbox-auth`.
 - A chave pública entra no APK por `DROPBOX_APP_KEY` (`dropbox.properties`, `local.properties` ou variável de ambiente). Sem a chave, a tela de entrada avisa e o login não abre.
 - No console do Dropbox: acesso com escopos, cliente público ligado, e as permissões `account_info.read`, `files.metadata.read`, `files.content.read` e `files.content.write`.
+- App novo começa em desenvolvimento. Enquanto isso, só a conta que criou o app entra. Em **Settings → Development users**, **Enable additional users** libera até 500 contas. Com 50 contas ligadas, o Dropbox dá duas semanas para aprovar produção; depois disso, contas novas param de entrar até a aprovação.
+- `dropbox.properties` fica fora do Git. O exemplo está em `dropbox.properties.example`.
 - A pasta escolhida fica em `DropboxFolderPreferences`. O caminho vazio é a raiz da conta. O envio não cria `OneGallerySync/OneGallerySync`: se o caminho já tem essa pasta, ou se a pasta escolhida já se chama assim, o nome não se repete.
 - Se o app Dropbox for do tipo pasta do aplicativo, `path_display` pode vir como `/Apps/Nome/…`. A listagem, o explorador e o envio usam o caminho da API a partir da raiz liberada, sem repetir essa pasta.
 - No explorador, **Criar pasta** abre um nome (padrão `OneGallerySync`). Se a pasta já existir, o app entra nela. Depois **Usar esta pasta** grava essa pasta como raiz do sync. As subpastas abrem pelo nome dentro da pasta atual.
@@ -37,3 +39,6 @@ O Dropbox usa o mesmo motor da galeria: índice Room, miniaturas, recall do orig
 | Hash | `data/dropbox/DropboxContentHash.kt` |
 | Backend | `data/cloud/DropboxCloudBackend.kt` |
 | Entrada e pasta | `ui/dropbox/` |
+| Preferências da pasta | `data/dropbox/DropboxFolderPreferences.kt` |
+| Caminho da API | `data/dropbox/DropboxPaths.kt` |
+| Chave do app | `data/dropbox/DropboxAppConfig.kt` |

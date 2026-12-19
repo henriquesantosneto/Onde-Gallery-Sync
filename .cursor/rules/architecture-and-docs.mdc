@@ -1,11 +1,11 @@
 ---
-description: Antes de alterar sync, galeria, OneDrive ou background, consultar docs e invariantes do projeto.
+description: Antes de alterar sync, galeria, OneDrive, Dropbox ou background, consultar docs e invariantes do projeto.
 alwaysApply: true
 ---
 
 # Arquitetura OneGallery Sync — obrigatório para a IA
 
-## Antes de editar Kotlin deste repo
+## Antes de editar Kotlin deste repo (sync, galeria, OneDrive, Dropbox ou background)
 
 1. Ler **[AGENTS.md](../../AGENTS.md)** (raiz) e **[docs/AI_AGENT_GUIDE.md](../../docs/AI_AGENT_GUIDE.md)**.
 2. Usar **[docs/CODE_MAP.md](../../docs/CODE_MAP.md)** para achar o arquivo certo (não criar pipeline paralelo).
@@ -13,7 +13,7 @@ alwaysApply: true
 
 ## Invariantes (não violar)
 
-- Galeria lista a partir de **`sync_metadata` (Room)** via `GalleryViewModel`, não MediaStore/Graph direto.
+- Galeria lista a partir de **`sync_metadata` (Room)** via `GalleryViewModel`, não MediaStore, Graph ou Dropbox direto.
 - Cloud-only na grade: **`GalleryBrowseVisibility`** exige miniatura em cache.
 - **`longTaskMutex`**: um sync longo; respeitar deferrals (`shouldDeferAutomaticBidirectionalSync`, `shouldDeferBackgroundSyncByTime`).
 - Progresso paralelo: **`activeSyncItemsBacking`** no `SyncCoordinator` — não mutar `activeItems` do StateFlow a partir de IO lendo `_state`.

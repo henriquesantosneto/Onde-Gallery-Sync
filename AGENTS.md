@@ -1,6 +1,6 @@
 # Instruções para agentes de IA (Cursor, Cloud Agent, etc.)
 
-Este repositório **OneGallery Sync** tem documentação pensada para humanos e para IA. Antes de alterar sync, galeria, background ou OneDrive, **leia e siga** os documentos abaixo — não improvise arquitetura paralela.
+Este repositório **OneGallery Sync** tem documentação pensada para humanos e para IA. Antes de alterar sync, galeria, background, OneDrive ou Dropbox, **leia e siga** os documentos abaixo — não improvise arquitetura paralela.
 
 ## Leitura obrigatória (ordem)
 
@@ -21,7 +21,7 @@ Este repositório **OneGallery Sync** tem documentação pensada para humanos e 
 | 4 | Um sync longo por vez: **`longTaskMutex`**; não iniciar segundo `runBidirectionalSync` concorrente. |
 | 5 | **`activeItems`** de progresso: usar **`activeSyncItemsBacking`**, nunca ler/escrever `_state.activeItems` a partir de threads IO para upsert/remove. |
 | 6 | Background sync: respeitar **`shouldDeferBackgroundSyncByTime`**, **`shouldDeferAutomaticBidirectionalSync`**, supressão do **MediaLibraryChangeWatcher** durante sync/release. |
-| 7 | Modo nuvem: ramificar por **`SyncMode`** nos métodos delegados do coordinator (list/upload/download/delete). |
+| 7 | Modo nuvem: ramificar por **`SyncMode`** nos métodos delegados do coordinator (list/upload/download/delete). OneDrive Graph e Dropbox passam pelo `CloudSyncBackendRegistry`. |
 | 8 | Não duplicar gatilho de auto-sync no app start (`OneGalleryApp` vs `GalleryViewModel` — um caminho só). |
 | 9 | APK/release: regra **[.cursor/rules/apk-on-sim.mdc](.cursor/rules/apk-on-sim.mdc)** — não publicar sem **Sim** explícito do usuário. |
 
@@ -51,4 +51,4 @@ Entender pedido → AI_AGENT_GUIDE (roteiro) → CODE_MAP (arquivos)
 ./gradlew :app:assembleDebug
 ```
 
-MSAL: `msal.properties` (ver `docs/BUILTIN_MSAL.md`).
+MSAL: `msal.properties` (ver `docs/BUILTIN_MSAL.md`). Dropbox: `dropbox.properties` (ver `docs/DROPBOX_INTEGRATION.md`). Não commitar esses arquivos.

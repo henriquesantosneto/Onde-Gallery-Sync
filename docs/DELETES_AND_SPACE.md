@@ -19,7 +19,7 @@ Sem esse acesso, cada lote de exclusão ainda exige confirmação do Android —
 3. Item aparece em **Sync → aguardando confirmação** (e fluxos de diálogo no detalhe/grade).
 4. `resolvePendingDelete` executa:
    - Remoção MediaStore (com `MediaDeleteRequestRouter` / intent sender em Android 11+)
-   - `deleteRemoteItem` no Graph ou SAF/espelho
+   - exclusão remota no OneDrive (Graph, SAF ou espelho) ou no Dropbox, conforme o `SyncMode`
 5. Linha removida ou estado limpo.
 
 ## Exclusão imediata
@@ -44,7 +44,7 @@ Quando o usuário (ou política automática) remove a cópia no aparelho mas man
 
 - Preferência: dias sem abrir o item (`DEFAULT_LOCAL_IDLE_RELEASE_DAYS` = 90, faixa 1–180).
 - `runAutoReleaseIfNeeded()` na Application quando app volta ao foreground.
-- Só se `autoFreeLocalSpaceWhenSynced` ligado.
+- A liberação logo após o sync usa `autoFreeLocalSpaceWhenSynced` (padrão ligado). A liberação por dias sem abrir usa `autoFreeLocalSpaceWhenIdle` (padrão desligado) e `localCopyIdleReleaseDays`.
 
 ### Após release
 

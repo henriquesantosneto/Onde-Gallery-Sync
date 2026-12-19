@@ -8,8 +8,8 @@
 
 ## Configuração Dropbox
 
-1. Copiar `dropbox.properties.example` → `dropbox.properties`
-2. Preencher `DROPBOX_APP_KEY`
+1. Copiar `dropbox.properties.example` → `dropbox.properties` (o arquivo não entra no Git)
+2. Preencher `DROPBOX_APP_KEY`. Também vale `local.properties` ou a variável de ambiente `DROPBOX_APP_KEY`
 3. Cadastrar o redirect `onegallery://dropbox-auth` — ver [DROPBOX_INTEGRATION.md](DROPBOX_INTEGRATION.md)
 
 ## Configuração MSAL (obrigatório para Graph)
@@ -41,6 +41,7 @@ APK debug: `app/build/outputs/apk/debug/app-debug.apk`
 ├── releases/                                # APK publicado + LEIA-ME
 ├── keystore/
 ├── msal.properties.example
+├── dropbox.properties.example
 └── README.md
 ```
 
@@ -52,6 +53,8 @@ APK debug: `app/build/outputs/apk/debug/app-debug.apk`
 | `data.local` | MediaStore, cache, geo, delete |
 | `data.local.db` | Room |
 | `data.onedrive` | Graph, SAF, mirror |
+| `data.dropbox` | Login, pasta e API Dropbox |
+| `data.cloud` | Contrato comum e escolha do provedor |
 | `auth` | MSAL |
 | `worker` | WorkManager |
 | `ui.*` | Compose |
@@ -71,15 +74,17 @@ Automatiza release debug interna:
 Checklist manual sugerido:
 
 - [ ] Permissões de mídia + (opcional) localização de mídia
-- [ ] Login Graph + escolha de pasta
-- [ ] Sync completo + aba Sync (fases e barras)
+- [ ] Login OneDrive ou Dropbox + escolha de pasta
+- [ ] Sync completo + tela Sync (fases, fila e barras). Com Dropbox, o status diz Dropbox
+- [ ] Arquivo só no aparelho sobe para a pasta escolhida
+- [ ] Regra de bateria: no limite, sem carregar, o sync para; com carregador, segue
 - [ ] Item cloud-only aparece após miniatura
 - [ ] Download original no detalhe
 - [ ] Exclusão com confirmação
 - [ ] Boot / rede / import WhatsApp dispara sync (sem loop)
 - [ ] Só Wi‑Fi respeitado
 
-Não há suite de testes instrumentados extensa no repositório — validação é principalmente em dispositivo real (Samsung/Android 13+).
+Há testes unitários em `app/src/test` (`./gradlew :app:testDebugUnitTest`). A validação de login, sync e galeria continua no aparelho.
 
 ## ProGuard
 

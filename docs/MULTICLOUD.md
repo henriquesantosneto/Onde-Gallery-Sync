@@ -1,23 +1,14 @@
-# Multicloud — plano e estado
+# Multicloud
 
-## Modelo de produto
+## Modelo
 
-- **Um provedor ativo por instalação:** OneDrive (Graph) **ou** Dropbox.
-- Mesmo motor: galeria, Room, sync, recall, liberar espaço, mapa, background.
-- Modos legados OneDrive (SAF, espelho `Pictures/`) permanecem fora do contrato API até eventual remoção.
+- **Um provedor ativo por aparelho:** OneDrive (Graph) **ou** Dropbox.
+- O mesmo motor serve galeria, Room, sync, recall, liberar espaço, mapa e segundo plano.
+- Os modos antigos do OneDrive (SAF e espelho `Pictures/OneGallerySync`) ficam fora do contrato de API.
 
-## Fases
+A entrada é um caminho só: **Conectar nuvem** ou **Reconfigurar nuvem**, depois OneDrive, Dropbox ou só galeria local. Detalhes de tela em [UI_NAVIGATION.md](UI_NAVIGATION.md).
 
-| Fase | Conteúdo | Estado |
-|------|----------|--------|
-| **1** | `CloudSyncBackend`, `RemoteCloudFile`, adapter Graph | **Em curso** — list/upload/download/delete via backend |
-| **2** | `DropboxBackend` (OAuth PKCE, cursor, content_hash) | Implementado |
-| **3** | UX escolher provedor + pasta | Um caminho só: escolher a nuvem e reconfigurar em Ajustes |
-| **4** | Paridade completa no coordinator (menos `when (syncMode)`) | Pendente |
-| **5** | App Console Dropbox, rate limits | Pendente |
-| **6** | Room: `cloudProvider` + `remoteItemId` (migração) | Pendente |
-
-## Fase 1 — ficheiros
+## O que já está no código
 
 | Peça | Caminho |
 |------|---------|
@@ -26,16 +17,19 @@
 | OneDrive Graph | `data/cloud/OneDriveGraphCloudBackend.kt` |
 | Dropbox | `data/cloud/DropboxCloudBackend.kt`, `data/dropbox/` |
 | Seleção | `data/cloud/CloudSyncBackendRegistry.kt` |
-| Preferência | `SyncPreferences.cloudProvider` (`ONEDRIVE` default) |
+| Preferência | `SyncPreferences.syncMode` e `SyncPreferences.cloudProvider` |
 
-O `SyncCoordinator` usa o registry em **ONEDRIVE_GRAPH** e **DROPBOX** para listagem, upload, download e delete. Miniatura, GPS, data e escolha de pasta do Dropbox ficam em `DropboxRepository`.
+Em `ONEDRIVE_GRAPH` e `DROPBOX`, o `SyncCoordinator` usa o registry para listar, enviar, baixar e excluir. Miniatura, GPS, data e escolha de pasta do Dropbox ficam em `DropboxRepository`.
 
-## Paridade alvo (Graph hoje = referência)
+O campo Room `oneDriveItemId` guarda o id da nuvem ativa, Graph ou Dropbox. `localQuickXorHash` e `remoteQuickXorHash` guardam QuickXorHash no OneDrive e `content_hash` no Dropbox.
 
-Conta → pasta de sync → delta/cursor → upload paralelo → só miniatura no sync → original no recall → hash+tamanho → liberar espaço → background.
+## Paridade
 
-Dropbox: `content_hash` + cursor `list_folder`, sem quickXorHash.
+Conta → pasta de sync → delta ou cursor → envio paralelo → só miniatura no sync → original no recall → hash e tamanho → liberar espaço → segundo plano.
 
-## Próximo passo natural (Fase 2)
+- OneDrive Graph: delta e QuickXorHash. Envio simples até 4 MiB.
+- Dropbox: cursor de `files/list_folder` e `content_hash`. Envio simples até 8 MiB. A data entra no índice em segundos.
 
-O login do Dropbox precisa da chave do app em `dropbox.properties`. Detalhes em [DROPBOX_INTEGRATION.md](DROPBOX_INTEGRATION.md).
+Trocar de provedor ou de pasta recria o índice e força uma listagem completa. Arquivo que ficou só no aparelho volta para a fila de envio.
+
+A chave do Dropbox fica em `dropbox.properties`. Ver [DROPBOX_INTEGRATION.md](DROPBOX_INTEGRATION.md).

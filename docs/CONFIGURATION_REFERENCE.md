@@ -1,84 +1,104 @@
 # Referência de configuração e constantes
 
-Valores implementados no código (podem mudar entre versões; conferir fonte se divergir).
+Valores implementados no código. A versão atual do app está em `app/build.gradle.kts`.
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName`, `versionCode` (ex.: 0.8.211 / 263).
+Em `app/build.gradle.kts`: `versionName` **0.8.535**, `versionCode` **562**.
 
 ## SyncCoordinator
 
 | Constante | Valor | Descrição |
 |-----------|-------|-----------|
-| `GALLERY_METADATA_DEBOUNCE_MS` | 450 | Debounce do Flow Room → UI |
-| `GALLERY_DISPLAY_REFRESH_COALESCE_MS` | 5000 | Refresh galeria durante prefetch bulk |
+| `GALLERY_METADATA_DEBOUNCE_MS` | 450 | Debounce do Flow Room → UI, fora do sync |
+| `GALLERY_METADATA_DEBOUNCE_DURING_SYNC_MS` | 4 000 | Debounce da grade enquanto o sync grava o índice |
+| `GALLERY_METADATA_DEBOUNCE_DURING_PREFETCH_MS` | 20 000 | Debounce da grade durante prefetch em massa |
+| `GALLERY_DISPLAY_REFRESH_COALESCE_MS` | 2 000 | Refresh da galeria fora do prefetch em massa |
+| `GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS` | 20 000 | Refresh da galeria durante prefetch em massa |
 | `ALBUM_COVER_REVISION_COALESCE_MS` | 280 | Agrupar revisões de capa |
-| `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` | 280 | Throttle barras de transferência |
-| `PARALLEL_UPLOADS` | 3 | Uploads Graph simultâneos |
+| `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` | 280 | Throttle das barras de transferência |
+| `RUN_QUEUE_UI_COALESCE_MS` | 250 | Publicação da fila na tela Sync |
+| `PARALLEL_UPLOADS` | 5 | Envios simultâneos |
+| `UPLOAD_SINGLE_FILE_TIMEOUT_MS` | 45 min | Tempo máximo de um envio |
 | `PARALLEL_THUMBNAILS` | 8 | Miniaturas simultâneas fora da galeria |
-| `GALLERY_IDLE_THUMB_PARALLEL` | 2 | Miniaturas simultâneas com a galeria aberta e a lista parada |
+| `PARALLEL_THUMBNAILS_FOREGROUND_IDLE` | 6 | Miniaturas com o app aberto, se o modo econômico estiver ativo |
+| `GALLERY_IDLE_THUMB_PARALLEL` | 2 | Miniaturas com a galeria aberta e a lista parada |
+| `PARALLEL_GPS_BACKFILL` | 5 | Leituras de GPS em paralelo |
+| `PARALLEL_CLOUD_ONLY_REGISTER` | 8 | Registro simultâneo de itens só na nuvem |
 | sessão da grade | 2/3 do large heap, 128–384 MB, reserva 160 MB | Miniaturas residentes na memória da grade |
-| `ROOM_UPSERT_CHUNK` | 64 | Upsert em lote Room |
-| `THUMB_CACHE_MAX_SIDE_PX` | 1280 | Lado máx. miniatura local |
-| `THUMB_CACHE_JPEG_QUALITY` | 88 | Qualidade JPEG thumb |
+| `ROOM_UPSERT_CHUNK` | 64 | Upsert em lote no Room |
+| `THUMB_CACHE_MAX_SIDE_PX` | 1280 | Lado máximo da miniatura local |
+| `THUMB_CACHE_JPEG_QUALITY` | 88 | Qualidade JPEG da miniatura |
 | `THUMB_PREFETCH_BATCH` | 512 | Itens por leva de miniatura |
-| `LOCAL_PASS_CAP` | 1200 | Fotos/vídeos locais na leva de miniaturas depois que o status do sync solta |
+| `LOCAL_PASS_CAP` | 1 200 | Fotos e vídeos locais na leva depois que o status do sync solta |
 | `REMOTE_PASS_CAP` | 400 | Itens só na nuvem nessa mesma leva |
 | `THUMB_BACKGROUND_MAX_TOTAL_PER_PASS` | 800 | Continuação curta, com preparar miniaturas desligado |
-| `THUMB_PREPARE_GALLERY_MAX_PER_PASS` | 2000 | Leva enquanto prepara todas as miniaturas da galeria |
-| `GPS_BACKFILL_ROUNDS` | 8 | Passagens GPS |
-| `GPS_LOCAL_BATCH` / `GPS_CLOUD_BATCH` | 500 | Probes por passagem |
-| `PARALLEL_GPS_BACKFILL` | 3 | Análises EXIF/GPS em paralelo por passagem |
-| `LOCAL_ACCESS_WRITE_THROTTLE_MS` | 60000 | Throttle gravações MediaStore |
+| `THUMB_BACKGROUND_CONTINUE_PASSES` | 6 | Passagens curtas dessa continuação |
+| `THUMB_PREPARE_GALLERY_MAX_PER_PASS` | 2 000 | Leva enquanto prepara todas as miniaturas da galeria |
+| `THUMB_RUN_QUEUE_UI_CAP` | 48 | Linhas de miniatura visíveis na fila da tela Sync |
+| `GPS_BACKFILL_ROUNDS` | 8 | Passagens curtas de GPS |
+| `GPS_BACKFILL_MANUAL_ROUNDS` | 48 | Passagens da reindexação manual de GPS |
+| `GPS_LOCAL_BATCH` / `GPS_CLOUD_BATCH` | 500 | Leituras por passagem |
+| `LOCAL_ACCESS_WRITE_THROTTLE_MS` | 60 000 | Intervalo mínimo entre gravações de acesso no MediaStore |
 
-Tolerância de timestamp na reconciliação: **2 s** (privado no coordinator).
+Tolerância de timestamp na reconciliação: **2 s**. As datas do índice ficam em segundos.
 
 ## SyncPreferences
 
 | Constante | Valor | Descrição |
 |-----------|-------|-----------|
-| `CANCEL_COOLDOWN_MS` | 10 min | Após cancelar sync manual |
+| `CANCEL_COOLDOWN_MS` | 10 min | Depois de cancelar um sync manual |
 | `AUTO_BIDIRECTIONAL_MIN_INTERVAL_MS` | 12 min | Entre syncs automáticos |
-| `MEDIA_LIBRARY_SUPPRESS_DURING_SYNC_MS` | 15 min | Watcher off durante sync |
-| `MEDIA_LIBRARY_SUPPRESS_AFTER_LOCAL_RELEASE_MS` | 10 min | Watcher off após release |
-| `DEFAULT_LOCAL_IDLE_RELEASE_DAYS` | 90 | Padrão auto-release (1–180) |
+| `AUTO_BIDIRECTIONAL_UPLOAD_RETRY_MS` | 3 min | Intervalo menor quando ainda há envio ou download pendente |
+| `MEDIA_LIBRARY_SUPPRESS_DURING_SYNC_MS` | 15 min | Watcher desligado durante o sync |
+| `MEDIA_LIBRARY_SUPPRESS_AFTER_LOCAL_RELEASE_MS` | 10 min | Watcher desligado depois de liberar espaço |
+| `DEFAULT_LOCAL_IDLE_RELEASE_DAYS` | 90 | Padrão da liberação automática (1–180) |
 | `SYNC_MIN_BATTERY_PERCENT` | 30 | Padrão do limite. Ajustável de 5 a 80 em `pauseSyncBatteryPercent` |
 | `pauseSyncOnLowBattery` | ligado | Desligado, o sync ignora o nível da bateria |
 
-Chaves booleanas comuns: `wifiOnly`, `pauseSyncOnLowBattery`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `autoFreeLocalSpaceWhenSynced`, `aggressiveThumbnailPrefetch` (preparar miniaturas da galeria, padrão ligado), pausa automática.
+Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `syncMode`, `cloudProvider`, `autoFreeLocalSpaceWhenSynced`, `autoFreeLocalSpaceWhenIdle`, `aggressiveThumbnailPrefetch` (preparar miniaturas da galeria, padrão ligado).
 
 ## Background
 
 | Origem | Valor |
 |--------|-------|
-| WorkManager periodic | 15 min |
-| `enqueueSyncSoon` default delay | 30 s |
+| WorkManager periódico | 15 min |
+| `enqueueSyncSoon` delay padrão | 30 s |
 | Rede (Application) | ~25 s |
 | Boot | 90 s |
 | MediaStore debounce | 8 s |
-| MediaStore → sync delay | 45 s |
+| MediaStore → sync delay | 30 s |
+| Bateria liberada de novo | sync em 5 s |
 
-## OneDriveRepository / Graph
+## OneDrive Graph
 
 | Constante | Valor |
 |-----------|-------|
-| `FULL_REMOTE_LISTING_INTERVAL_MS` | 24 h, sem disparar a listagem. A varredura completa fica para a primeira vez, marcador inválido, contagem diferente ou item do delta sem caminho |
+| `FULL_REMOTE_LISTING_INTERVAL_MS` | 24 h, sem disparar a listagem sozinho. A varredura completa fica para a primeira vez, marcador inválido, contagem diferente ou item do delta sem caminho |
 | `PARENT_WALK_MAX_DEPTH` | 48 |
 | `EXIF_PROBE_BYTES` | 512 KiB |
 | `STREAM_BUFFER_BYTES` | 64 KiB |
 | OkHttp connect / read / call | 30 s / 90 s / 120 s |
+| `SIMPLE_UPLOAD_MAX_BYTES` | 4 MiB |
+| Fragmento da sessão de upload | 3,125 MiB (`320 KiB × 10`) |
 
-## GraphResumableTransfer
+## Dropbox
 
 | Constante | Valor |
 |-----------|-------|
-| `SIMPLE_UPLOAD_MAX_BYTES` | 4 MiB |
+| Envio simples | até 8 MiB |
+| Bloco da sessão de upload | 8 MiB |
+| `EXIF_PROBE_BYTES` | 512 KiB |
+| OkHttp connect / read / write / call | 30 s / 90 s / 90 s / 120 s |
+| Redirect | `onegallery://dropbox-auth` |
+| Chave | `DROPBOX_APP_KEY` em variável de ambiente, `dropbox.properties` ou `local.properties` |
 
 ## Room UI
 
 | Limite | Valor |
 |--------|-------|
 | Fila pendente observada | LIMIT **200** |
+| Itens com atenção na tela Sync | LIMIT **25** na consulta curta; a tela também usa a contagem do índice |
 
 ## Outros
 
@@ -86,6 +106,7 @@ Chaves booleanas comuns: `wifiOnly`, `pauseSyncOnLowBattery`, `backgroundSyncAlw
 |------------|-----------|
 | VideoThumbnailHelper | MAX_EDGE 512 px |
 | MapMarkerBitmapCache | MAX_ENTRIES 512 |
+| AlbumCoverBitmapCache | MAX_ENTRIES 400 |
 
 ## Capacidade
 

@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Manter o índice `sync_metadata` alinhado com MediaStore e OneDrive **sem exigir que o app esteja aberto**, respeitando Wi‑Fi, pausa manual e anti-loop.
+Manter o índice `sync_metadata` alinhado com o MediaStore e com a nuvem ativa (OneDrive ou Dropbox) **sem exigir que o app esteja aberto**, respeitando Wi‑Fi, bateria, pausa manual e anti-loop.
 
 ## Componentes
 
@@ -13,7 +13,8 @@ Manter o índice `sync_metadata` alinhado com MediaStore e OneDrive **sem exigir
 | Boot | `sync/BootCompletedReceiver.kt` | Após boot/update, sync ~90 s depois |
 | MediaStore | `sync/MediaLibraryChangeWatcher.kt` | ContentObserver imagens/vídeos |
 | Rede | `OneGalleryApplication.registerWifiSyncNetworkGuard` | Callback de rede padrão |
-| Foreground | `sync/SyncForegroundService.kt` + `SyncForegroundGuard` | Notificação durante sync longo |
+| Bateria | `OneGalleryApplication.registerBatterySyncGuard` | `ACTION_BATTERY_CHANGED`; ao sair do bloqueio, agenda sync em 5 s |
+| Foreground | `sync/SyncForegroundService.kt` + `SyncForegroundGuard` | Notificação durante sync longo. O texto diz Dropbox ou OneDrive conforme o provedor |
 
 ## WorkManager
 
@@ -52,7 +53,7 @@ Manter o índice `sync_metadata` alinhado com MediaStore e OneDrive **sem exigir
 
 - Observa URIs de imagens e vídeos no MediaStore.
 - **Debounce:** 8 s (`DEBOUNCE_MS`) antes de reagir.
-- Enfileira sync com delay **30 s** (`LIBRARY_CHANGE_DELAY_SEC`) para agrupar imports (WhatsApp, câmera).
+- Enfileira sync com delay **30 s** (`LIBRARY_CHANGE_DELAY_SEC`) para agrupar imports (WhatsApp, câmera). O `enqueueSyncSoon` padrão, usado por outros gatilhos, também é 30 s.
 - **Suprimido** enquanto sync está rodando e por janelas após sync / liberação de espaço (evita ciclo infinito).
 
 ## Callback de rede (`OneGalleryApplication`)

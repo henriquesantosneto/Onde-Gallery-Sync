@@ -35,7 +35,7 @@ flowchart TD
 
 ### 1. Preparação (`PREPARING`)
 
-- Verifica modo configurado (`SyncMode`), sessão Graph (se aplicável), rede, política **só Wi‑Fi** e a regra de bateria (ligada por padrão, **30%**, ajustável nos Ajustes; não vale com o carregador ligado).
+- Verifica modo configurado (`SyncMode`), sessão da nuvem ativa (Graph ou Dropbox), rede, política **só Wi‑Fi** e a regra de bateria (ligada por padrão, **30%**, ajustável nos Ajustes; com o carregador ligado o sync segue).
 - `SyncForegroundGuard` inicia notificação / `SyncForegroundService` durante trabalho longo.
 - Flush de exclusões legadas pendentes, rebuild de índice se a pasta raiz na nuvem mudou.
 
@@ -64,10 +64,10 @@ Para cada linha local indexada:
 - Se existe remoto → compara timestamp (tolerância ~2 s), tamanho e o hash da nuvem ativa (**QuickXorHash** no OneDrive, **content_hash** no Dropbox).
 - Sync ocioso (delta vazio e aparelho estável) só pula a comparação se não houver arquivo local ainda sem confirmação na nuvem.
 - Nuvem mais nova → `PENDING_DOWNLOAD` ou placeholder (miniatura primeiro, original sob demanda).
-- Local mais novo → upload (resumável acima de 4 MiB no Graph).
+- Local mais novo → upload. No Graph, envio simples até 4 MiB e sessão acima disso. No Dropbox, envio simples até 8 MiB e sessão em blocos de 8 MiB.
 - Detecção de arquivo removido de um lado → `pendingDeleteTarget` (LOCAL / REMOTE / BOTH) **sem apagar até confirmação**.
 
-Uploads em lote: **`PARALLEL_UPLOADS = 3`**, com barras de progresso na aba Sync (`activeItems`).
+Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Sync (`activeItems`).
 
 ### 5. Registro só na nuvem (`REGISTERING_CLOUD_ONLY`)
 
@@ -88,9 +88,9 @@ Uploads em lote: **`PARALLEL_UPLOADS = 3`**, com barras de progresso na aba Sync
 1. Exclusões já confirmadas que ainda estavam na fila são aplicadas.
 2. A leva curta de miniaturas (fotos locais, vídeos locais, nuvem, capas) e a contagem do que falta seguem em segundo plano. O índice grande não segura o status.
 3. **`backfillMissingCaptureTimes`**: ordenação por data de captura, também depois do status livre.
-4. GPS (EXIF local + probe na nuvem) só na ação **indexar GPS**, em levas limitadas.
+4. O sync já lê o GPS local na indexação, quando o item ainda não tem coordenadas. A leitura de GPS nos arquivos da nuvem fica em `refreshPhotoLocations` (`BACKFILL_GPS`, até 48 passagens). A tela Sync hoje não mostra um botão separado para essa leitura; o texto de fim de sync ainda cita “indexar GPS”.
 
-## UI de progresso (aba Sync)
+## UI de progresso (tela Sync)
 
 - **`activityHeadline` / `activityDetail`**: texto principal da fase. Enquanto o sync está ocupado, a tela não volta para “Pronto para sincronizar.” O nome da nuvem nesses textos e na notificação é o provedor em uso: Dropbox ou OneDrive.
 - Se as miniaturas ainda seguram o mutex, o status diz que está aguardando e o sync começa quando essa etapa solta.
@@ -108,10 +108,10 @@ Uploads em lote: **`PARALLEL_UPLOADS = 3`**, com barras de progresso na aba Sync
 | Recurso | Regra |
 |---------|--------|
 | `longTaskMutex` | Um sync completo ou enrichment longo por vez |
-| `PARALLEL_UPLOADS` | 3 uploads Graph simultâneos |
-| `PARALLEL_THUMBNAILS` | 3 downloads/gerações de miniatura simultâneos |
+| `PARALLEL_UPLOADS` | 5 envios simultâneos |
+| `PARALLEL_THUMBNAILS` | 8 miniaturas simultâneas fora da galeria |
 | `galleryMetadata` | Flow Room com debounce 450 ms para não recomputar UI a cada upsert |
 
 ## Flag de capacidade
 
-`SyncCapability.bidirectionalSyncEnabled = true` — sync bidirecional está ligado no código; o comportamento real ainda depende de permissões, conta Microsoft e volume de mídia no dispositivo.
+`SyncCapability.bidirectionalSyncEnabled = true`. O sync ainda depende de permissões, da conta OneDrive ou Dropbox e do volume de mídia no aparelho.

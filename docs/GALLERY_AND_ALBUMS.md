@@ -30,7 +30,7 @@ Isso evita células vazias enquanto o prefetch baixa miniaturas.
 Quando o pós-sync baixa milhares de miniaturas:
 
 - **`notifyGalleryDisplayRefresh()`** imediato fora do bulk.
-- **Dentro do bulk:** refresh da galeria **coalescido a cada 5 s** (`GALLERY_DISPLAY_REFRESH_COALESCE_MS`).
+- **Dentro do bulk:** refresh da galeria **coalescido a cada 20 s** (`GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS`). Fora do prefetch, o agrupamento é **2 s** (`GALLERY_DISPLAY_REFRESH_COALESCE_MS`).
 - **Capas de álbum:** revisão por caminho com debounce **280 ms** (`scheduleAlbumCoverRevisionForPath`).
 
 Ao terminar uma leva de prefetch, refresh final + `flushPendingAlbumCoverRevisions`.
@@ -54,7 +54,7 @@ Ao trazer um arquivo da nuvem, `SyncPaths.galleryFolderFromCanonicalForImport` g
 ## Álbuns do usuário
 
 - CRUD via `SyncCoordinator` + `UserAlbumEntity`.
-- **Mover** fotos entre álbuns altera só `userAlbumName` — **não move** arquivo no OneDrive.
+- **Mover** fotos entre álbuns altera só `userAlbumName` — **não move** o arquivo na nuvem.
 
 ## Abrir o app
 

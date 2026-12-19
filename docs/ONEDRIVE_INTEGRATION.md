@@ -1,6 +1,6 @@
 # Integração OneDrive
 
-Quatro modos em `SyncMode` (`sync/SyncMode.kt`). O coordinator delega listagem, upload, download e delete conforme o modo ativo em `SyncPreferences`.
+`SyncMode` (`sync/SyncMode.kt`) inclui os modos OneDrive abaixo e também `DROPBOX`. O coordinator delega listagem, upload, download e delete conforme o modo ativo. Dropbox está em [DROPBOX_INTEGRATION.md](DROPBOX_INTEGRATION.md).
 
 ## Comparativo
 

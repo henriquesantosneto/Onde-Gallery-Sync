@@ -39,9 +39,10 @@ Após setup: **três abas** (`MainTab`: Galeria, Álbuns, Ajustes).
 | Rota | Destino |
 |------|---------|
 | `settings/sync` | `SyncStatusScreen` (entrada em Ajustes → item **Sync**; barra de progresso no item enquanto roda) |
-| `albums/browse` | `GalleryScreen` filtrada por álbum (tab Álbuns permanece selecionada) |
+| `albums/browse/folder/{folderKey}` | `GalleryScreen` filtrada por pasta (a aba Álbuns permanece selecionada) |
+| `albums/browse/place/{placeKey}/{placeTitle}` | `GalleryScreen` filtrada por lugar |
 | `places_map` | `PlacesMapScreen` |
-| `media/{encodedPath}` | `MediaDetailScreen` (path URL-encoded) |
+| foto aberta | `MediaDetailScreen` sobre a grade, sem rota própria no NavHost |
 
 Helpers em `OneGalleryApp.kt`: `openGalleryTab`, `openAlbumsTab`, `openMainTab`, handlers de Back para modos de seleção.
 
@@ -52,11 +53,12 @@ Helpers em `OneGalleryApp.kt`: `openGalleryTab`, `openAlbumsTab`, `openMainTab`,
 - **Transferências em paralelo:** lista `activeItems` com `SyncActiveTransferRow` + barra de progresso.
 - Fila: `runQueue` durante sync ou `syncQueue` do Room quando idle.
 - Estatísticas derivadas de metadata (problemas, pendentes).
-- Botões: sincronizar agora, limpar erros, confirmar exclusões.
+- Botões: **Sincronizar agora**, **Parar** enquanto o sync roda, limpar avisos antigos, confirmar exclusões.
 
 ## SettingsScreen
 
-- Uma seção **Nuvem** mostra o provedor, a conta e a pasta atuais. **Configurar nuvem** ou **Reconfigurar nuvem** abre `CloudConnectionScreen` (OneDrive, Dropbox ou só galeria local). Voltar do login ou da pasta retorna a essa escolha. Sair da conta aparece só para o provedor em uso. Também: Wi‑Fi only, background, liberar espaço e diagnóstico.
+- Uma seção **Nuvem** mostra o provedor, a conta e a pasta atuais. **Configurar nuvem** ou **Reconfigurar nuvem** abre `CloudConnectionScreen` (OneDrive, Dropbox ou só galeria local). Voltar do login ou da pasta retorna a essa escolha. Sair da conta aparece só para o provedor em uso.
+- Também: **Só Wi‑Fi**, **Sync em segundo plano**, **Pausar sync com bateria baixa** (percentual de 5 a 80, padrão 30), **Preparar miniaturas da galeria**, liberar espaço e diagnóstico.
 
 ## Tema
 

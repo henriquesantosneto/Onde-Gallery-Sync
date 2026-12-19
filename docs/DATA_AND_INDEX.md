@@ -4,12 +4,12 @@ A **fonte da verdade da UI** é a tabela Room `sync_metadata`, não o MediaStore
 
 ## Room
 
-- **Database:** `onegallery_sync.db`, versão **10** (`AppDatabase.kt`).
+- **Database:** `onegallery_sync.db`, versão **12** (`AppDatabase.kt`).
 - **Migração:** destructive fallback (reinstalação limpa em upgrade de schema).
 
 ### `SyncMetadataEntity`
 
-Chave primária: **`canonicalPath`** — caminho lógico estável que espelha a hierarquia no OneDrive (ex.: `Pictures/WhatsApp/IMG_….jpg`).
+Chave primária: **`canonicalPath`** — caminho lógico estável que espelha a hierarquia na pasta de sync (ex.: `DCIM/Camera/IMG_….jpg`).
 
 | Campo | Significado |
 |-------|-------------|
@@ -20,7 +20,8 @@ Chave primária: **`canonicalPath`** — caminho lógico estável que espelha a 
 | `oneDriveItemId` | Id do item na nuvem ativa (Graph ou Dropbox) |
 | `localModifiedAt` / `remoteModifiedAt` | Segundos epoch |
 | `capturedAtSeconds` | Data de captura (EXIF / DATE_TAKEN) |
-| `localQuickXorHash` / `remoteQuickXorHash` | Hash para decidir upload |
+| `localQuickXorHash` / `remoteQuickXorHash` | Hash para decidir upload: QuickXorHash no OneDrive, `content_hash` no Dropbox |
+| `localGalleryRelativePath` | Pasta original no MediaStore, usada ao devolver o arquivo para a galeria |
 | `localSizeBytes` / `remoteSizeBytes` | Tamanhos |
 | `cloudState` | Ver enum abaixo |
 | `cachedFilePath` | Original completo em cache local (se baixado) |
@@ -31,7 +32,7 @@ Chave primária: **`canonicalPath`** — caminho lógico estável que espelha a 
 | `localReleasedForSpace` | Usuário/sistema removeu cópia local de propósito |
 | `localLastAccessedAtMs` | Para liberação automática por inatividade |
 
-Índices: `cloudState`, `localMediaId`, `oneDriveItemId`.
+Índices: `cloudState`, `cloudState` + `pendingDeleteTarget`, `localMediaId`, `oneDriveItemId`.
 
 ### `UserAlbumEntity`
 
@@ -45,7 +46,8 @@ Chave primária: **`canonicalPath`** — caminho lógico estável que espelha a 
 ## Caminhos canônicos (`SyncPaths`)
 
 - Normalizam prefixos (`Pictures/`, DCIM, WhatsApp encurtado, etc.).
-- Raiz lógica na nuvem: pasta **`OneGallerySync/`** (`SyncPolicy.ONEDRIVE_MIRROR_ROOT`) no modo layout padrão; no Graph o usuário pode escolher **outra pasta raiz** (`GraphFolderPreferences`).
+- Raiz lógica: a pasta escolhida no OneDrive (`GraphFolderPreferences`) ou no Dropbox (`DropboxFolderPreferences`). No Dropbox, caminho vazio é a raiz liberada para o app.
+- `SyncPaths.collapseRepeatedMirrorFolder` evita `OneGallerySync/OneGallerySync` quando a pasta escolhida já tem esse nome.
 
 ## Estados na nuvem (`CloudSyncState`)
 
@@ -64,7 +66,7 @@ Chave primária: **`canonicalPath`** — caminho lógico estável que espelha a 
 |-------|-------------|
 | `NONE` | Sem exclusão pendente |
 | `LOCAL` | Propagar remoção no aparelho |
-| `REMOTE` | Propagar remoção no OneDrive |
+| `REMOTE` | Propagar remoção na nuvem ativa |
 | `BOTH` | Ambos |
 
 Nada é apagado até confirmação na UI (detalhe em [DELETES_AND_SPACE.md](DELETES_AND_SPACE.md)).
@@ -73,7 +75,7 @@ Nada é apagado até confirmação na UI (detalhe em [DELETES_AND_SPACE.md](DELE
 
 Diretórios sob cache do app:
 
-- **`cache/thumbs/`** — miniaturas JPEG derivadas ou baixadas do Graph.
+- **`cache/thumbs/`** — miniaturas JPEG derivadas no aparelho ou baixadas do OneDrive ou do Dropbox.
 - **`cache/originals/`** — cópias completas baixadas sob demanda.
 
 Commit atômico: arquivo staging → rename; callback `onThumbnailCommitted` avisa o coordinator.
@@ -81,7 +83,7 @@ Commit atômico: arquivo staging → rename; callback `onThumbnailCommitted` avi
 ## Fluxo de dados para a UI
 
 ```text
-MediaStore / Graph listing
+MediaStore / listagem da nuvem
         ↓
 SyncCoordinator (upsert, reconcile)
         ↓
