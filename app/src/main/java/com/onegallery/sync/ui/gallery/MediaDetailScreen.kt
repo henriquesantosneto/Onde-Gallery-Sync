@@ -62,7 +62,7 @@ fun MediaDetailScreen(
     viewModel: GalleryViewModel,
     syncCoordinator: SyncCoordinator,
     mediaCacheRepository: MediaCacheRepository,
-    onBack: () -> Unit,
+    onBack: (String) -> Unit,
     openingPreview: android.graphics.Bitmap? = null,
     onOpenPlacesMap: (latitude: Double, longitude: Double) -> Unit = { _, _ -> },
 ) {
@@ -103,14 +103,14 @@ fun MediaDetailScreen(
             if (viewModel.detailSessionItems(initialCanonicalPath).isEmpty() &&
                 viewModel.state.value.libraryItems.isEmpty()
             ) {
-                onBack()
+                onBack(initialCanonicalPath)
             }
         }
         return
     }
 
     LaunchedEffect(contextItems.isEmpty(), sessionItems.isNotEmpty()) {
-        if (sessionItems.isNotEmpty() && contextItems.isEmpty()) onBack()
+        if (sessionItems.isNotEmpty() && contextItems.isEmpty()) onBack(initialCanonicalPath)
     }
     val itemsByPath = remember(contextItems) {
         contextItems.associateBy { it.canonicalPath }
@@ -169,7 +169,7 @@ fun MediaDetailScreen(
 
     fun leaveDetail() {
         viewModel.notifyLocalDisplayChanged()
-        onBack()
+        onBack(currentPath ?: initialCanonicalPath)
     }
 
     val filmstripItems = remember(pagerPaths, itemsByPath, contextItems) {

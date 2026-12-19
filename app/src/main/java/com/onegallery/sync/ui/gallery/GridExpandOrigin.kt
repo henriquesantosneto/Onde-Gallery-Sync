@@ -54,6 +54,14 @@ internal object GridOpenBitmapPin {
     }
 }
 
+/** A grade aberta responde onde está o quadrado da foto, para abrir e fechar animando. */
+internal object GalleryGridExpandHost {
+    var view: GalleryBlitGridView? = null
+
+    fun originForVisiblePath(path: String): GridExpandOrigin? =
+        view?.visibleExpandOrigin(path)
+}
+
 internal fun releaseGridExpandBitmap(origin: GridExpandOrigin?) {
     val bitmap = origin?.bitmap ?: return
     if (bitmap.isRecycled) return

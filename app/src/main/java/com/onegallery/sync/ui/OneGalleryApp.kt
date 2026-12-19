@@ -66,6 +66,7 @@ import com.onegallery.sync.ui.gallery.GalleryScreen
 import com.onegallery.sync.ui.gallery.GalleryPreferences
 import com.onegallery.sync.ui.gallery.GalleryViewModel
 import com.onegallery.sync.ui.gallery.GalleryViewModelFactory
+import com.onegallery.sync.ui.gallery.GalleryGridExpandHost
 import com.onegallery.sync.ui.gallery.GridCellExpandOverlay
 import com.onegallery.sync.ui.gallery.GridExpandOrigin
 import com.onegallery.sync.ui.gallery.releaseGridExpandBitmap
@@ -313,6 +314,7 @@ fun OneGalleryApp(
     var openMediaPath by rememberSaveable { mutableStateOf<String?>(null) }
     var gridExpand by remember { mutableStateOf<GridExpandOrigin?>(null) }
     var gridExpandVisible by remember { mutableStateOf(false) }
+    var gridExpandClosing by remember { mutableStateOf(false) }
     val galleryViewModel: GalleryViewModel = viewModel(
         factory = GalleryViewModelFactory(
             localMediaRepository,
@@ -353,7 +355,30 @@ fun OneGalleryApp(
             !preview.isRecycled &&
             staged.width > 0 &&
             staged.height > 0
+        gridExpandClosing = false
         openMediaPath = path
+    }
+
+    fun finishViewer() {
+        gridExpandVisible = false
+        gridExpandClosing = false
+        gridExpand = null
+        openMediaPath = null
+    }
+
+    fun closeViewer(currentPath: String) {
+        if (gridExpandClosing) return
+        val origin = GalleryGridExpandHost.originForVisiblePath(currentPath)
+        if (origin == null) {
+            finishViewer()
+            return
+        }
+        if (gridExpand?.bitmap !== origin.bitmap) {
+            releaseGridExpandBitmap(gridExpand)
+        }
+        gridExpand = origin
+        gridExpandClosing = true
+        gridExpandVisible = true
     }
 
     val chromeRoute = if (openMediaPath != null) "media/viewer" else currentRoute
@@ -557,9 +582,13 @@ fun OneGalleryApp(
     }
     val viewerPath = openMediaPath
     if (viewerPath != null) {
-        val expand = gridExpand?.takeIf { it.canonicalPath == viewerPath }
+        val expand = gridExpand
         var showDetail by remember(viewerPath) { mutableStateOf(expand == null) }
-        LaunchedEffect(viewerPath, expand?.canonicalPath) {
+        LaunchedEffect(viewerPath, expand?.canonicalPath, gridExpandClosing) {
+            if (gridExpandClosing) {
+                showDetail = false
+                return@LaunchedEffect
+            }
             if (expand == null) {
                 showDetail = true
                 return@LaunchedEffect
@@ -568,7 +597,7 @@ fun OneGalleryApp(
             showDetail = true
         }
         Box(modifier = Modifier.fillMaxSize()) {
-            if (showDetail) {
+            if (showDetail && !gridExpandClosing) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -581,15 +610,9 @@ fun OneGalleryApp(
                             syncCoordinator = syncCoordinator,
                             mediaCacheRepository = mediaCacheRepository,
                             openingPreview = expand?.bitmap,
-                            onBack = {
-                                gridExpandVisible = false
-                                gridExpand = null
-                                openMediaPath = null
-                            },
+                            onBack = { currentPath -> closeViewer(currentPath) },
                             onOpenPlacesMap = { lat, lng ->
-                                gridExpandVisible = false
-                                gridExpand = null
-                                openMediaPath = null
+                                finishViewer()
                                 galleryViewModel.requestPlacesMapFocus(lat, lng)
                                 navController.navigate(PLACES_MAP_ROUTE)
                             },
@@ -601,7 +624,10 @@ fun OneGalleryApp(
                 GridCellExpandOverlay(
                     origin = expand,
                     revealContent = showDetail,
-                    onFinished = { gridExpandVisible = false },
+                    closing = gridExpandClosing,
+                    onFinished = {
+                        if (gridExpandClosing) finishViewer() else gridExpandVisible = false
+                    },
                 )
             }
         }

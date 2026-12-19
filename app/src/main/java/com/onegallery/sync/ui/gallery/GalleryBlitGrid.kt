@@ -986,6 +986,42 @@ internal class GalleryBlitGridView(
         return targets
     }
 
+    /** Quadrado visível da foto, para o fechamento voltar ao mesmo lugar da grade. */
+    fun visibleExpandOrigin(path: String): GridExpandOrigin? {
+        val origin = expandOrigin(path)
+        if (origin.bitmap == null || origin.width <= 0 || origin.height <= 0) {
+            releaseGridExpandBitmap(origin)
+            return null
+        }
+        val viewRight = locRight()
+        val viewBottom = locBottom()
+        val visible = origin.left < viewRight &&
+            origin.top < viewBottom &&
+            origin.left + origin.width > locLeft() &&
+            origin.top + origin.height > locTop()
+        if (!visible) {
+            releaseGridExpandBitmap(origin)
+            return null
+        }
+        return origin
+    }
+
+    private fun locLeft(): Int {
+        val loc = IntArray(2)
+        getLocationInWindow(loc)
+        return loc[0]
+    }
+
+    private fun locTop(): Int {
+        val loc = IntArray(2)
+        getLocationInWindow(loc)
+        return loc[1]
+    }
+
+    private fun locRight(): Int = locLeft() + width
+
+    private fun locBottom(): Int = locTop() + height
+
     /** Cópia do quadrado já desenhado, para a foto abrir crescendo desse lugar. */
     private fun expandOrigin(path: String): GridExpandOrigin {
         val slot = slots.firstOrNull { it.path == path }
@@ -1462,7 +1498,10 @@ internal fun GalleryBlitPhotoGrid(
         inlinePreview = null
     }
     DisposableEffect(Unit) {
-        onDispose { viewRef[0]?.release() }
+        onDispose {
+            if (GalleryGridExpandHost.view === viewRef[0]) GalleryGridExpandHost.view = null
+            viewRef[0]?.release()
+        }
     }
     val background = MaterialTheme.colorScheme.background.toArgb()
     val placeholder = MaterialTheme.colorScheme.surfaceVariant.toArgb()
@@ -1499,6 +1538,7 @@ internal fun GalleryBlitPhotoGrid(
                 GalleryBlitGridView(context, mediaCache).also { view ->
                     viewRef[0] = view
                     bridge.view = view
+                    GalleryGridExpandHost.view = view
                     view.onFirstIndex = { index -> bridge.firstIndex = index }
                     view.onEdges = { start, end ->
                         bridge.atStart = start

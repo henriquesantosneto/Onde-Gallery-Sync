@@ -21,10 +21,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private const val GRID_EXPAND_MS = 240
+private const val GRID_EXPAND_MS = 320
 
 /**
- * O quadrado visível cresce até o lugar da foto aberta.
+ * O quadrado visível cresce até o lugar da foto aberta, e no fechamento volta ao quadrado.
  * A grade continua atrás no primeiro quadro, sem tela preta antes do movimento.
  */
 @Composable
@@ -33,23 +33,25 @@ internal fun GridCellExpandOverlay(
     revealContent: Boolean,
     onFinished: () -> Unit,
     modifier: Modifier = Modifier,
+    closing: Boolean = false,
 ) {
     val bitmap = origin.bitmap
     if (bitmap == null || bitmap.isRecycled || origin.width <= 0 || origin.height <= 0) {
-        LaunchedEffect(origin.canonicalPath) { onFinished() }
+        LaunchedEffect(origin.canonicalPath, closing) { onFinished() }
         return
     }
-    val motion = remember(origin.canonicalPath) { Animatable(0f) }
-    LaunchedEffect(origin.canonicalPath) {
-        motion.snapTo(0f)
+    val motion = remember(origin.canonicalPath, closing) { Animatable(if (closing) 1f else 0f) }
+    LaunchedEffect(origin.canonicalPath, closing) {
+        motion.snapTo(if (closing) 1f else 0f)
         motion.animateTo(
-            1f,
+            if (closing) 0f else 1f,
             tween(durationMillis = GRID_EXPAND_MS, easing = FastOutSlowInEasing),
         )
     }
     val progress = motion.value
-    LaunchedEffect(progress, revealContent) {
-        if (progress >= 1f && revealContent) {
+    LaunchedEffect(progress, revealContent, closing) {
+        val done = if (closing) progress <= 0f else progress >= 1f && revealContent
+        if (done) {
             withFrameNanos { }
             onFinished()
         }
@@ -113,7 +115,7 @@ private class CellExpandView(context: android.content.Context) : View(context) {
         val bmp = bitmap
         val widthPx = width.toFloat()
         val heightPx = height.toFloat()
-        val veil = (fraction.coerceIn(0f, 1f) * 140f).roundToInt()
+        val veil = (fraction.coerceIn(0f, 1f) * 255f).roundToInt()
         canvas.drawARGB(veil, 0, 0, 0)
         if (bmp == null || bmp.isRecycled || widthPx <= 0f || heightPx <= 0f) return
         val t = fraction.coerceIn(0f, 1f)
