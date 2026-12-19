@@ -32,6 +32,14 @@ class SyncOverallProgressTest {
             "Enviando para Dropbox… 42%",
             syncProgressStatusText("Enviando para Dropbox…", 42),
         )
+        assertEquals(
+            "Comparando com a nuvem… · IMG_1001.jpg 48%",
+            syncProgressStatusText("Comparando com a nuvem…", 48, "IMG_1001.jpg"),
+        )
+        assertEquals(
+            "Enviando para Dropbox… · clip.mp4 +2 74%",
+            syncProgressStatusText("Enviando para Dropbox…", 74, "clip.mp4", extraActiveCount = 2),
+        )
         assertEquals("Sincronizando…", syncProgressStatusText("  ", null))
     }
 

@@ -367,6 +367,8 @@ class SyncCoordinator(
     /** Retriever/loadThumbnail bloqueiam — no máximo 2 threads dedicadas na fila. */
     private val thumbnailPrefetchBlocking = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
     private val lastActiveItemProgressPostMs = ConcurrentHashMap<String, Long>()
+    private var lastNotificationRefreshMs = 0L
+    private var lastNotificationStatusKey = ""
     /** Caminhos enviados à nuvem nesta execução — só estes entram em “liberar após sync”. */
     private val pathsUploadedThisSync = mutableSetOf<String>()
 
@@ -500,7 +502,7 @@ class SyncCoordinator(
                 },
             )
         }
-        if (statusChanged) refreshSyncNotification()
+        if (statusChanged) noteSyncNotificationStatusChanged(force = true)
         val step = if (detail.isBlank()) headline else "$headline — $detail"
         SyncProcessMarker.note(
             filesDir = appContext.filesDir,
@@ -1003,6 +1005,21 @@ class SyncCoordinator(
 
     fun holdsForegroundNotification(): Boolean = foregroundGuard.holdsForeground()
 
+    /** Status da notificação: a operação que está rodando agora, com o arquivo e o percentual. */
+    fun syncNotificationStatusText(): String {
+        val active = synchronized(activeSyncItemsLock) { activeSyncItemsBacking.toList() }
+        val first = active.firstOrNull()
+        val state = _state.value
+        val operation = first?.operationLabel?.trim()?.takeIf { it.isNotEmpty() }
+            ?: state.currentSyncOperationName()
+        return syncProgressStatusText(
+            operation = operation,
+            percent = state.syncProgressPercent,
+            fileName = first?.displayName,
+            extraActiveCount = (active.size - 1).coerceAtLeast(0),
+        )
+    }
+
     fun noteWorkerForegroundJob(job: Job?) {
         foregroundWorkerJob.set(job)
     }
@@ -1342,25 +1359,32 @@ class SyncCoordinator(
             }
             scheduleActiveItemsPublish()
         }
+        noteSyncNotificationStatusChanged()
     }
 
     private fun removeActiveSyncItem(canonicalPath: String) {
         lastActiveItemProgressPostMs.remove(canonicalPath)
-        synchronized(activeSyncItemsLock) {
-            val removed = activeSyncItemsBacking.removeAll { it.canonicalPath == canonicalPath }
-            if (removed) {
+        val removed = synchronized(activeSyncItemsLock) {
+            val gone = activeSyncItemsBacking.removeAll { it.canonicalPath == canonicalPath }
+            if (gone) {
                 scheduleActiveItemsPublish()
             }
+            gone
         }
+        if (removed) noteSyncNotificationStatusChanged()
     }
 
     private fun clearActiveSyncItems() {
-        synchronized(activeSyncItemsLock) {
-            if (activeSyncItemsBacking.isNotEmpty()) {
+        val cleared = synchronized(activeSyncItemsLock) {
+            if (activeSyncItemsBacking.isEmpty()) {
+                false
+            } else {
                 activeSyncItemsBacking.clear()
                 scheduleActiveItemsPublish()
+                true
             }
         }
+        if (cleared) noteSyncNotificationStatusChanged()
     }
 
     private fun shouldPublishSyncActivityUi(): Boolean =
@@ -1844,7 +1868,32 @@ class SyncCoordinator(
 
     private fun refreshSyncNotification() {
         if (!foregroundGuard.holdsForeground()) return
+        lastNotificationRefreshMs = System.currentTimeMillis()
+        lastNotificationStatusKey = syncNotificationStatusText()
         SyncForegroundService.start(appContext, syncingMessage())
+    }
+
+    private val notificationStatusRunnable = Runnable {
+        refreshSyncNotification()
+    }
+
+    /**
+     * A notificação acompanha a operação em curso. Troca de arquivo ou de ação
+     * atualiza o texto; o intervalo evita reiniciar o serviço a cada byte.
+     */
+    private fun noteSyncNotificationStatusChanged(force: Boolean = false) {
+        if (!foregroundGuard.holdsForeground()) return
+        val key = syncNotificationStatusText()
+        if (!force && key == lastNotificationStatusKey) return
+        lastNotificationStatusKey = key
+        val now = System.currentTimeMillis()
+        val wait = NOTIFICATION_STATUS_MIN_INTERVAL_MS - (now - lastNotificationRefreshMs)
+        mainHandler.removeCallbacks(notificationStatusRunnable)
+        if (force || wait <= 0L) {
+            refreshSyncNotification()
+        } else {
+            mainHandler.postDelayed(notificationStatusRunnable, wait)
+        }
     }
 
     private fun clearSyncStartingStatus(message: String) {
@@ -5942,6 +5991,7 @@ class SyncCoordinator(
         const val POST_UPLOAD_THUMB_REFRESH_TIMEOUT_MS = 45_000L
         const val CLOUD_THUMB_PREFETCH_MAX_PER_PASS = 2_000
         const val ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS = 280L
+        const val NOTIFICATION_STATUS_MIN_INTERVAL_MS = 400L
         const val ALBUM_COVER_REVISION_COALESCE_MS = 280L
         const val GALLERY_DISPLAY_REFRESH_COALESCE_MS = 2_000L
         const val GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS = 20_000L

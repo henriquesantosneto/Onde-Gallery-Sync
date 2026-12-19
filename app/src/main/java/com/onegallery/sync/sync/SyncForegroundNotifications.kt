@@ -53,6 +53,7 @@ object SyncForegroundNotifications {
             .setSmallIcon(R.drawable.ic_stat_sync)
             .setContentTitle(context.getString(R.string.sync_notification_title))
             .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setContentIntent(openApp)
             .setOngoing(true)
             .setProgress(100, percent ?: 0, percent == null)
