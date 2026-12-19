@@ -31,8 +31,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import com.onegallery.sync.ui.gallery.GalleryGridScrollGate
 import com.onegallery.sync.ui.gallery.routeKeepsSyncQuiet
@@ -562,20 +560,7 @@ fun OneGalleryApp(
             androidx.compose.runtime.withFrameNanos { }
             showDetail = true
         }
-        Box(
-            modifier = Modifier
-                .fillMaxSize()
-                .pointerInput(Unit) {
-                    awaitPointerEventScope {
-                        while (true) {
-                            val event = awaitPointerEvent(PointerEventPass.Final)
-                            event.changes.forEach { change ->
-                                if (!change.isConsumed) change.consume()
-                            }
-                        }
-                    }
-                },
-        ) {
+        Box(modifier = Modifier.fillMaxSize()) {
             if (showDetail) {
                 Box(
                     modifier = Modifier

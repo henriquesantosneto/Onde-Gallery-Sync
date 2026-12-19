@@ -397,7 +397,17 @@ fun GalleryScreen(
                     mediaCache = mediaCacheRepository,
                     scrollToTopToken = galleryScrollToTop,
                     onOpen = { origin ->
-                        viewModel.beginDetailSession(origin.canonicalPath, fullBrowseGridItems)
+                        val carousel = if (requiresActiveBrowseFilter) {
+                            fullBrowseGridItems
+                        } else {
+                            carouselAroundOpen(
+                                fullBrowseGridItems,
+                                origin.canonicalPath,
+                                activeSort,
+                                timelineGrouping,
+                            )
+                        }
+                        viewModel.beginDetailSession(origin.canonicalPath, carousel)
                         onOpenItem(URLEncoder.encode(origin.canonicalPath, StandardCharsets.UTF_8.name()))
                     },
                     onToggle = { path -> viewModel.toggleSelection(path) },

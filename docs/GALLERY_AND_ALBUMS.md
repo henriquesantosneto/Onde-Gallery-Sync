@@ -54,7 +54,7 @@ Ao terminar uma leva de prefetch, refresh final + `flushPendingAlbumCoverRevisio
 
 ## Abrir a foto
 
-O toque abre a foto já no tamanho em que ela cabe na tela. A pinça amplia a partir daí. A faixa do carrossel é a lista que estava na grade, visível junto com a foto. Uma exclusão sai da grade na hora e não volta por uma lista antiga. A faixa só começa a buscar miniaturas depois que a foto já abriu.
+O toque abre a foto já no tamanho em que ela cabe na tela. A pinça na grade não impede o toque seguinte de abrir. A pinça na foto amplia, e o deslize horizontal troca para a foto ao lado (o mesmo dia, mês ou álbum que estava aberto). Uma exclusão sai da grade na hora e não volta por uma lista antiga. A faixa só começa a buscar miniaturas depois que a foto já abriu.
 
 ## Rolagem da grade
 

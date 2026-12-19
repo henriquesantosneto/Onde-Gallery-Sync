@@ -932,6 +932,8 @@ internal class GalleryBlitGridView(
 
     private fun beginSingleFinger(event: MotionEvent) {
         pinchLocked = false
+        // A pinça anterior não pode engolir os toques seguintes.
+        ignoreTapAfterPinch = false
         openedSelectionThisGesture = false
         downX = event.x
         downY = event.y

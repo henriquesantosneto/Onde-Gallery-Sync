@@ -7,7 +7,5 @@ import androidx.compose.ui.Modifier
  */
 fun Modifier.notifyPagerWhenMultiTouch(onZoomActiveChanged: (Boolean) -> Unit): Modifier =
     observeMultiTouchPinch { active ->
-        if (active) {
-            onZoomActiveChanged(true)
-        }
+        onZoomActiveChanged(active)
     }
