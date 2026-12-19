@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.541**, `versionCode` **568**.
+Em `app/build.gradle.kts`: `versionName` **0.8.542**, `versionCode` **569**.
 
 ## SyncCoordinator
 
@@ -17,7 +17,7 @@ Em `app/build.gradle.kts`: `versionName` **0.8.541**, `versionCode` **568**.
 | `GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS` | 20 000 | Refresh da galeria durante prefetch em massa |
 | `ALBUM_COVER_REVISION_COALESCE_MS` | 280 | Agrupar revisões de capa |
 | `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` | 280 | Throttle das barras de transferência |
-| `NOTIFICATION_STATUS_MIN_INTERVAL_MS` | 400 | Intervalo mínimo para atualizar o texto da notificação quando muda o arquivo ou a operação |
+| `NOTIFICATION_STATUS_MIN_INTERVAL_MS` | 400 | Intervalo mínimo para atualizar o texto da notificação quando muda a operação |
 | `RUN_QUEUE_UI_COALESCE_MS` | 250 | Janela fixa para tirar da fila os itens já concluídos. Um item seguinte não reinicia a espera |
 | `PARALLEL_UPLOADS` | 5 | Envios simultâneos |
 | `UPLOAD_SINGLE_FILE_TIMEOUT_MS` | 45 min | Tempo máximo de um envio |

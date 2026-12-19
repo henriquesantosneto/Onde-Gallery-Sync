@@ -40,21 +40,10 @@ internal fun reconcileComparePercent(done: Int, total: Int): Int {
     return (36 + (68 - 36) * fraction).toInt().coerceIn(36, 68)
 }
 
-/** Texto da notificação e da tela Sync: operação, arquivo em curso e percentual. */
-internal fun syncProgressStatusText(
-    operation: String,
-    percent: Int?,
-    fileName: String? = null,
-    extraActiveCount: Int = 0,
-): String {
+/** Texto da notificação e da tela Sync: operação genérica e percentual. */
+internal fun syncProgressStatusText(operation: String, percent: Int?): String {
     val name = operation.trim().ifBlank { "Sincronizando…" }
-    val file = fileName?.trim().orEmpty()
-    val withFile = when {
-        file.isEmpty() -> name
-        extraActiveCount > 0 -> "$name · $file +$extraActiveCount"
-        else -> "$name · $file"
-    }
-    return if (percent != null) "$withFile $percent%" else withFile
+    return if (percent != null) "$name $percent%" else name
 }
 
 internal fun reconcileUploadPercent(done: Int, total: Int): Int {

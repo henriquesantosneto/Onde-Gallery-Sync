@@ -193,13 +193,10 @@ fun SyncStatusScreen(
                             }
                             val syncPercent = coordinatorState.syncProgressPercent
                             if (coordinatorState.isRunning && syncPercent != null) {
-                                val activeNow = coordinatorState.activeItems.firstOrNull()
                                 Text(
                                     syncProgressStatusText(
-                                        operation = coordinatorState.currentSyncOperationName(),
-                                        percent = syncPercent,
-                                        fileName = activeNow?.displayName,
-                                        extraActiveCount = (coordinatorState.activeItems.size - 1).coerceAtLeast(0),
+                                        coordinatorState.currentSyncOperationName(),
+                                        syncPercent,
                                     ),
                                     style = MaterialTheme.typography.headlineSmall,
                                     fontWeight = FontWeight.SemiBold,

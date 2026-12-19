@@ -1005,19 +1005,13 @@ class SyncCoordinator(
 
     fun holdsForegroundNotification(): Boolean = foregroundGuard.holdsForeground()
 
-    /** Status da notificação: a operação que está rodando agora, com o arquivo e o percentual. */
+    /** Status da notificação: a operação genérica em curso e o percentual. */
     fun syncNotificationStatusText(): String {
         val active = synchronized(activeSyncItemsLock) { activeSyncItemsBacking.toList() }
-        val first = active.firstOrNull()
         val state = _state.value
-        val operation = first?.operationLabel?.trim()?.takeIf { it.isNotEmpty() }
+        val operation = active.firstOrNull()?.operationLabel?.trim()?.takeIf { it.isNotEmpty() }
             ?: state.currentSyncOperationName()
-        return syncProgressStatusText(
-            operation = operation,
-            percent = state.syncProgressPercent,
-            fileName = first?.displayName,
-            extraActiveCount = (active.size - 1).coerceAtLeast(0),
-        )
+        return syncProgressStatusText(operation, state.syncProgressPercent)
     }
 
     fun noteWorkerForegroundJob(job: Job?) {
@@ -1878,8 +1872,8 @@ class SyncCoordinator(
     }
 
     /**
-     * A notificação acompanha a operação em curso. Troca de arquivo ou de ação
-     * atualiza o texto; o intervalo evita reiniciar o serviço a cada byte.
+     * A notificação acompanha a operação genérica em curso.
+     * O intervalo evita reiniciar o serviço a cada byte.
      */
     private fun noteSyncNotificationStatusChanged(force: Boolean = false) {
         if (!foregroundGuard.holdsForeground()) return

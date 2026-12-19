@@ -64,7 +64,7 @@ Manter o índice `sync_metadata` alinhado com o MediaStore e com a nuvem ativa (
 ## Foreground service
 
 - Tipo `dataSync` (Android 14+).
-- A notificação **Sincronizando** aparece só enquanto o sync bidirecional está em andamento, inclusive se o app foi minimizado no meio dele. O texto e a barra mostram a operação em curso, o arquivo atual e o percentual do sync. Quando a operação ou o arquivo muda, a notificação acompanha.
+- A notificação **Sincronizando** aparece só enquanto o sync bidirecional está em andamento, inclusive se o app foi minimizado no meio dele. O texto e a barra mostram a operação genérica em curso e o percentual do sync, sem o nome do arquivo. Quando a operação muda, a notificação acompanha.
 - Quando o sync termina, para ou falha, a notificação sai. Miniaturas, contagem e data de captura seguem sem essa notificação.
 - Se o processo voltar sem sync ativo, o serviço encerra e remove o aviso que tiver ficado.
 - Ref-count em `SyncForegroundGuard` durante o sync.
