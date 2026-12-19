@@ -38,7 +38,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -136,19 +135,28 @@ fun MediaDetailScreen(
         }
     }
     val readyBundle = openBundle
-    val contextItems = readyBundle?.items.orEmpty()
-    val itemsByPath = readyBundle?.byPath.orEmpty()
-    val pagerPaths = remember(contextItems) { contextItems.map { it.canonicalPath } }
-    val carouselReady = contextItems.isNotEmpty()
-    val previewBitmap = openingPreview?.takeIf { bitmap ->
-        !bitmap.isRecycled && bitmap.config != android.graphics.Bitmap.Config.HARDWARE
+    val openedItem = remember(initialCanonicalPath, liveItems) {
+        liveItems.firstOrNull { it.canonicalPath == initialCanonicalPath }
     }
-    val pagerState = androidx.compose.runtime.key(initialCanonicalPath, carouselReady) {
-        val pathsForPager = if (carouselReady) pagerPaths else emptyList()
-        val initialPage = pathsForPager.indexOf(initialCanonicalPath).coerceAtLeast(0)
+    val openedFallback = remember(openedItem) { listOfNotNull(openedItem) }
+    val contextItems = if (readyBundle != null && readyBundle.items.isNotEmpty()) {
+        readyBundle.items
+    } else {
+        openedFallback
+    }
+    val itemsByPath = if (readyBundle != null && readyBundle.byPath.isNotEmpty()) {
+        readyBundle.byPath
+    } else {
+        contextItems.associateBy { it.canonicalPath }
+    }
+    val pagerPaths = remember(contextItems) { contextItems.map { it.canonicalPath } }
+    val fullCarouselReady = readyBundle != null && readyBundle.items.isNotEmpty()
+    val previewBitmap = openingPreview?.takeIf { bitmap -> !bitmap.isRecycled }
+    val pagerState = androidx.compose.runtime.key(initialCanonicalPath, fullCarouselReady) {
+        val initialPage = pagerPaths.indexOf(initialCanonicalPath).coerceAtLeast(0)
         rememberPagerState(
-            initialPage = initialPage.coerceIn(0, (pathsForPager.size - 1).coerceAtLeast(0)),
-        ) { pathsForPager.size.coerceAtLeast(1) }
+            initialPage = initialPage.coerceIn(0, (pagerPaths.size - 1).coerceAtLeast(0)),
+        ) { pagerPaths.size.coerceAtLeast(1) }
     }
     var landedOnOpenedPath by remember(initialCanonicalPath) { mutableStateOf(false) }
     LaunchedEffect(initialCanonicalPath, pagerPaths) {
@@ -351,11 +359,9 @@ fun MediaDetailScreen(
             .fillMaxSize()
             .background(Color.Black),
     ) {
-            if (!carouselReady && previewBitmap != null) {
-                androidx.compose.foundation.Image(
-                    bitmap = previewBitmap.asImageBitmap(),
-                    contentDescription = null,
-                    contentScale = androidx.compose.ui.layout.ContentScale.Fit,
+            if (previewBitmap != null) {
+                OpeningBitmapPreview(
+                    bitmap = previewBitmap,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -366,7 +372,7 @@ fun MediaDetailScreen(
                     .align(Alignment.TopCenter)
                     .then(panelDragModifier),
             ) {
-                if (carouselReady) HorizontalPager(
+                if (pagerPaths.isNotEmpty()) HorizontalPager(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize(),
                     userScrollEnabled = !detailsDragging && !detailZoomBlocksPager,
