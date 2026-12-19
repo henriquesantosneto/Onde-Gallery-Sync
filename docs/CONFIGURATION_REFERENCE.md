@@ -42,8 +42,10 @@ Tolerância de timestamp na reconciliação: **2 s** (privado no coordinator).
 | `MEDIA_LIBRARY_SUPPRESS_DURING_SYNC_MS` | 15 min | Watcher off durante sync |
 | `MEDIA_LIBRARY_SUPPRESS_AFTER_LOCAL_RELEASE_MS` | 10 min | Watcher off após release |
 | `DEFAULT_LOCAL_IDLE_RELEASE_DAYS` | 90 | Padrão auto-release (1–180) |
+| `SYNC_MIN_BATTERY_PERCENT` | 30 | Padrão do limite. Ajustável de 5 a 80 em `pauseSyncBatteryPercent` |
+| `pauseSyncOnLowBattery` | ligado | Desligado, o sync ignora o nível da bateria |
 
-Chaves booleanas comuns: `wifiOnly`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `autoFreeLocalSpaceWhenSynced`, `aggressiveThumbnailPrefetch` (preparar miniaturas da galeria, padrão ligado), pausa automática.
+Chaves booleanas comuns: `wifiOnly`, `pauseSyncOnLowBattery`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `autoFreeLocalSpaceWhenSynced`, `aggressiveThumbnailPrefetch` (preparar miniaturas da galeria, padrão ligado), pausa automática.
 
 ## Background
 

@@ -36,6 +36,7 @@ Manter o índice `sync_metadata` alinhado com MediaStore e OneDrive **sem exigir
 - Setup incompleto (`hasCompletedSetup == false`)
 - `isAutoSyncPaused()` (usuário pausou)
 - `shouldDeferBackgroundSyncByTime()` (cooldown pós-cancelamento / intervalo mínimo entre auto-sync)
+- regra de bateria ligada e nível no percentual dos Ajustes ou abaixo, sem carregar (`pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, padrão 30%)
 
 ## Boot e atualização do app
 
@@ -74,9 +75,13 @@ Manter o índice `sync_metadata` alinhado com MediaStore e OneDrive **sem exigir
 
 Chamado em `OneGalleryApplication.rescheduleBackgroundSync()` quando preferências mudam.
 
+## Bateria
+
+A regra vem ligada, com limite padrão de **30%**. Nos Ajustes dá para desligar ou escolher outro percentual, de 5% a 80%. Com a regra ligada, bateria no limite ou abaixo e sem carregador, o app não inicia sync nem miniaturas. Se o sync já estiver rodando, ele para. Com o carregador ligado, o sync segue. Quando a bateria passa do limite, o carregador entra, ou a regra é desligada, o sync automático é agendado de novo.
+
 ## Sync manual
 
-- Aba **Sync** ou **Ajustes** → `userInitiated = true` (ignora alguns deferrals de tempo, mas ainda respeita mutex e rede).
+- Aba **Sync** ou **Ajustes** → `userInitiated = true` (ignora alguns deferrals de tempo, mas ainda respeita mutex, rede e a regra de bateria).
 - Primeiro sync após permissões: `OneGalleryApp.triggerInitialAutoSyncIfReady()` (uma vez, coordenado com ViewModel para não duplicar).
 
 ## Diagrama simplificado
@@ -91,7 +96,7 @@ flowchart LR
         User[Usuário Sync agora]
     end
     subgraph gates [Portões]
-        P[Prefs setup + WiFi + pausa]
+        P[Prefs setup + WiFi + pausa + bateria]
         T[Intervalo 12min auto]
         M[Mutex longTask]
     end

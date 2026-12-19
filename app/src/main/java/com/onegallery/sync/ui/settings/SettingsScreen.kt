@@ -105,6 +105,10 @@ fun SettingsScreen(
     val indexStats by syncCoordinator.syncIndexStats.collectAsStateWithLifecycle()
     val usageStats = indexStats?.let { IndexUsageStats.from(it) }
     var wifiOnly by remember { mutableStateOf(syncPreferences.wifiOnly) }
+    var pauseSyncOnLowBattery by remember { mutableStateOf(syncPreferences.pauseSyncOnLowBattery) }
+    var pauseSyncBatteryPercent by remember {
+        mutableStateOf(syncPreferences.pauseSyncBatteryPercent.toFloat())
+    }
     var backgroundAlways by remember { mutableStateOf(syncPreferences.backgroundSyncAlwaysEnabled) }
     var autoDeleteRemote by remember { mutableStateOf(syncPreferences.autoDeleteRemoteWhenLocalRemoved) }
     var mediaReadGranted by remember { mutableStateOf(AppStartupPermissions.hasMediaReadAccess(context)) }
@@ -570,6 +574,66 @@ fun SettingsScreen(
                         Icon(Icons.Outlined.Wifi, contentDescription = null)
                     },
                 )
+            }
+            item {
+                SettingsSwitchRow(
+                    title = "Pausar sync com bateria baixa",
+                    summary = if (pauseSyncOnLowBattery) {
+                        "Com ${pauseSyncBatteryPercent.toInt()}% ou menos, e sem carregar, o sync e as miniaturas param."
+                    } else {
+                        "O sync segue mesmo com a bateria baixa."
+                    },
+                    info = SettingsInfoDialog(
+                        title = "Pausa com bateria baixa",
+                        body = "Ligado, o sync e as miniaturas param quando a bateria chega no percentual escolhido " +
+                            "e o aparelho não está carregando. Com o carregador, o sync segue. " +
+                            "O percentual vai de ${SyncPreferences.MIN_PAUSE_SYNC_BATTERY_PERCENT}% a " +
+                            "${SyncPreferences.MAX_PAUSE_SYNC_BATTERY_PERCENT}%. O padrão é " +
+                            "${SyncPreferences.DEFAULT_PAUSE_SYNC_BATTERY_PERCENT}%.",
+                    ),
+                    checked = pauseSyncOnLowBattery,
+                    onInfoClick = { settingsInfo = it },
+                    onCheckedChange = { enabled ->
+                        val wasBlocked = syncCoordinator.violatesBatteryPolicy()
+                        pauseSyncOnLowBattery = enabled
+                        syncPreferences.pauseSyncOnLowBattery = enabled
+                        if (syncCoordinator.onBatteryPausePreferenceChanged(wasBlocked)) {
+                            app.syncTaskLauncher.runBidirectionalSync(userInitiated = false)
+                        }
+                    },
+                )
+            }
+            if (pauseSyncOnLowBattery) {
+                item {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        Text(
+                            "Pausar em ${pauseSyncBatteryPercent.toInt()}% ou menos",
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Slider(
+                            value = pauseSyncBatteryPercent,
+                            onValueChange = { raw ->
+                                pauseSyncBatteryPercent = raw.roundToInt().coerceIn(
+                                    SyncPreferences.MIN_PAUSE_SYNC_BATTERY_PERCENT,
+                                    SyncPreferences.MAX_PAUSE_SYNC_BATTERY_PERCENT,
+                                ).toFloat()
+                            },
+                            onValueChangeFinished = {
+                                val wasBlocked = syncCoordinator.violatesBatteryPolicy()
+                                syncPreferences.pauseSyncBatteryPercent = pauseSyncBatteryPercent.toInt()
+                                if (syncCoordinator.onBatteryPausePreferenceChanged(wasBlocked)) {
+                                    app.syncTaskLauncher.runBidirectionalSync(userInitiated = false)
+                                }
+                            },
+                            valueRange = SyncPreferences.MIN_PAUSE_SYNC_BATTERY_PERCENT.toFloat()..
+                                SyncPreferences.MAX_PAUSE_SYNC_BATTERY_PERCENT.toFloat(),
+                            steps = (
+                                (SyncPreferences.MAX_PAUSE_SYNC_BATTERY_PERCENT -
+                                    SyncPreferences.MIN_PAUSE_SYNC_BATTERY_PERCENT) / 5
+                                ) - 1,
+                        )
+                    }
+                }
             }
             item {
                 Row(

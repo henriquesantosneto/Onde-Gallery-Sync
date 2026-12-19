@@ -103,6 +103,8 @@ Ordem em `ensureThumbnailCachedOnIo`: cache → local URI → cached original �
 
 Work só se `backgroundSyncAlwaysEnabled && hasCompletedSetup && !isAutoSyncPaused()`.
 
+Bateria: a regra `pauseSyncOnLowBattery` vem ligada, com limite padrão **30%** (`pauseSyncBatteryPercent`, de 5 a 80). Ligada, sem carregar e no limite ou abaixo: não iniciar sync nem miniaturas; se já estiver rodando, parar. Com carregador, ou com a regra desligada, o sync segue.
+
 Foreground: `SyncForegroundGuard` ref-count durante sync longo.
 
 ## 6. Roteiro: onde implementar X

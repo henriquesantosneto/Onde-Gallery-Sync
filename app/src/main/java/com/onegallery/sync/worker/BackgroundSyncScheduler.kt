@@ -13,6 +13,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import com.onegallery.sync.OneGalleryApplication
+import com.onegallery.sync.sync.BatteryMonitor
 import com.onegallery.sync.sync.SyncPreferences
 import java.util.concurrent.TimeUnit
 
@@ -75,6 +76,7 @@ object BackgroundSyncScheduler {
     ) {
         if (!prefs.backgroundSyncAlwaysEnabled || !prefs.hasCompletedSetup) return
         if (prefs.isAutoSyncPaused()) return
+        if (BatteryMonitor(context).blocksSync(prefs)) return
         val cooldownMs = prefs.millisUntilBackgroundSyncAllowed()
         if (cooldownMs > 0L) {
             enqueueDeferredAutoSync(
@@ -105,6 +107,7 @@ object BackgroundSyncScheduler {
     ) {
         if (!prefs.backgroundSyncAlwaysEnabled || !prefs.hasCompletedSetup) return
         if (prefs.isAutoSyncPaused()) return
+        if (BatteryMonitor(context).blocksSync(prefs)) return
         val waitMs = (prefs.millisUntilBackgroundSyncAllowed() + extraDelayMs).coerceAtLeast(0L)
         if (waitMs <= 0L) {
             enqueueSyncSoon(context, prefs, delaySeconds = 0L)
@@ -132,6 +135,7 @@ object BackgroundSyncScheduler {
         delaySeconds: Long = ThumbnailContinuationPolicy.NORMAL_DELAY_SECONDS,
         runningSlot: String? = null,
     ) {
+        if (BatteryMonitor(context).blocksSync(prefs)) return
         if (!ThumbnailContinuationPolicy.shouldScheduleAnother(
                 moreRemain = true,
                 setupComplete = prefs.hasCompletedSetup,

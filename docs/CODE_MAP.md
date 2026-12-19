@@ -26,6 +26,7 @@ Caminhos relativos à raiz do repo: `app/src/main/java/com/onegallery/sync/`.
 | Modo nuvem enum | `sync/SyncMode.kt` |
 | Foreground service | `sync/SyncForegroundService.kt`, `sync/SyncForegroundGuard.kt` |
 | Rede online/WiFi | `sync/NetworkMonitor.kt` |
+| Bateria para o sync | `sync/BatteryMonitor.kt` |
 | Boot | `sync/BootCompletedReceiver.kt` |
 | Watcher MediaStore | `sync/MediaLibraryChangeWatcher.kt` |
 | Saneamento índice | `sync/SyncIndexMaintenance.kt` |

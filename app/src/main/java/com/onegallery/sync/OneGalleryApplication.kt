@@ -1,7 +1,12 @@
 package com.onegallery.sync
 
 import android.app.Application
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.net.ConnectivityManager
+import android.os.Build
 import android.net.Network
 import android.net.NetworkCapabilities
 import coil.Coil
@@ -36,6 +41,7 @@ import com.onegallery.sync.data.onedrive.OneDriveRepository
 import com.onegallery.sync.data.onedrive.LocalMirrorRepository
 import com.onegallery.sync.data.onedrive.SaOneDriveRepository
 import com.onegallery.sync.sync.AppForegroundState
+import com.onegallery.sync.sync.BatteryMonitor
 import com.onegallery.sync.sync.NetworkMonitor
 import com.onegallery.sync.sync.SyncCoordinator
 import com.onegallery.sync.sync.SyncPreferences
@@ -224,6 +230,7 @@ class OneGalleryApplication : Application() {
             onLibraryChanged = { localMediaRepository.invalidateLocalGallerySnapshot() },
         )
         registerWifiSyncNetworkGuard()
+        registerBatterySyncGuard()
         rescheduleBackgroundSync()
         syncCoordinator.warmLocalIndexIfEmpty()
     }
@@ -263,6 +270,35 @@ class OneGalleryApplication : Application() {
                 }
             },
         )
+    }
+
+    private fun registerBatterySyncGuard() {
+        val batteryMonitor = BatteryMonitor(this)
+        var wasBlocked = batteryMonitor.blocksSync(syncPreferences)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent?) {
+                val blocked = batteryMonitor.blocksSync(syncPreferences)
+                syncCoordinator.onBatteryChanged(wasBlocked)
+                if (wasBlocked && !blocked) {
+                    BackgroundSyncScheduler.enqueueSyncSoon(
+                        context = this@OneGalleryApplication,
+                        prefs = syncPreferences,
+                        delaySeconds = 5,
+                    )
+                    BackgroundSyncScheduler.enqueueThumbnailContinuation(
+                        context = this@OneGalleryApplication,
+                        prefs = syncPreferences,
+                    )
+                }
+                wasBlocked = blocked
+            }
+        }
+        val filter = IntentFilter(Intent.ACTION_BATTERY_CHANGED)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            registerReceiver(receiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(receiver, filter)
+        }
     }
 
     private fun enforceWifiOnlyDuringSync() {

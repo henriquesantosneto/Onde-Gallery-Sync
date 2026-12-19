@@ -61,6 +61,10 @@ class SyncWorker(
             runAutoReleaseOnly(app)
             return Result.success()
         }
+        if (!userInitiated && app.syncCoordinator.violatesBatteryPolicy()) {
+            runAutoReleaseOnly(app)
+            return Result.success()
+        }
         app.syncCoordinator.refreshPendingTransferCache()
         var syncResult: Result = Result.success()
         if (userInitiated || !app.syncCoordinator.shouldDeferAutomaticBidirectionalSync()) {
@@ -75,6 +79,8 @@ class SyncWorker(
                             it is CancellationException -> Result.success()
                             it.message?.contains("Offline", ignoreCase = true) == true ||
                                 it.message?.contains("Wi‑Fi", ignoreCase = true) == true ||
+                                it.message?.contains("Bateria", ignoreCase = true) == true ||
+                                it.message?.contains("bateria", ignoreCase = true) == true ||
                                 it.message?.contains("pausa", ignoreCase = true) == true ||
                                 it.message?.contains("cancel", ignoreCase = true) == true ->
                                 Result.success()
@@ -103,6 +109,9 @@ class SyncWorker(
         val prefs = app.syncPreferences
         val slot = inputData.getString(KEY_CONTINUATION_SLOT)
         if (!app.syncCoordinator.shouldPersistThumbnailContinuation()) {
+            return Result.success()
+        }
+        if (app.syncCoordinator.violatesBatteryPolicy()) {
             return Result.success()
         }
         if (!ThumbnailContinuationPolicy.shouldPromoteThumbnailForeground(

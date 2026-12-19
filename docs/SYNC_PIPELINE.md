@@ -35,7 +35,7 @@ flowchart TD
 
 ### 1. Preparação (`PREPARING`)
 
-- Verifica modo configurado (`SyncMode`), sessão Graph (se aplicável), rede e política **só Wi‑Fi**.
+- Verifica modo configurado (`SyncMode`), sessão Graph (se aplicável), rede, política **só Wi‑Fi** e a regra de bateria (ligada por padrão, **30%**, ajustável nos Ajustes; não vale com o carregador ligado).
 - `SyncForegroundGuard` inicia notificação / `SyncForegroundService` durante trabalho longo.
 - Flush de exclusões legadas pendentes, rebuild de índice se a pasta raiz na nuvem mudou.
 

@@ -90,6 +90,7 @@ private enum class SyncCancelReason {
     NONE,
     USER,
     WIFI_POLICY,
+    BATTERY_POLICY,
 }
 
 /** Margem para diferença de relógio entre aparelho, MediaStore e Graph. */
@@ -97,6 +98,9 @@ private const val SYNC_TIMESTAMP_TOLERANCE_SEC = 2L
 
 private const val WIFI_POLICY_MESSAGE =
     "Sync pausado: apenas Wi‑Fi. Conecte-se ao Wi‑Fi ou desative essa opção nos Ajustes."
+
+private fun batteryPolicyMessage(limitPercent: Int): String =
+    "Sync pausado: bateria em $limitPercent% ou menos. Conecte o carregador ou espere a bateria passar de $limitPercent%."
 
 data class SyncUiState(
     val lastIndexedLocalCount: Int = 0,
@@ -155,6 +159,7 @@ class SyncCoordinator(
     private val mediaLocationResolver: MediaLocationResolver,
     private val mediaCaptureTimeResolver: MediaCaptureTimeResolver,
     private val networkMonitor: NetworkMonitor,
+    private val batteryMonitor: BatteryMonitor = BatteryMonitor(appContext),
     private val syncPreferences: SyncPreferences,
     private val cloudSyncBackendRegistry: CloudSyncBackendRegistry,
     private val mediaDeleteRequestRouter: MediaDeleteRequestRouter,
@@ -541,6 +546,44 @@ class SyncCoordinator(
         return syncPreferences.wifiOnly && networkMonitor.isOnline() && !networkMonitor.isUnmetered()
     }
 
+    fun violatesBatteryPolicy(): Boolean = batteryMonitor.blocksSync(syncPreferences)
+
+    private fun batteryPolicyMessage(): String =
+        batteryPolicyMessage(syncPreferences.pauseSyncBatteryPercent)
+
+    /** Para sync e miniaturas quando a bateria cai ao limite escolhido, sem estar carregando. */
+    fun cancelSyncForBatteryPolicy() {
+        cancelActiveSync(
+            SyncCancelReason.BATTERY_POLICY,
+            applyUserCooldown = false,
+            inProgressMessage = batteryPolicyMessage(),
+        )
+    }
+
+    /**
+     * Chamado quando a bateria, o carregador ou a regra dos Ajustes mudam.
+     * Ao sair do limite, o sync automático pode seguir.
+     */
+    fun onBatteryChanged(wasBlocked: Boolean) {
+        if (violatesBatteryPolicy()) {
+            if (_state.value.isRunning || _state.value.prefetchingThumbnails || _state.value.extraCancellableWork) {
+                cancelSyncForBatteryPolicy()
+            } else if (_state.value.lastMessage != batteryPolicyMessage()) {
+                _state.update { it.copy(lastMessage = batteryPolicyMessage()) }
+            }
+            return
+        }
+        if (wasBlocked && syncCancelReason.get() == SyncCancelReason.BATTERY_POLICY) {
+            resetSyncCancel()
+        }
+    }
+
+    /** Liga, desliga ou muda o percentual. Devolve true se o sync deixou de estar bloqueado. */
+    fun onBatteryPausePreferenceChanged(wasBlocked: Boolean): Boolean {
+        onBatteryChanged(wasBlocked)
+        return wasBlocked && !violatesBatteryPolicy()
+    }
+
     private fun cancelActiveSync(
         reason: SyncCancelReason,
         applyUserCooldown: Boolean,
@@ -619,6 +662,7 @@ class SyncCoordinator(
     private fun completedMessageForCancelReason(reason: SyncCancelReason): String {
         return when (reason) {
             SyncCancelReason.WIFI_POLICY -> WIFI_POLICY_MESSAGE
+            SyncCancelReason.BATTERY_POLICY -> batteryPolicyMessage()
             SyncCancelReason.USER -> autoSyncPausedMessage("Operação interrompida.")
             SyncCancelReason.NONE -> "Operação interrompida."
         }
@@ -627,6 +671,7 @@ class SyncCoordinator(
     private fun cancellationResultMessage(): String {
         return when (syncCancelReason.getAndSet(SyncCancelReason.NONE)) {
             SyncCancelReason.WIFI_POLICY -> WIFI_POLICY_MESSAGE
+            SyncCancelReason.BATTERY_POLICY -> batteryPolicyMessage()
             SyncCancelReason.USER -> autoSyncPausedMessage("Operação cancelada.")
             SyncCancelReason.NONE -> autoSyncPausedMessage("Operação cancelada.")
         }
@@ -883,6 +928,11 @@ class SyncCoordinator(
             syncCancelReason.compareAndSet(SyncCancelReason.NONE, SyncCancelReason.WIFI_POLICY)
             syncCancelRequested.set(true)
             throw CancellationException(WIFI_POLICY_MESSAGE)
+        }
+        if (violatesBatteryPolicy()) {
+            syncCancelReason.compareAndSet(SyncCancelReason.NONE, SyncCancelReason.BATTERY_POLICY)
+            syncCancelRequested.set(true)
+            throw CancellationException(batteryPolicyMessage())
         }
     }
 
@@ -1701,12 +1751,18 @@ class SyncCoordinator(
     ): Result<SyncSummary> {
         if (restartAfterStop && userInitiated) {
             resetSyncCancel()
+        } else if (syncCancelReason.get() == SyncCancelReason.BATTERY_POLICY && !violatesBatteryPolicy()) {
+            resetSyncCancel()
         } else if (syncCancelRequested.get()) {
             return Result.failure(CancellationException("Sincronismo cancelado."))
         }
         val epoch = syncEpoch.get()
         uiEpoch.set(epoch)
         ensureAutoSyncAllowed(userInitiated)?.let { return Result.failure(it.exceptionOrNull()!!) }
+        if (violatesBatteryPolicy()) {
+            clearSyncStartingStatus(batteryPolicyMessage())
+            return Result.failure(IllegalStateException(batteryPolicyMessage()))
+        }
         if (!userInitiated && shouldDeferAutomaticBidirectionalSync()) {
             BackgroundSyncScheduler.enqueueDeferredAutoSync(appContext, syncPreferences)
             return Result.success(SyncSummary(0, 0, 0))
@@ -1775,6 +1831,10 @@ class SyncCoordinator(
         if (violatesWifiOnlyPolicy()) {
             clearSyncStartingStatus(WIFI_POLICY_MESSAGE)
             return Result.failure(IllegalStateException(WIFI_POLICY_MESSAGE))
+        }
+        if (violatesBatteryPolicy()) {
+            clearSyncStartingStatus(batteryPolicyMessage())
+            return Result.failure(IllegalStateException(batteryPolicyMessage()))
         }
 
         if (!longTaskMutex.tryLock()) {
@@ -4462,7 +4522,8 @@ class SyncCoordinator(
             syncPreferences.hasCompletedSetup &&
             syncPreferences.backgroundSyncAlwaysEnabled &&
             !syncPreferences.isAutoSyncPaused() &&
-            !isUserCancellation()
+            !isUserCancellation() &&
+            !violatesBatteryPolicy()
 
     private fun enqueueDurableThumbnailContinuation() {
         if (!shouldPersistThumbnailContinuation()) return
@@ -4485,7 +4546,9 @@ class SyncCoordinator(
         if (!shouldPersistThumbnailContinuation()) {
             return ScheduledThumbnailContinuation(moreRemain = false, stalled = false, busy = false)
         }
-        if (syncCancelReason.get() == SyncCancelReason.WIFI_POLICY) {
+        if (syncCancelReason.get() == SyncCancelReason.WIFI_POLICY ||
+            syncCancelReason.get() == SyncCancelReason.BATTERY_POLICY
+        ) {
             resetSyncCancel()
         }
         if (com.onegallery.sync.ui.gallery.GalleryGridScrollGate.shouldDeferBulkThumbnailPrefetch() ||
@@ -4570,6 +4633,10 @@ class SyncCoordinator(
                 }
                 if (syncCancelRequested.get()) {
                     if (isUserCancellation()) keepGoingInBackground = false
+                    return@launch
+                }
+                if (violatesBatteryPolicy()) {
+                    keepGoingInBackground = false
                     return@launch
                 }
                 if (_state.value.isRunning) return@launch

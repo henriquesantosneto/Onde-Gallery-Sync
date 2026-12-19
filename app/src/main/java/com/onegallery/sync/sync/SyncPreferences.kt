@@ -50,6 +50,21 @@ class SyncPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_WIFI_ONLY, true)
         set(value) = prefs.edit().putBoolean(KEY_WIFI_ONLY, value).apply()
 
+    /** Pausa sync e miniaturas quando a bateria está no limite ou abaixo, sem carregar. */
+    var pauseSyncOnLowBattery: Boolean
+        get() = prefs.getBoolean(KEY_PAUSE_SYNC_LOW_BATTERY, true)
+        set(value) = prefs.edit().putBoolean(KEY_PAUSE_SYNC_LOW_BATTERY, value).apply()
+
+    var pauseSyncBatteryPercent: Int
+        get() = prefs.getInt(KEY_PAUSE_SYNC_BATTERY_PERCENT, DEFAULT_PAUSE_SYNC_BATTERY_PERCENT)
+            .coerceIn(MIN_PAUSE_SYNC_BATTERY_PERCENT, MAX_PAUSE_SYNC_BATTERY_PERCENT)
+        set(value) = prefs.edit()
+            .putInt(
+                KEY_PAUSE_SYNC_BATTERY_PERCENT,
+                value.coerceIn(MIN_PAUSE_SYNC_BATTERY_PERCENT, MAX_PAUSE_SYNC_BATTERY_PERCENT),
+            )
+            .apply()
+
     /**
      * Sync automático contínuo: WorkManager periódico, boot, rede e mudanças no MediaStore.
      * Desligar deixa só sync manual e ao abrir o app.
@@ -296,6 +311,8 @@ class SyncPreferences(context: Context) {
 
     companion object {
         private const val KEY_WIFI_ONLY = "wifi_only"
+        private const val KEY_PAUSE_SYNC_LOW_BATTERY = "pause_sync_low_battery"
+        private const val KEY_PAUSE_SYNC_BATTERY_PERCENT = "pause_sync_battery_percent"
         private const val KEY_BACKGROUND_SYNC_ALWAYS = "background_sync_always"
         private const val KEY_AGGRESSIVE_THUMB_PREFETCH = "aggressive_thumbnail_prefetch"
         private const val KEY_SETUP_DONE = "setup_done"
@@ -311,6 +328,10 @@ class SyncPreferences(context: Context) {
         const val MIN_LOCAL_IDLE_RELEASE_DAYS = 1
         const val MAX_LOCAL_IDLE_RELEASE_DAYS = 180
         const val DEFAULT_LOCAL_IDLE_RELEASE_DAYS = 90
+
+        const val MIN_PAUSE_SYNC_BATTERY_PERCENT = 5
+        const val MAX_PAUSE_SYNC_BATTERY_PERCENT = 80
+        const val DEFAULT_PAUSE_SYNC_BATTERY_PERCENT = 30
 
         /** Tempo de respiro após cancelar antes de sync/index automáticos. */
         const val CANCEL_COOLDOWN_MS = 10 * 60 * 1000L

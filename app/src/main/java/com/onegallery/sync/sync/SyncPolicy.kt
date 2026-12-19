@@ -38,6 +38,9 @@ object SyncPolicy {
 
     /** Raiz lógica no OneDrive para espelhar todas as pastas de mídia. */
     const val ONEDRIVE_MIRROR_ROOT = "OneGallerySync"
+
+    /** Padrão do limite de bateria. O valor em uso fica em `SyncPreferences.pauseSyncBatteryPercent`. */
+    const val SYNC_MIN_BATTERY_PERCENT = 30
 }
 
 enum class DeleteOrigin {
