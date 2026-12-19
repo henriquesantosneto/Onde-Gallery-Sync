@@ -439,18 +439,20 @@ class SyncCoordinator(
     ) {
         if (syncCancelRequested.get()) return
         if (syncEpoch.get() != uiEpoch.get()) return
-        _state.value = _state.value.copy(
-            progressPhase = phase,
-            activityHeadline = headline,
-            activityDetail = detail,
-            lastMessage = if (alsoUpdateLastMessage && detail.isNotBlank()) {
-                "$headline\n$detail"
-            } else if (alsoUpdateLastMessage) {
-                headline
-            } else {
-                _state.value.lastMessage
-            },
-        )
+        _state.update { state ->
+            state.copy(
+                progressPhase = phase,
+                activityHeadline = headline,
+                activityDetail = detail,
+                lastMessage = if (alsoUpdateLastMessage && detail.isNotBlank()) {
+                    "$headline\n$detail"
+                } else if (alsoUpdateLastMessage) {
+                    headline
+                } else {
+                    state.lastMessage
+                },
+            )
+        }
         val step = if (detail.isBlank()) headline else "$headline — $detail"
         SyncProcessMarker.note(
             filesDir = appContext.filesDir,
@@ -1240,7 +1242,7 @@ class SyncCoordinator(
         val snapshot = synchronized(activeSyncItemsLock) {
             activeSyncItemsBacking.toList()
         }
-        _state.value = _state.value.copy(activeItems = snapshot)
+        _state.update { it.copy(activeItems = snapshot) }
     }
 
     private fun scheduleActiveItemsPublish() {
@@ -1347,6 +1349,7 @@ class SyncCoordinator(
 
     private val queueUiGeneration = AtomicInteger(0)
     private val queueRemovals = java.util.concurrent.ConcurrentLinkedQueue<Pair<Int, String>>()
+    private val queueRemovedInGeneration = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val publishQueueRemovals = Runnable {
         val generation = queueUiGeneration.get()
         val drop = HashSet<String>()
@@ -1372,7 +1375,17 @@ class SyncCoordinator(
     private fun bumpRunQueueGeneration() {
         queueUiGeneration.incrementAndGet()
         queueRemovals.clear()
+        queueRemovedInGeneration.clear()
         mainHandler.removeCallbacks(publishQueueRemovals)
+    }
+
+    private fun visibleRunQueueRows(
+        rows: List<SyncQueueDisplayRow>,
+        generation: Int,
+    ): List<SyncQueueDisplayRow> {
+        if (queueUiGeneration.get() != generation) return rows
+        if (queueRemovedInGeneration.isEmpty()) return rows
+        return rows.filter { it.canonicalPath !in queueRemovedInGeneration }
     }
 
     private fun setRunQueueFromEntities(
@@ -1383,6 +1396,7 @@ class SyncCoordinator(
     ) {
         if (!shouldPublishSyncActivityUi()) return
         bumpRunQueueGeneration()
+        val generation = queueUiGeneration.get()
         val rows = entities.map { entity ->
             when {
                 thumbnailQueue -> SyncQueueDisplayRow(
@@ -1399,18 +1413,22 @@ class SyncCoordinator(
             }
         }
         val apply = {
-            _state.update { state ->
-                state.copy(
-                    runQueue = rows,
-                    runQueueGlobalPending = runQueueGlobalPending ?: state.runQueueGlobalPending,
-                )
+            if (queueUiGeneration.get() == generation) {
+                _state.update { state ->
+                    state.copy(
+                        runQueue = visibleRunQueueRows(rows, generation),
+                        runQueueGlobalPending = runQueueGlobalPending ?: state.runQueueGlobalPending,
+                    )
+                }
             }
         }
         if (Looper.myLooper() == Looper.getMainLooper()) apply() else mainHandler.post(apply)
     }
 
     private fun removeFromRunQueue(canonicalPath: String) {
-        queueRemovals.add(queueUiGeneration.get() to canonicalPath)
+        val generation = queueUiGeneration.get()
+        queueRemovedInGeneration.add(canonicalPath)
+        queueRemovals.add(generation to canonicalPath)
         if (Looper.myLooper() == Looper.getMainLooper()) {
             publishQueueRemovals.run()
         } else {
@@ -1425,9 +1443,10 @@ class SyncCoordinator(
     ) {
         if (!shouldPublishSyncActivityUi()) return
         bumpRunQueueGeneration()
+        val generation = queueUiGeneration.get()
         _state.update { state ->
             state.copy(
-                runQueue = rows,
+                runQueue = visibleRunQueueRows(rows, generation),
                 runQueueGlobalPending = runQueueGlobalPending ?: state.runQueueGlobalPending,
             )
         }

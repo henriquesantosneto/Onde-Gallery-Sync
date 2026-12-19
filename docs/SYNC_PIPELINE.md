@@ -93,7 +93,7 @@ Uploads em lote: **`PARALLEL_UPLOADS = 3`**, com barras de progresso na aba Sync
 - **`activityHeadline` / `activityDetail`**: texto principal da fase. Enquanto o sync está ocupado, a tela não volta para “Pronto para sincronizar.”
 - Se as miniaturas ainda seguram o mutex, o status diz que está aguardando e o sync começa quando essa etapa solta.
 - **`activeItems`**: até N transferências ativas com bytes (lista autoritativa em memória + publish coalescido na main thread).
-- **`runQueue`**: fila da leva atual (miniaturas / residual).
+- **`runQueue`**: fila da leva atual (miniaturas / residual). Cada item concluído sai da lista e os seguintes sobem. O texto de progresso e as transferências ativas não recolocam na fila um item que já saiu.
 
 ## Cancelamento e limites automáticos
 
