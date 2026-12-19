@@ -2202,18 +2202,7 @@ class SyncCoordinator(
                 refreshSyncNotification()
                 runCatching {
                     ensureNotCancelled()
-                    setSyncProgress(
-                        SyncProgressPhase.INDEXING_LOCAL,
-                        "Indexando biblioteca do aparelho…",
-                        "Lendo MediaStore (fotos, vídeos, pastas).",
-                    )
-                    val localCount = indexLocalLibrary(manageRunningState = false).getOrThrow()
-                    val localLibraryMutated = lastLocalLibraryMutated
-                    setSyncProgress(
-                        SyncProgressPhase.INDEXING_LOCAL,
-                        "Indexação local concluída",
-                        "$localCount item(ns) vistos no aparelho nesta passagem.",
-                    )
+                    val localLibraryMutated = prepareDeviceLibraryBeforeCloudValidation()
                     setSyncProgress(
                         SyncProgressPhase.PREPARING,
                         "Preparando sincronismo…",
@@ -2224,7 +2213,7 @@ class SyncCoordinator(
                     setSyncProgress(
                         SyncProgressPhase.PREPARING,
                         "Verificando pendências antigas…",
-                        "Exclusões legadas e rebuild de índice, se necessário.",
+                        "Exclusões legadas, se necessário.",
                         percentOverride = syncOverallPercent(
                             SyncProgressPhase.INDEXING_LOCAL,
                             done = 1,
@@ -2232,10 +2221,6 @@ class SyncCoordinator(
                         ) ?: 14,
                     )
                     flushLegacyPendingDeletes()
-                    rewriteDropboxRateLimitErrors()
-                    clearLegacyPendingDownloadStates()
-                    applyPendingIndexRebuildIfNeeded()
-                    kickLocalMediaThumbnailPrefetchDuringSync()
                     ensureSyncMayContinue()
                     val indexBeforeRemote = syncMetadataDao.countAll()
                     setSyncProgress(
@@ -5236,16 +5221,69 @@ class SyncCoordinator(
         refreshExtraCancellableWork()
     }
 
-    /** Uma leva: no máximo uma miniatura por álbum ainda sem capa (UI usa qualquer thumb local). */
-    private fun kickLocalMediaThumbnailPrefetchDuringSync() {
-        val scope = backgroundScope ?: return
-        scope.launch(Dispatchers.IO) {
-            runCatching {
-                ensureLocalMediaThumbnailsEarly(
-                    maxPerRun = ThumbnailSyncPipeline.LOCAL_THUMB_EARLY_DURING_SYNC_MAX,
-                    showProgress = false,
-                )
+    /**
+     * Índice, metadados locais e miniaturas do aparelho, antes da validação da nuvem.
+     * @return se a biblioteca local mudou nesta passagem.
+     */
+    private suspend fun prepareDeviceLibraryBeforeCloudValidation(): Boolean {
+        applyPendingIndexRebuildIfNeeded()
+        setSyncProgress(
+            SyncProgressPhase.INDEXING_LOCAL,
+            "Indexando biblioteca do aparelho…",
+            "Lendo MediaStore (fotos, vídeos, pastas).",
+        )
+        val localCount = indexLocalLibrary(manageRunningState = false).getOrThrow()
+        val localLibraryMutated = lastLocalLibraryMutated
+        setSyncProgress(
+            SyncProgressPhase.INDEXING_LOCAL,
+            "Indexação local concluída",
+            "$localCount item(ns) vistos no aparelho nesta passagem.",
+            done = 1,
+            total = 1,
+        )
+        rewriteDropboxRateLimitErrors()
+        clearLegacyPendingDownloadStates()
+        prepareLocalThumbnailsBeforeCloudValidation()
+        return localLibraryMutated
+    }
+
+    /** Gera as miniaturas que o aparelho já consegue criar, com progresso, antes de ir à nuvem. */
+    private suspend fun prepareLocalThumbnailsBeforeCloudValidation() {
+        val totalAtStart = countLocalMissingThumbnails()
+        if (totalAtStart == 0) return
+        var stalledPasses = 0
+        while (true) {
+            ensureNotCancelled()
+            val remaining = countLocalMissingThumbnails()
+            if (remaining == 0) return
+            val done = (totalAtStart - remaining).coerceAtLeast(0)
+            setSyncProgress(
+                SyncProgressPhase.PREFETCH_THUMBNAILS,
+                "Miniaturas locais no cache…",
+                "$done/$totalAtStart · faltam $remaining",
+                alsoUpdateLastMessage = false,
+                done = done,
+                total = totalAtStart,
+            )
+            ensureLocalMediaThumbnailsEarly(
+                maxPerRun = ThumbnailSyncPipeline.LOCAL_THUMB_EARLY_POST_SYNC_MAX,
+                showProgress = true,
+            )
+            val after = countLocalMissingThumbnails()
+            if (after >= remaining) {
+                stalledPasses++
+                if (stalledPasses >= 2) return
+            } else {
+                stalledPasses = 0
             }
+        }
+    }
+
+    private suspend fun countLocalMissingThumbnails(): Int {
+        return syncMetadataDao.getAll().count { row ->
+            galleryThumbnailService.canBuildThumbnail(row) &&
+                galleryThumbnailService.hasLocalThumbnailSource(row) &&
+                galleryThumbnailService.needsThumbnailPrefetch(row)
         }
     }
 

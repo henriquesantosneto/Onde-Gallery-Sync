@@ -16,6 +16,10 @@ Parâmetros de qualidade local:
 
 - Lado máximo **1280 px**, JPEG **88%** (`THUMB_CACHE_MAX_SIDE_PX`, `THUMB_CACHE_JPEG_QUALITY`).
 
+## Miniaturas locais antes da validação
+
+No sync bidirecional, depois de indexar o aparelho e antes de validar conta, rede, Wi‑Fi e bateria, o app gera as miniaturas que já têm fonte local. Essa etapa mostra percentual. As miniaturas que só existem na nuvem ficam para depois da listagem.
+
 ## Prefetch pós-sync
 
 `prefetchMissingThumbnails`:

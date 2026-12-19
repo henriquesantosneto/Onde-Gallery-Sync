@@ -22,7 +22,8 @@ Estados expostos em `SyncUiState.progressPhase` (`SyncProgressPhase`):
 
 ```mermaid
 flowchart TD
-    B[INDEXING_LOCAL] --> A[PREPARING]
+    B[INDEXING_LOCAL] --> T[miniaturas locais]
+    T --> A[PREPARING]
     A --> C[LISTING_REMOTE]
     C --> D[RECONCILING_LOCAL]
     D --> E[Uploads paralelos]
@@ -36,18 +37,21 @@ flowchart TD
 
 ### 1. Indexação local (`INDEXING_LOCAL`)
 
-O sync começa pela biblioteca do aparelho, antes da validação da nuvem.
+O sync começa pelo que já está no aparelho, antes da validação da nuvem.
 
+- Se a pasta da nuvem mudou, o índice é recriado e em seguida a biblioteca local é indexada de novo.
 - `LocalMediaRepository` varre **imagens e vídeos** via MediaStore.
 - `SyncPolicy.shouldIncludeLocalItem` exclui lixeira e caminhos irrelevantes.
 - Upsert em `sync_metadata` por **`canonicalPath`** (ver [DATA_AND_INDEX.md](DATA_AND_INDEX.md)).
 - Caminhos WhatsApp e pastas do usuário são normalizados em `SyncPaths`.
+- GPS e data de captura locais entram nessa indexação.
+- Em seguida o app gera as miniaturas que o aparelho já consegue criar, com percentual, e só então vai para a validação.
 
 ### 2. Preparação (`PREPARING`)
 
-- Depois da indexação local, verifica modo configurado (`SyncMode`), sessão da nuvem ativa (Graph ou Dropbox), rede, política **só Wi‑Fi** e a regra de bateria (ligada por padrão, **30%**, ajustável nos Ajustes; com o carregador ligado o sync segue). Só essa validação inicial fica sem percentual, com a barra girando. Indexação, listagem, comparação, envio, registro, GPS, miniaturas, data de captura, saneamento, zerar índice e a espera das miniaturas mostram progresso. A listagem avança com os arquivos já encontrados na nuvem.
+- Depois do índice e das miniaturas locais, verifica modo configurado (`SyncMode`), sessão da nuvem ativa (Graph ou Dropbox), rede, política **só Wi‑Fi** e a regra de bateria (ligada por padrão, **30%**, ajustável nos Ajustes; com o carregador ligado o sync segue). Só essa validação inicial fica sem percentual, com a barra girando. Indexação, miniaturas locais, listagem, comparação, envio, registro, GPS, miniaturas, data de captura, saneamento, zerar índice e a espera das miniaturas mostram progresso. A listagem avança com os arquivos já encontrados na nuvem.
 - `SyncForegroundGuard` mostra a notificação enquanto o sync, o preview ou a data de captura estão em andamento. A notificação mostra o percentual do processo inteiro e o nome da operação atual, sem o nome do arquivo. A tela Sync mostra duas barras: o total do sincronismo e o total da operação em curso. Baixar preview e data de captura entram nesse total quando seguem o sync. Miniaturas mostram o total que faltava no início.
-- Flush de exclusões legadas pendentes, rebuild de índice se a pasta raiz na nuvem mudou.
+- Depois da validação, aplica exclusões legadas pendentes. O rebuild de índice, se a pasta raiz na nuvem mudou, já aconteceu antes da indexação local.
 
 ### 3. Listagem remota (`LISTING_REMOTE`)
 
