@@ -79,6 +79,23 @@ class MediaDetailContextTest {
     }
 
     @Test
+    fun openCarouselKeepsTheTapSequenceUntilTheUserDeletes() {
+        val first = item("a", "Camera")
+        val opened = item("b", "Camera")
+        val third = item("c", "Camera")
+        val session = listOf(first, opened, third)
+
+        assertEquals(
+            listOf("a", "b", "c"),
+            frozenDetailCarousel(session, emptySet()).map { it.canonicalPath },
+        )
+        assertEquals(
+            listOf("a", "c"),
+            frozenDetailCarousel(session, setOf("b")).map { it.canonicalPath },
+        )
+    }
+
+    @Test
     fun photoInsideTheActiveAlbumStaysInThatAlbum() {
         val first = item("a1", "Album A")
         val opened = item("a2", "Album A")

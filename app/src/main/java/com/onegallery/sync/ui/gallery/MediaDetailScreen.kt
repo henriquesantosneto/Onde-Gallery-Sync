@@ -69,6 +69,7 @@ fun MediaDetailScreen(
     val state by viewModel.state.collectAsStateWithLifecycle()
     val selectionMode by viewModel.photoSelectionMode.collectAsStateWithLifecycle()
     val selectedPaths by viewModel.photoSelectedPaths.collectAsStateWithLifecycle()
+    val userRemovedPaths by viewModel.userRemovedPaths.collectAsStateWithLifecycle()
     val liveItems = state.libraryItems
     val context = LocalContext.current
     val pagerScope = rememberCoroutineScope()
@@ -79,39 +80,37 @@ fun MediaDetailScreen(
         edgeToEdgeWithVisibleBars = !immersive,
     )
 
-    if (liveItems.isEmpty()) {
+    val sessionItems = remember(initialCanonicalPath) {
+        val frozen = viewModel.detailSessionItems(initialCanonicalPath)
+        if (frozen.isNotEmpty()) {
+            frozen
+        } else {
+            listOfNotNull(
+                viewModel.state.value.libraryItems.firstOrNull { it.canonicalPath == initialCanonicalPath },
+            )
+        }
+    }
+    val contextItems = remember(sessionItems, userRemovedPaths) {
+        frozenDetailCarousel(sessionItems, userRemovedPaths)
+    }
+
+    if (sessionItems.isEmpty() && liveItems.isEmpty()) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator(color = Color.White)
         }
         LaunchedEffect(Unit) {
             kotlinx.coroutines.delay(600)
-            if (viewModel.state.value.libraryItems.isEmpty()) onBack()
+            if (viewModel.detailSessionItems(initialCanonicalPath).isEmpty() &&
+                viewModel.state.value.libraryItems.isEmpty()
+            ) {
+                onBack()
+            }
         }
         return
     }
 
-    val sessionItems = remember(initialCanonicalPath) {
-        viewModel.detailSessionItems(initialCanonicalPath)
-    }
-    val openedFromLibrary = remember(initialCanonicalPath, liveItems) {
-        liveItems.firstOrNull { it.canonicalPath == initialCanonicalPath }
-    }
-    val livePaths = remember(liveItems) {
-        liveItems.mapTo(HashSet(liveItems.size)) { it.canonicalPath }
-    }
-    val contextItems = remember(sessionItems, openedFromLibrary, livePaths, initialCanonicalPath) {
-        val base = if (sessionItems.isNotEmpty()) {
-            sessionItems
-        } else {
-            listOfNotNull(openedFromLibrary)
-        }
-        if (livePaths.isEmpty()) {
-            base
-        } else {
-            base.filter { item ->
-                item.canonicalPath == initialCanonicalPath || item.canonicalPath in livePaths
-            }
-        }
+    LaunchedEffect(contextItems.isEmpty(), sessionItems.isNotEmpty()) {
+        if (sessionItems.isNotEmpty() && contextItems.isEmpty()) onBack()
     }
     val itemsByPath = remember(contextItems) {
         contextItems.associateBy { it.canonicalPath }

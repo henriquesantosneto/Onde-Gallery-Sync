@@ -4,6 +4,18 @@ import com.onegallery.sync.data.local.PlaceMatchKey
 import com.onegallery.sync.data.local.matchesPlace
 
 /**
+ * Sequência da foto aberta. Fica a lista do toque.
+ * Só sai o que o usuário excluiu nesta visita. O sync não entra nem tira foto.
+ */
+fun frozenDetailCarousel(
+    sessionItems: List<GalleryDisplayItem>,
+    userRemovedPaths: Set<String>,
+): List<GalleryDisplayItem> {
+    if (userRemovedPaths.isEmpty()) return sessionItems
+    return sessionItems.filter { it.canonicalPath !in userRemovedPaths }
+}
+
+/**
  * Fatia já ordenada da grade: no modo data, o dia ou o mês da foto;
  * nos outros modos, as fotos do mesmo álbum. Não reordena a biblioteca.
  */

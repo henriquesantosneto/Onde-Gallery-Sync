@@ -206,6 +206,7 @@ class GalleryViewModel(
 
     /** Oculta itens na grade assim que o usuário exclui (antes do índice Room/debounce). */
     private val optimisticRemovedPaths = MutableStateFlow<Set<String>>(emptySet())
+    val userRemovedPaths: StateFlow<Set<String>> = optimisticRemovedPaths.asStateFlow()
     /** Capas esquecidas na exclusão, para voltar se o Android cancelar o apagamento. */
     private val coversDroppedByDelete = LinkedHashMap<String, AlbumCoverChoice>()
 
