@@ -714,6 +714,8 @@ private fun SyncIndexStatsRow.toSyncStats(): SyncStats = SyncStats(
 private fun connectionHeadline(mode: SyncMode, coordinator: SyncCoordinator): String = when (mode) {
     SyncMode.ONEDRIVE_GRAPH -> coordinator.graphSyncRootLabel()?.let { "OneDrive: $it" }
         ?: "OneDrive — escolha a pasta em Ajustes"
+    SyncMode.DROPBOX -> coordinator.dropboxSyncRootLabel()?.let { "Dropbox: $it" }
+        ?: "Dropbox — escolha a pasta em Ajustes"
     SyncMode.ONEDRIVE_FOLDER -> "Modo legado: pasta local (migre para Graph em Ajustes)"
     SyncMode.ONEDRIVE_LOCAL_MIRROR -> "Modo legado: espelho em Pictures (migre para Graph em Ajustes)"
     SyncMode.LOCAL_ONLY -> "Somente galeria local — conecte OneDrive em Ajustes"

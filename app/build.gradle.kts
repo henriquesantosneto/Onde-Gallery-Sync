@@ -73,6 +73,18 @@ fun readMsalClientId(): String {
 
 val embeddedMsalClientId: String = readMsalClientId()
 
+fun readDropboxAppKey(): String {
+    System.getenv("DROPBOX_APP_KEY")?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+    val props = Properties()
+    rootProject.file("dropbox.properties").takeIf { it.exists() }?.inputStream()?.use { props.load(it) }
+    props.getProperty("DROPBOX_APP_KEY")?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+    rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use { props.load(it) }
+    props.getProperty("DROPBOX_APP_KEY")?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
+    return ""
+}
+
+val embeddedDropboxAppKey: String = readDropboxAppKey()
+
 android {
     namespace = "com.onegallery.sync"
     compileSdk = 34
@@ -81,8 +93,8 @@ android {
         applicationId = "com.onegallery.sync"
         minSdk = 26
         targetSdk = 34
-        versionCode = 553
-        versionName = "0.8.526"
+        versionCode = 554
+        versionName = "0.8.527"
 
         // O APK publicado é para o celular. Sem x86/x86_64 o arquivo fica
         // abaixo do limite em que o app do GitHub trava o download.
@@ -102,6 +114,7 @@ android {
             "GRAPH_SCOPES",
             "\"User.Read Files.ReadWrite\"",
         )
+        buildConfigField("String", "DROPBOX_APP_KEY", "\"$embeddedDropboxAppKey\"")
     }
 
     signingConfigs {

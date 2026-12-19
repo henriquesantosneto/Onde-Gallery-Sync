@@ -16,6 +16,7 @@ import com.onegallery.sync.debug.DebugCrashLog
 import com.onegallery.sync.ui.OneGalleryApp
 import com.onegallery.sync.ui.debug.DebugCrashScreen
 import com.onegallery.sync.ui.theme.OneGalleryTheme
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     private val mediaDeleteLauncher = registerForActivityResult(
@@ -37,6 +38,7 @@ class MainActivity : ComponentActivity() {
         app.mediaDeleteRequestRouter.attachIntentSenderLauncher {
             mediaDeleteLauncher.launch(it)
         }
+        handleDropboxRedirect(intent)
         bindUi()
     }
 
@@ -61,6 +63,15 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handleDropboxRedirect(intent)
+    }
+
+    private fun handleDropboxRedirect(intent: Intent?) {
+        val uri = intent?.data ?: return
+        val app = application as OneGalleryApplication
+        app.applicationScope.launch {
+            app.dropboxAuthManager.handleRedirect(uri)
+        }
     }
 
     private fun bindUi() {

@@ -36,7 +36,7 @@ fun RemoteCloudFile.toRemoteDriveFile(): RemoteDriveFile = RemoteDriveFile(
     canonicalPath = canonicalPath,
     modifiedAtEpoch = modifiedAtEpoch,
     sizeBytes = sizeBytes,
-    quickXorHash = if (hashKind == RemoteContentHashKind.QUICK_XOR) contentHash else null,
+    quickXorHash = contentHash,
 )
 
 fun CloudRemoteListing.toRemoteDriveListing() = com.onegallery.sync.data.onedrive.RemoteDriveListing(

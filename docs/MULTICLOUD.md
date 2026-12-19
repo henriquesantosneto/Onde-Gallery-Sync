@@ -2,7 +2,7 @@
 
 ## Modelo de produto
 
-- **Um provedor ativo por instalação:** OneDrive (Graph) **ou** Dropbox (futuro).
+- **Um provedor ativo por instalação:** OneDrive (Graph) **ou** Dropbox.
 - Mesmo motor: galeria, Room, sync, recall, liberar espaço, mapa, background.
 - Modos legados OneDrive (SAF, espelho `Pictures/`) permanecem fora do contrato API até eventual remoção.
 
@@ -11,8 +11,8 @@
 | Fase | Conteúdo | Estado |
 |------|----------|--------|
 | **1** | `CloudSyncBackend`, `RemoteCloudFile`, adapter Graph | **Em curso** — list/upload/download/delete via backend |
-| **2** | `DropboxBackend` (OAuth PKCE, cursor, content_hash) | Stub apenas |
-| **3** | UX escolher provedor + pasta | Pendente |
+| **2** | `DropboxBackend` (OAuth PKCE, cursor, content_hash) | Implementado |
+| **3** | UX escolher provedor + pasta | Dropbox na boas-vindas e em Ajustes |
 | **4** | Paridade completa no coordinator (menos `when (syncMode)`) | Pendente |
 | **5** | App Console Dropbox, rate limits | Pendente |
 | **6** | Room: `cloudProvider` + `remoteItemId` (migração) | Pendente |
@@ -24,11 +24,11 @@
 | Contrato | `data/cloud/CloudSyncBackend.kt` |
 | Modelo remoto | `data/cloud/RemoteCloudFile.kt`, `RemoteContentHashKind.kt` |
 | OneDrive Graph | `data/cloud/OneDriveGraphCloudBackend.kt` |
-| Dropbox (stub) | `data/cloud/DropboxCloudBackendStub.kt` |
+| Dropbox | `data/cloud/DropboxCloudBackend.kt`, `data/dropbox/` |
 | Seleção | `data/cloud/CloudSyncBackendRegistry.kt` |
 | Preferência | `SyncPreferences.cloudProvider` (`ONEDRIVE` default) |
 
-O `SyncCoordinator` usa o registry para **ONEDRIVE_GRAPH** em listagem incremental, upload, download e delete. EXIF probe, browser de pasta e MSAL continuam em `OneDriveRepository` / `auth/` até Fase 3–4.
+O `SyncCoordinator` usa o registry em **ONEDRIVE_GRAPH** e **DROPBOX** para listagem, upload, download e delete. Miniatura, GPS, data e escolha de pasta do Dropbox ficam em `DropboxRepository`.
 
 ## Paridade alvo (Graph hoje = referência)
 
@@ -38,4 +38,4 @@ Dropbox: `content_hash` + cursor `list_folder`, sem quickXorHash.
 
 ## Próximo passo natural (Fase 2)
 
-Implementar `DropboxCloudBackend` real e testes de list/upload/delete; só então expor toggle em Ajustes.
+O login do Dropbox precisa da chave do app em `dropbox.properties`. Detalhes em [DROPBOX_INTEGRATION.md](DROPBOX_INTEGRATION.md).

@@ -6,6 +6,12 @@
 - Android SDK 34 (compile/target), minSdk **26**
 - Gradle wrapper incluído (`./gradlew`)
 
+## Configuração Dropbox
+
+1. Copiar `dropbox.properties.example` → `dropbox.properties`
+2. Preencher `DROPBOX_APP_KEY`
+3. Cadastrar o redirect `onegallery://dropbox-auth` — ver [DROPBOX_INTEGRATION.md](DROPBOX_INTEGRATION.md)
+
 ## Configuração MSAL (obrigatório para Graph)
 
 1. Copiar `msal.properties.example` → `msal.properties`

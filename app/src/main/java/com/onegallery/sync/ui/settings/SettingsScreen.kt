@@ -92,6 +92,7 @@ fun SettingsScreen(
     galleryPreferences: GalleryPreferences,
     onOpenCloudFolderPicker: () -> Unit,
     onMicrosoftSignIn: () -> Unit,
+    onConnectDropbox: () -> Unit = {},
     onOpenSyncStatus: () -> Unit,
     onGalleryBrowseFilterChanged: () -> Unit = {},
 ) {
@@ -195,6 +196,7 @@ fun SettingsScreen(
 
     val cloudFolderLabel = when (syncPreferences.syncMode) {
         SyncMode.ONEDRIVE_GRAPH -> syncCoordinator.graphSyncRootLabel() ?: "Pasta na nuvem não escolhida"
+        SyncMode.DROPBOX -> syncCoordinator.dropboxSyncRootLabel() ?: "Pasta do Dropbox não escolhida"
         else -> "Conecte a conta e escolha a pasta na nuvem"
     }
 
@@ -331,6 +333,47 @@ fun SettingsScreen(
                         enabled = authState.isSignedIn,
                     ) {
                         Text(stringResource(R.string.auth_sign_out))
+                    }
+                }
+            }
+
+            item {
+                SettingsSectionTitle("Dropbox", Icons.Outlined.Cloud)
+            }
+            item {
+                val dropboxState by app.dropboxAuthManager.state.collectAsStateWithLifecycle()
+                Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                    Text(
+                        when {
+                            syncPreferences.syncMode == SyncMode.DROPBOX ->
+                                syncCoordinator.dropboxSyncRootLabel() ?: "Pasta do Dropbox não escolhida"
+                            dropboxState.signedIn -> dropboxState.accountLabel ?: "Conta Dropbox conectada"
+                            else -> "Não conectado"
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    dropboxState.lastError?.let { err ->
+                        Text(
+                            err,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.padding(top = 6.dp),
+                        )
+                    }
+                    Button(
+                        onClick = onConnectDropbox,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                    ) {
+                        Text(if (dropboxState.signedIn) "Escolher pasta no Dropbox" else "Conectar Dropbox")
+                    }
+                    TextButton(
+                        onClick = { app.dropboxAuthManager.signOut() },
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = dropboxState.signedIn,
+                    ) {
+                        Text("Sair do Dropbox")
                     }
                 }
             }

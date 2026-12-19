@@ -19,6 +19,8 @@ Controlado por `SyncPreferences.hasCompletedSetup` e passos de nuvem:
 | Boas-vindas | `WelcomeScreen` |
 | Login Microsoft | `SignInGate` |
 | Escolher pasta Graph | `OneDriveCloudBrowserScreen` |
+| Login Dropbox | `DropboxSignInGate` |
+| Escolher pasta Dropbox | `DropboxCloudBrowserScreen` |
 | Alternativa SAF | `OneDriveSafBrowserScreen` |
 
 Após setup: **três abas** (`MainTab`: Galeria, Álbuns, Ajustes).

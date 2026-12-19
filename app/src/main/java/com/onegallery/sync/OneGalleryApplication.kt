@@ -24,8 +24,12 @@ import com.onegallery.sync.data.local.MediaLocationResolver
 import org.maplibre.android.MapLibre
 import com.onegallery.sync.data.local.MediaDeleteRequestRouter
 import com.onegallery.sync.data.cloud.CloudSyncBackendRegistry
-import com.onegallery.sync.data.cloud.DropboxCloudBackendStub
+import com.onegallery.sync.data.cloud.DropboxCloudBackend
 import com.onegallery.sync.data.cloud.OneDriveGraphCloudBackend
+import com.onegallery.sync.data.dropbox.DropboxAuthManager
+import com.onegallery.sync.data.dropbox.DropboxAuthStore
+import com.onegallery.sync.data.dropbox.DropboxFolderPreferences
+import com.onegallery.sync.data.dropbox.DropboxRepository
 import com.onegallery.sync.data.onedrive.GraphFolderPreferences
 import com.onegallery.sync.data.onedrive.OneDriveFolderPreferences
 import com.onegallery.sync.data.onedrive.OneDriveRepository
@@ -78,6 +82,15 @@ class OneGalleryApplication : Application() {
         private set
 
     lateinit var graphFolderPreferences: GraphFolderPreferences
+        private set
+
+    lateinit var dropboxAuthManager: DropboxAuthManager
+        private set
+
+    lateinit var dropboxRepository: DropboxRepository
+        private set
+
+    lateinit var dropboxFolderPreferences: DropboxFolderPreferences
         private set
 
     lateinit var galleryPreferences: GalleryPreferences
@@ -147,6 +160,9 @@ class OneGalleryApplication : Application() {
         val mediaCaptureTimeResolver = MediaCaptureTimeResolver(this)
         graphFolderPreferences = GraphFolderPreferences(this)
         oneDriveRepository = OneDriveRepository(this, authManager, graphFolderPreferences)
+        dropboxFolderPreferences = DropboxFolderPreferences(this)
+        dropboxAuthManager = DropboxAuthManager(this, DropboxAuthStore(this))
+        dropboxRepository = DropboxRepository(this, dropboxAuthManager, dropboxFolderPreferences)
         syncPreferences = SyncPreferences(this).also {
             it.migrateForAppVersion(BuildConfig.VERSION_CODE)
         }
@@ -179,13 +195,14 @@ class OneGalleryApplication : Application() {
         val localMirrorRepository = LocalMirrorRepository(this)
         val cloudSyncBackendRegistry = CloudSyncBackendRegistry(
             oneDriveGraph = OneDriveGraphCloudBackend(oneDriveRepository),
-            dropboxStub = DropboxCloudBackendStub(),
+            dropbox = DropboxCloudBackend(dropboxRepository),
             syncPreferences = syncPreferences,
         )
         syncCoordinator = SyncCoordinator(
             appContext = applicationContext,
             localMediaRepository = localMediaRepository,
             oneDriveRepository = oneDriveRepository,
+            dropboxRepository = dropboxRepository,
             saOneDriveRepository = saOneDriveRepository,
             localMirrorRepository = localMirrorRepository,
             syncMetadataDao = database.syncMetadataDao(),

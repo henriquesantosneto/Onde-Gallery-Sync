@@ -33,7 +33,9 @@ class SyncPreferences(context: Context) {
         localOneDriveFolderConnected: Boolean,
     ) {
         when {
-            graphFolderConfigured && syncMode != SyncMode.ONEDRIVE_GRAPH -> {
+            graphFolderConfigured &&
+                syncMode != SyncMode.ONEDRIVE_GRAPH &&
+                syncMode != SyncMode.DROPBOX -> {
                 syncMode = SyncMode.ONEDRIVE_GRAPH
                 hasCompletedSetup = true
             }

@@ -27,6 +27,7 @@ fun WelcomeScreen(
     syncCoordinator: SyncCoordinator,
     onFinished: () -> Unit,
     onConnectOneDriveCloud: () -> Unit,
+    onConnectDropbox: () -> Unit,
 ) {
     val msalReady = MsalBuiltInConfig.isEmbeddedClientConfigured()
 
@@ -69,6 +70,12 @@ fun WelcomeScreen(
             modifier = Modifier.fillMaxWidth(),
         ) {
             Text("Conectar OneDrive (login Microsoft)")
+        }
+        OutlinedButton(
+            onClick = onConnectDropbox,
+            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+        ) {
+            Text("Conectar Dropbox")
         }
         if (!msalReady) {
             Text(

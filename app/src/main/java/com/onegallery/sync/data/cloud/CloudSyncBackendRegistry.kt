@@ -9,14 +9,14 @@ import com.onegallery.sync.sync.SyncPreferences
  */
 class CloudSyncBackendRegistry(
     private val oneDriveGraph: OneDriveGraphCloudBackend,
-    private val dropboxStub: DropboxCloudBackendStub,
+    private val dropbox: DropboxCloudBackend,
     private val syncPreferences: SyncPreferences,
 ) {
     fun activeApiBackend(): CloudSyncBackend? {
-        if (syncPreferences.syncMode != SyncMode.ONEDRIVE_GRAPH) return null
-        return when (syncPreferences.cloudProvider) {
-            CloudProvider.ONEDRIVE -> oneDriveGraph
-            CloudProvider.DROPBOX -> dropboxStub
+        return when (syncPreferences.syncMode) {
+            SyncMode.ONEDRIVE_GRAPH -> oneDriveGraph
+            SyncMode.DROPBOX -> dropbox
+            else -> null
         }
     }
 

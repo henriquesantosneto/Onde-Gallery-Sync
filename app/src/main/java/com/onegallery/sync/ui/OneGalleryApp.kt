@@ -168,6 +168,8 @@ private enum class CloudSetupStep {
     Hidden,
     SignIn,
     Browse,
+    DropboxSignIn,
+    DropboxBrowse,
 }
 
 @Composable
@@ -251,6 +253,33 @@ fun OneGalleryApp(
         }
     }
 
+    if (cloudSetupStep == CloudSetupStep.DropboxBrowse) {
+        OneGalleryEdgeToEdgeEffect(currentRoute = null)
+        com.onegallery.sync.ui.dropbox.DropboxCloudBrowserScreen(
+            dropboxRepository = app.dropboxRepository,
+            onFolderSelected = { path, label ->
+                setCloudSetupStep(CloudSetupStep.Hidden)
+                setupDone = true
+                syncTasks.connectDropboxSyncFolderAndSync(path, label, userInitiated = true)
+            },
+            onBack = { setCloudSetupStep(CloudSetupStep.Hidden) },
+        )
+        return
+    }
+
+    if (cloudSetupStep == CloudSetupStep.DropboxSignIn) {
+        OneGalleryEdgeToEdgeEffect(currentRoute = null)
+        com.onegallery.sync.ui.dropbox.DropboxSignInGate(
+            authManager = app.dropboxAuthManager,
+            onSignedIn = {
+                scope.launch { app.dropboxRepository.refreshAccountLabel() }
+                setCloudSetupStep(CloudSetupStep.DropboxBrowse)
+            },
+            onBack = { setCloudSetupStep(CloudSetupStep.Hidden) },
+        )
+        return
+    }
+
     if (cloudSetupStep == CloudSetupStep.Browse) {
         OneGalleryEdgeToEdgeEffect(currentRoute = null)
         OneDriveCloudBrowserScreen(
@@ -295,6 +324,7 @@ fun OneGalleryApp(
                 appContext.rescheduleBackgroundSync()
             },
             onConnectOneDriveCloud = { openCloudFolderPicker() },
+            onConnectDropbox = { setCloudSetupStep(CloudSetupStep.DropboxSignIn) },
         )
         return
     }
@@ -559,8 +589,29 @@ fun OneGalleryApp(
                     authManager = authManager,
                     syncPreferences = syncPreferences,
                     galleryPreferences = galleryPreferences,
-                    onOpenCloudFolderPicker = { openCloudFolderPicker() },
+                    onOpenCloudFolderPicker = {
+                        if (syncPreferences.syncMode == SyncMode.DROPBOX) {
+                            setCloudSetupStep(
+                                if (app.dropboxAuthManager.state.value.signedIn) {
+                                    CloudSetupStep.DropboxBrowse
+                                } else {
+                                    CloudSetupStep.DropboxSignIn
+                                },
+                            )
+                        } else {
+                            openCloudFolderPicker()
+                        }
+                    },
                     onMicrosoftSignIn = { openMicrosoftSignIn() },
+                    onConnectDropbox = {
+                        setCloudSetupStep(
+                            if (app.dropboxAuthManager.state.value.signedIn) {
+                                CloudSetupStep.DropboxBrowse
+                            } else {
+                                CloudSetupStep.DropboxSignIn
+                            },
+                        )
+                    },
                     onOpenSyncStatus = {
                         navController.navigate(SYNC_STATUS_ROUTE) {
                             launchSingleTop = true

@@ -146,6 +146,7 @@ class SyncCoordinator(
     private val appContext: Context,
     private val localMediaRepository: LocalMediaRepository,
     private val oneDriveRepository: OneDriveRepository,
+    private val dropboxRepository: com.onegallery.sync.data.dropbox.DropboxRepository,
     private val saOneDriveRepository: SaOneDriveRepository,
     private val localMirrorRepository: LocalMirrorRepository,
     private val syncMetadataDao: SyncMetadataDao,
@@ -180,6 +181,7 @@ class SyncCoordinator(
 
     fun useGraphMode() {
         syncPreferences.syncMode = SyncMode.ONEDRIVE_GRAPH
+        syncPreferences.cloudProvider = com.onegallery.sync.data.cloud.CloudProvider.ONEDRIVE
         syncPreferences.hasCompletedSetup = true
     }
 
@@ -193,6 +195,37 @@ class SyncCoordinator(
     }
 
     fun graphSyncRootLabel(): String? = oneDriveRepository.syncRootLabel()
+
+    fun dropboxSyncRootLabel(): String? = dropboxRepository.syncRootLabel()
+
+    suspend fun connectDropboxSyncFolder(path: String, label: String) {
+        if (dropboxRepository.isDifferentSyncRoot(path)) {
+            scheduleIndexRebuild()
+            applyPendingIndexRebuildIfNeeded()
+        }
+        dropboxRepository.setSyncRoot(path, label)
+        syncPreferences.syncMode = SyncMode.DROPBOX
+        syncPreferences.cloudProvider = com.onegallery.sync.data.cloud.CloudProvider.DROPBOX
+        syncPreferences.hasCompletedSetup = true
+    }
+
+    private fun usesDropbox(): Boolean = syncPreferences.syncMode == SyncMode.DROPBOX
+
+    private fun usesCloudApi(): Boolean = syncPreferences.syncMode.usesCloudApi()
+
+    private fun localContentHash(file: File): String =
+        if (usesDropbox()) {
+            com.onegallery.sync.data.dropbox.DropboxContentHash.hex(file)
+        } else {
+            ContentFingerprint.quickXorHashBase64(file)
+        }
+
+    private fun localContentHash(input: java.io.InputStream): String =
+        if (usesDropbox()) {
+            com.onegallery.sync.data.dropbox.DropboxContentHash.hex(input)
+        } else {
+            ContentFingerprint.quickXorHashBase64(input)
+        }
 
     fun mapLabelForCoordinates(latitude: Double, longitude: Double): String {
         return mediaLocationResolver.labelForCoordinates(latitude, longitude)
@@ -251,6 +284,7 @@ class SyncCoordinator(
         syncMetadataDao = syncMetadataDao,
         mediaCacheRepository = mediaCacheRepository,
         oneDriveRepository = oneDriveRepository,
+        dropboxRepository = dropboxRepository,
         localMediaRepository = localMediaRepository,
         syncPreferences = syncPreferences,
         networkMonitor = networkMonitor,
@@ -740,6 +774,8 @@ class SyncCoordinator(
                     syncPreferences.resetIndexMaintenanceState()
                     if (syncPreferences.syncMode == SyncMode.ONEDRIVE_GRAPH) {
                         oneDriveRepository.resetRemoteListingState()
+                    } else if (usesDropbox()) {
+                        dropboxRepository.resetRemoteListingState()
                     }
                     indexPassLocalItemsById = emptyMap()
                     notifyGalleryDisplayRefresh()
@@ -1682,6 +1718,16 @@ class SyncCoordinator(
                     return Result.failure(it)
                 }
             }
+            SyncMode.DROPBOX -> {
+                if (!dropboxRepository.isSyncRootConfigured()) {
+                    clearSyncStartingStatus("Escolha uma pasta no Dropbox em Ajustes.")
+                    return Result.failure(IllegalStateException("Pasta do Dropbox não escolhida"))
+                }
+                dropboxRepository.ensureSession().getOrElse {
+                    clearSyncStartingStatus(it.message ?: "Entre no Dropbox para sincronizar.")
+                    return Result.failure(it)
+                }
+            }
         }
         if (!networkMonitor.isOnline()) {
             _state.value = _state.value.copy(isOffline = true)
@@ -1727,7 +1773,7 @@ class SyncCoordinator(
                     isRunning = true,
                     runQueue = emptyList(),
                     activeItems = emptyList(),
-                    lastMessage = "Sincronizando com OneDrive…",
+                    lastMessage = if (usesDropbox()) "Sincronizando com Dropbox…" else "Sincronizando com OneDrive…",
                     progressPhase = SyncProgressPhase.PREPARING,
                     activityHeadline = "Preparando sincronismo…",
                     activityDetail = "Conta Microsoft, pendências e índice local.",
@@ -1758,8 +1804,9 @@ class SyncCoordinator(
                     ensureSyncMayContinue()
                     setSyncProgress(
                         SyncProgressPhase.LISTING_REMOTE,
-                        "Listando pasta no OneDrive…",
-                        oneDriveRepository.syncRootLabel()?.let { "Pasta: $it" }
+                        if (usesDropbox()) "Listando pasta no Dropbox…" else "Listando pasta no OneDrive…",
+                        (if (usesDropbox()) dropboxRepository.syncRootLabel() else oneDriveRepository.syncRootLabel())
+                            ?.let { "Pasta: $it" }
                             ?: "Aguarde — pode demorar com bibliotecas grandes.",
                     )
                     ensureNotCancelled()
@@ -2324,6 +2371,7 @@ class SyncCoordinator(
 
 
     private suspend fun ensureGraphSessionOnMain(): Result<Unit> {
+        if (usesDropbox()) return dropboxRepository.ensureSession()
         if (syncPreferences.syncMode != SyncMode.ONEDRIVE_GRAPH) return Result.success(Unit)
         return withContext(Dispatchers.Main.immediate) {
             oneDriveRepository.ensureGraphSession()
@@ -2485,6 +2533,13 @@ class SyncCoordinator(
                         row.canonicalPath,
                     ).getOrNull()
             }
+            SyncMode.DROPBOX -> {
+                dropboxRepository.lookupRemoteFile(row.canonicalPath).getOrNull()
+                    ?: dropboxRepository.getRemoteFileById(
+                        row.oneDriveItemId!!,
+                        row.canonicalPath,
+                    ).getOrNull()
+            }
             SyncMode.ONEDRIVE_FOLDER, SyncMode.ONEDRIVE_LOCAL_MIRROR ->
                 remoteFingerprintFromIndexedRow(row)
             SyncMode.LOCAL_ONLY -> null
@@ -2520,7 +2575,7 @@ class SyncCoordinator(
             row.localQuickXorHash!!
         } else {
             withContext(Dispatchers.IO) {
-                ContentFingerprint.quickXorHashBase64(file)
+                localContentHash(file)
             }
         }
         return ContentFingerprint.matchesRemote(hash, size, remote)
@@ -2539,7 +2594,7 @@ class SyncCoordinator(
         remote: RemoteDriveFile?,
     ): Result<File> {
         val localHash = withContext(Dispatchers.IO) {
-            ContentFingerprint.quickXorHashBase64(file)
+            localContentHash(file)
         }
         val localSize = file.length()
         if (!file.isFile || file.length() <= 0L) {
@@ -3367,17 +3422,21 @@ class SyncCoordinator(
             val prepared = rowWithGps(row, temp, probeCloud = false)
             return withTimeout(UPLOAD_SINGLE_FILE_TIMEOUT_MS) {
                 runCatching {
-                    val localHash = ContentFingerprint.quickXorHashBase64(temp!!)
+                    val localHash = localContentHash(temp!!)
                     val localSize = temp!!.length()
                     var remoteId = row.oneDriveItemId
                     var remoteHash = row.remoteQuickXorHash
                     var remoteSize = row.remoteSizeBytes
                     var remoteModified = row.remoteModifiedAt
                     var uploadedBytes = false
-                    if (syncPreferences.syncMode == SyncMode.ONEDRIVE_GRAPH) {
-                        val existingRemote = oneDriveRepository
-                            .lookupRemoteFileAtCanonicalPath(row.canonicalPath)
-                            .getOrNull()
+                    if (usesCloudApi()) {
+                        val existingRemote = if (usesDropbox()) {
+                            dropboxRepository.lookupRemoteFile(row.canonicalPath).getOrNull()
+                        } else {
+                            oneDriveRepository
+                                .lookupRemoteFileAtCanonicalPath(row.canonicalPath)
+                                .getOrNull()
+                        }
                         if (existingRemote != null &&
                             ContentFingerprint.matchesRemote(localHash, localSize, existingRemote)
                         ) {
@@ -3391,7 +3450,7 @@ class SyncCoordinator(
                                 sourceFile = temp!!,
                                 mimeType = item.mimeType,
                                 displayName = row.displayName,
-                                operationLabel = "Enviando para OneDrive…",
+                                operationLabel = if (usesDropbox()) "Enviando para Dropbox…" else "Enviando para OneDrive…",
                             ).getOrThrow()
                             uploadedBytes = true
                         }
@@ -3905,7 +3964,7 @@ class SyncCoordinator(
         val size = item.sizeBytes
         val hash = withContext(Dispatchers.IO) {
             localMediaRepository.openMediaInputStream(item)?.use { input ->
-                ContentFingerprint.quickXorHashBase64(input)
+                localContentHash(input)
             }
         } ?: return null
         return hash to size
@@ -3970,7 +4029,7 @@ class SyncCoordinator(
         val size = sizeKnown ?: item.sizeBytes
         val hash = withContext(Dispatchers.IO) {
             localMediaRepository.openMediaInputStream(item)?.use { input ->
-                ContentFingerprint.quickXorHashBase64(input)
+                localContentHash(input)
             }
         } ?: return row.copy(localSizeBytes = size)
         return row.copy(localQuickXorHash = hash, localSizeBytes = size)
@@ -3992,8 +4051,12 @@ class SyncCoordinator(
         remoteByPath: Map<String, RemoteDriveFile>,
     ): RemoteDriveFile? {
         remoteByPath[row.canonicalPath]?.let { return it }
-        if (syncPreferences.syncMode != SyncMode.ONEDRIVE_GRAPH) return null
-        return oneDriveRepository.lookupRemoteFileAtCanonicalPath(row.canonicalPath).getOrNull()
+        if (!usesCloudApi()) return null
+        return if (usesDropbox()) {
+            dropboxRepository.lookupRemoteFile(row.canonicalPath).getOrNull()
+        } else {
+            oneDriveRepository.lookupRemoteFileAtCanonicalPath(row.canonicalPath).getOrNull()
+        }
     }
 
     /** Reaplica envios pendentes após o merge principal (ex.: falha de rede na mesma execução). */
@@ -4297,8 +4360,15 @@ class SyncCoordinator(
         oneDriveItemId: String,
         fileNameHint: String? = null,
     ): MediaLocation? {
-        if (syncPreferences.syncMode != SyncMode.ONEDRIVE_GRAPH) return null
+        if (!usesCloudApi()) return null
         if (!networkMonitor.isOnline()) return null
+        if (usesDropbox()) {
+            return dropboxRepository.probeExifLocation(
+                oneDriveItemId,
+                mediaLocationResolver,
+                fileNameHint,
+            ).getOrNull()
+        }
         return oneDriveRepository.probeExifLocationFromItem(
             oneDriveItemId,
             mediaLocationResolver,
@@ -4866,8 +4936,15 @@ class SyncCoordinator(
         oneDriveItemId: String,
         fileNameHint: String? = null,
     ): Long? {
-        if (syncPreferences.syncMode != SyncMode.ONEDRIVE_GRAPH) return null
+        if (!usesCloudApi()) return null
         if (!networkMonitor.isOnline()) return null
+        if (usesDropbox()) {
+            return dropboxRepository.probeExifCaptureTime(
+                oneDriveItemId,
+                mediaCaptureTimeResolver,
+                fileNameHint,
+            ).getOrNull()
+        }
         return oneDriveRepository.probeExifCaptureTimeFromItem(
             oneDriveItemId,
             mediaCaptureTimeResolver,
@@ -4998,6 +5075,8 @@ class SyncCoordinator(
         rebuildSyncMetadataIndex(syncMetadataDao, mediaCacheRepository)
         if (syncPreferences.syncMode == SyncMode.ONEDRIVE_GRAPH) {
             oneDriveRepository.resetRemoteListingState()
+        } else if (usesDropbox()) {
+            dropboxRepository.resetRemoteListingState()
         }
         _state.value = _state.value.copy(
             lastMessage = "Pasta na nuvem alterada — índice recriado. Reindexando…",
@@ -5207,18 +5286,26 @@ class SyncCoordinator(
             SyncMode.ONEDRIVE_FOLDER -> saOneDriveRepository.listMirrorFiles().map { files ->
                 RemoteListingSnapshot(files = files, incremental = false, changedCount = files.size)
             }
-            SyncMode.ONEDRIVE_GRAPH -> {
+            SyncMode.ONEDRIVE_GRAPH, SyncMode.DROPBOX -> {
                 val backend = cloudSyncBackendRegistry.activeApiBackend()
                     ?: return Result.failure(IllegalStateException("Backend de nuvem indisponível"))
                 val baseline = remoteBaselineFromIndex(syncMetadataDao.getRowsWithOneDriveId())
                     .map { it.toRemoteCloudFile() }
-                val forceRecursive = syncPreferences.forceRemoteFullListingOnce ||
-                    oneDriveRepository.shouldForceRecursiveRemoteListing(
-                        indexRowCount = syncMetadataDao.countAll(),
-                        userInitiated = userInitiated,
-                    )
+                val forceRecursive = if (usesDropbox()) {
+                    syncPreferences.forceRemoteFullListingOnce
+                } else {
+                    syncPreferences.forceRemoteFullListingOnce ||
+                        oneDriveRepository.shouldForceRecursiveRemoteListing(
+                            indexRowCount = syncMetadataDao.countAll(),
+                            userInitiated = userInitiated,
+                        )
+                }
                 if (forceRecursive && syncPreferences.forceRemoteFullListingOnce) {
-                    oneDriveRepository.resetRemoteListingState()
+                    if (usesDropbox()) {
+                        dropboxRepository.resetRemoteListingState()
+                    } else {
+                        oneDriveRepository.resetRemoteListingState()
+                    }
                 }
                 backend.listRemoteFiles(baseline, forceRecursive).map { listing ->
                     RemoteListingSnapshot(
@@ -5244,7 +5331,7 @@ class SyncCoordinator(
         operationLabel: String,
     ): Result<String> {
         val onProgress: ((Long, Long?) -> Unit)? =
-            if (syncPreferences.syncMode == SyncMode.ONEDRIVE_GRAPH) {
+            if (usesCloudApi()) {
                 val job = coroutineContext[Job]
                 { done, total ->
                     if (shouldCancelActiveSyncTransfer(job)) {
@@ -5268,7 +5355,7 @@ class SyncCoordinator(
         return when (syncPreferences.syncMode) {
             SyncMode.ONEDRIVE_LOCAL_MIRROR -> localMirrorRepository.uploadLocalFile(canonicalPath, sourceFile, mimeType)
             SyncMode.ONEDRIVE_FOLDER -> saOneDriveRepository.uploadLocalFile(canonicalPath, sourceFile, mimeType)
-            SyncMode.ONEDRIVE_GRAPH -> {
+            SyncMode.ONEDRIVE_GRAPH, SyncMode.DROPBOX -> {
                 val backend = cloudSyncBackendRegistry.activeApiBackend()
                     ?: return Result.failure(IllegalStateException("Backend de nuvem indisponível"))
                 backend.uploadLocalFile(canonicalPath, sourceFile, mimeType, onProgress)
@@ -5288,7 +5375,7 @@ class SyncCoordinator(
         useSimpleStreamDownload: Boolean = false,
     ): Result<Unit> {
         val onProgress: ((Long, Long?) -> Unit)? =
-            if (updateSyncUi && syncPreferences.syncMode == SyncMode.ONEDRIVE_GRAPH) {
+            if (updateSyncUi && usesCloudApi()) {
                 val job = coroutineContext[Job]
                 { done, total ->
                     if (honorSyncCancel && shouldCancelActiveSyncTransfer(job)) {
@@ -5312,7 +5399,7 @@ class SyncCoordinator(
         return when (syncPreferences.syncMode) {
             SyncMode.ONEDRIVE_LOCAL_MIRROR -> localMirrorRepository.downloadToFile(remoteId, target)
             SyncMode.ONEDRIVE_FOLDER -> saOneDriveRepository.downloadToFile(remoteId, target)
-            SyncMode.ONEDRIVE_GRAPH -> {
+            SyncMode.ONEDRIVE_GRAPH, SyncMode.DROPBOX -> {
                 val backend = cloudSyncBackendRegistry.activeApiBackend()
                     ?: return Result.failure(IllegalStateException("Backend de nuvem indisponível"))
                 if (useSimpleStreamDownload) {
@@ -5329,7 +5416,7 @@ class SyncCoordinator(
         return when (syncPreferences.syncMode) {
             SyncMode.ONEDRIVE_LOCAL_MIRROR -> localMirrorRepository.deleteRemote(remoteId)
             SyncMode.ONEDRIVE_FOLDER -> saOneDriveRepository.deleteRemote(remoteId)
-            SyncMode.ONEDRIVE_GRAPH -> {
+            SyncMode.ONEDRIVE_GRAPH, SyncMode.DROPBOX -> {
                 val backend = cloudSyncBackendRegistry.activeApiBackend()
                     ?: return Result.failure(IllegalStateException("Backend de nuvem indisponível"))
                 backend.deleteRemoteItem(remoteId)
@@ -5528,7 +5615,7 @@ class SyncCoordinator(
         override fun isOnline(): Boolean = networkMonitor.isOnline()
 
         override fun isOneDriveGraphMode(): Boolean =
-            syncPreferences.syncMode == SyncMode.ONEDRIVE_GRAPH
+            syncPreferences.syncMode.usesCloudApi()
     }
 
     private companion object {

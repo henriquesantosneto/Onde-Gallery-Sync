@@ -1,0 +1,7 @@
+# Copie para dropbox.properties (não vai para o Git).
+# Crie o app em https://www.dropbox.com/developers/apps
+# Tipo: Scoped access. Permissão: Full Dropbox, ou App folder se a pasta de sync ficar dentro dela.
+# Em OAuth 2, ligue "Allow public clients" e cadastre o redirect:
+#   onegallery://dropbox-auth
+# Permissões: account_info.read, files.metadata.read, files.content.read, files.content.write
+DROPBOX_APP_KEY=

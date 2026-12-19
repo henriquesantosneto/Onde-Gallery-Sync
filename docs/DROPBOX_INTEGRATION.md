@@ -1,0 +1,35 @@
+# Integração Dropbox
+
+O Dropbox usa o mesmo motor da galeria: índice Room, miniaturas, recall do original, exclusão com confirmação e sync em segundo plano. Um aparelho fica com um provedor de nuvem por vez.
+
+## Conta e pasta
+
+- Login OAuth com PKCE. O redirect cadastrado no app Dropbox é `onegallery://dropbox-auth`.
+- A chave pública entra no APK por `DROPBOX_APP_KEY` (`dropbox.properties`, `local.properties` ou variável de ambiente). Sem a chave, a tela de entrada avisa e o login não abre.
+- No console do Dropbox: acesso com escopos, cliente público ligado, e as permissões `account_info.read`, `files.metadata.read`, `files.content.read` e `files.content.write`.
+- A pasta escolhida fica em `DropboxFolderPreferences`. O caminho vazio é a raiz da conta.
+
+## Listagem
+
+1. A primeira passagem lista a pasta inteira com `files/list_folder` recursivo e guarda o cursor.
+2. As passagens seguintes pedem só as mudanças com `files/list_folder/continue`.
+3. Arquivo ou pasta apagado sai do índice remoto. Se o Dropbox invalidar o cursor, a próxima passagem lista de novo.
+4. Cada arquivo entra no índice com o id do Dropbox e o `content_hash`.
+
+## Arquivos
+
+- Envio simples até 8 MiB; acima disso, sessão de upload em blocos de 8 MiB.
+- Download do original no recall, com o mesmo fluxo de abrir a foto.
+- Miniatura por `files/get_thumbnail_v2`. Vídeo sem miniatura tenta um quadro a partir do começo do arquivo.
+- GPS e data de captura na nuvem leem até 512 KiB do início e, se precisar, do fim do arquivo.
+- A comparação de conteúdo usa `content_hash` e tamanho. O OneDrive continua com QuickXorHash.
+
+## Onde está no código
+
+| Peça | Arquivo |
+|------|---------|
+| Login | `data/dropbox/DropboxAuthManager.kt` |
+| API | `data/dropbox/DropboxRepository.kt` |
+| Hash | `data/dropbox/DropboxContentHash.kt` |
+| Backend | `data/cloud/DropboxCloudBackend.kt` |
+| Entrada e pasta | `ui/dropbox/` |

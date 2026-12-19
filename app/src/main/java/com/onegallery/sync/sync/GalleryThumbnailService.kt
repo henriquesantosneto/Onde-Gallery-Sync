@@ -30,6 +30,7 @@ class GalleryThumbnailService(
     private val syncMetadataDao: SyncMetadataDao,
     private val mediaCacheRepository: MediaCacheRepository,
     private val oneDriveRepository: OneDriveRepository,
+    private val dropboxRepository: com.onegallery.sync.data.dropbox.DropboxRepository,
     private val localMediaRepository: LocalMediaRepository,
     private val syncPreferences: SyncPreferences,
     private val networkMonitor: NetworkMonitor,
@@ -178,7 +179,7 @@ class GalleryThumbnailService(
         val isVideo = GalleryMapper.isVideoFileName(row.displayName)
         val hasLocalSource = localContentUri(row) != null
         val syncedOnGraph = !row.oneDriveItemId.isNullOrBlank() &&
-            syncPreferences.syncMode == SyncMode.ONEDRIVE_GRAPH
+            syncPreferences.syncMode.usesCloudApi()
         val cloudEligible = syncedOnGraph && networkMonitor.isOnline()
         val cloudFirst = preferCloudFirst || (cloudEligible && !hasLocalSource)
 
@@ -265,7 +266,13 @@ class GalleryThumbnailService(
                         else -> CLOUD_THUMB_FETCH_TIMEOUT_MS
                     },
                 ) {
-                    if (isVideo) {
+                    if (syncPreferences.syncMode == SyncMode.DROPBOX) {
+                        if (fetchDropboxThumbnail(itemId, staging, isVideo, row.remoteSizeBytes, decodeVideoFrames)) {
+                            CloudVideoThumbnailLoader.Outcome.GRAPH_POSTER
+                        } else {
+                            CloudVideoThumbnailLoader.Outcome.NONE
+                        }
+                    } else if (isVideo) {
                         CloudVideoThumbnailLoader.loadIntoFile(
                             oneDriveRepository,
                             mediaCacheRepository,
@@ -430,6 +437,38 @@ class GalleryThumbnailService(
         }
         val file = result.getOrNull() ?: return false
         return !mediaCacheRepository.isSyncFailurePlaceholderThumbnail(file)
+    }
+
+    private suspend fun fetchDropboxThumbnail(
+        itemId: String,
+        staging: File,
+        isVideo: Boolean,
+        remoteSizeBytes: Long?,
+        extractFrames: Boolean,
+    ): Boolean {
+        staging.delete()
+        if (dropboxRepository.downloadThumbnailToFile(itemId, staging).isSuccess &&
+            CloudThumbnailStaging.acceptDownloadedCloudThumbnail(
+                staging,
+                mediaCacheRepository,
+                isVideo = isVideo,
+            )
+        ) {
+            return true
+        }
+        staging.delete()
+        if (!isVideo || !extractFrames) return false
+        val partial = File(staging.absolutePath + ".partial")
+        partial.delete()
+        val prefix = (remoteSizeBytes ?: (2L * 1024L * 1024L)).coerceAtMost(2L * 1024L * 1024L)
+        dropboxRepository.downloadPrefixToFile(itemId, partial, prefix).onSuccess {
+            if (partial.isFile && partial.length() > 0L) {
+                VideoThumbnailHelper.captureToFile(partial, staging) ||
+                    VideoThumbnailHelper.captureLenientFileToFile(partial, staging)
+            }
+        }
+        partial.delete()
+        return staging.isFile && staging.length() > 0L
     }
 
     private suspend fun fetchCloudImageThumbnail(

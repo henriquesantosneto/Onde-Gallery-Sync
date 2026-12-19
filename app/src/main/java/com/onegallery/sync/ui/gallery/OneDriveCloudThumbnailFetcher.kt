@@ -60,11 +60,17 @@ class OneDriveCloudThumbnailFetcher(
     }
 
     private suspend fun fetchImage(staging: File): File {
-        val downloaded = app.oneDriveRepository.downloadThumbnailToFile(
-            key.oneDriveItemId,
-            staging,
-            onProgress = null,
-        ).isSuccess && CloudThumbnailStaging.acceptDownloadedCloudThumbnail(
+        val downloaded = (
+            if (app.syncPreferences.syncMode == com.onegallery.sync.sync.SyncMode.DROPBOX) {
+                app.dropboxRepository.downloadThumbnailToFile(key.oneDriveItemId, staging).isSuccess
+            } else {
+                app.oneDriveRepository.downloadThumbnailToFile(
+                    key.oneDriveItemId,
+                    staging,
+                    onProgress = null,
+                ).isSuccess
+            }
+            ) && CloudThumbnailStaging.acceptDownloadedCloudThumbnail(
             staging,
             app.mediaCacheRepository,
             isVideo = false,
@@ -84,15 +90,22 @@ class OneDriveCloudThumbnailFetcher(
         val remoteSizeBytes = app.database.syncMetadataDao()
             .getByCanonicalPath(key.canonicalPath)
             ?.remoteSizeBytes
-        val loaded = CloudVideoThumbnailLoader.loadIntoFile(
-            repository = app.oneDriveRepository,
-            mediaCacheRepository = app.mediaCacheRepository,
-            itemId = key.oneDriveItemId,
-            staging = staging,
-            remoteSizeBytes = remoteSizeBytes,
-            aggressive = false,
-            onProgress = null,
-        )
+        val loaded = if (app.syncPreferences.syncMode == com.onegallery.sync.sync.SyncMode.DROPBOX) {
+            staging.delete()
+            val ok = app.dropboxRepository.downloadThumbnailToFile(key.oneDriveItemId, staging).isSuccess &&
+                CloudThumbnailStaging.acceptDownloadedCloudVideoThumbnail(staging, app.mediaCacheRepository)
+            if (ok) CloudVideoThumbnailLoader.Outcome.GRAPH_POSTER else CloudVideoThumbnailLoader.Outcome.NONE
+        } else {
+            CloudVideoThumbnailLoader.loadIntoFile(
+                repository = app.oneDriveRepository,
+                mediaCacheRepository = app.mediaCacheRepository,
+                itemId = key.oneDriveItemId,
+                staging = staging,
+                remoteSizeBytes = remoteSizeBytes,
+                aggressive = false,
+                onProgress = null,
+            )
+        }
         val fromGraphPoster = loaded == CloudVideoThumbnailLoader.Outcome.GRAPH_POSTER
         val stagingOk = loaded != CloudVideoThumbnailLoader.Outcome.NONE &&
             when {

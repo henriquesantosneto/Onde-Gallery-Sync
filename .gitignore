@@ -2,6 +2,7 @@
 .gradle
 /local.properties
 msal.properties
+dropbox.properties
 /.idea
 .DS_Store
 /build

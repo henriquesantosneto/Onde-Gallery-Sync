@@ -53,6 +53,21 @@ class SyncTaskLauncher(
         }
     }
 
+    fun connectDropboxSyncFolderAndSync(
+        path: String,
+        label: String,
+        userInitiated: Boolean = true,
+    ) {
+        launchManaged {
+            coordinator.connectDropboxSyncFolder(path, label)
+            if (userInitiated) {
+                BackgroundSyncScheduler.enqueueUserRequestedSync(app, app.syncPreferences)
+            } else {
+                BackgroundSyncScheduler.enqueueSyncSoon(app, app.syncPreferences, delaySeconds = 0L)
+            }
+        }
+    }
+
     fun indexLocalLibrary(userInitiated: Boolean = false) {
         launchManaged { coordinator.indexLocalLibrary(userInitiated = userInitiated) }
     }

@@ -116,7 +116,7 @@ Foreground: `SyncForegroundGuard` ref-count durante sync longo.
 | ANR / UI congela | §3.3, THUMBNAILS | throttle progress, bulk refresh, debounce metadata |
 | Exclusão | DELETES_AND_SPACE | `pendingDeleteTarget`, `MediaDeleteRequestRouter` |
 | Nova preferência | CONFIGURATION_REFERENCE | `SyncPreferences`, `SettingsScreen` |
-| Novo modo nuvem | ONEDRIVE_INTEGRATION | `SyncMode`, coordinator switches, setup UI |
+| Novo modo nuvem | ONEDRIVE_INTEGRATION, DROPBOX_INTEGRATION | `SyncMode`, coordinator switches, setup UI |
 
 Mapa expandido: [CODE_MAP.md](CODE_MAP.md).
 
