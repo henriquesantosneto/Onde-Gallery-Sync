@@ -112,6 +112,8 @@ data class SyncUiState(
     val activityHeadline: String = "",
     /** Detalhes numéricos / sub-etapa (ex.: 1200/2943 itens). */
     val activityDetail: String = "",
+    /** Percentual do sync em andamento, de 0 a 99. Nulo fora do sync. */
+    val syncProgressPercent: Int? = null,
     /** Arquivos em transferência agora (upload/download/miniatura), até 3 em paralelo. */
     val activeItems: List<ActiveSyncItem> = emptyList(),
     /** Fila da etapa atual: comparação, envio, registro na nuvem, miniaturas ou GPS. */
@@ -462,14 +464,24 @@ class SyncCoordinator(
         headline: String,
         detail: String = "",
         alsoUpdateLastMessage: Boolean = true,
+        done: Int? = null,
+        total: Int? = null,
+        percentOverride: Int? = null,
     ) {
         if (syncCancelRequested.get()) return
         if (syncEpoch.get() != uiEpoch.get()) return
+        val computed = percentOverride ?: syncOverallPercent(phase, done, total)
+        var percentChanged = false
         _state.update { state ->
+            val nextPercent = computed?.let { value ->
+                maxOf(state.syncProgressPercent ?: 0, value)
+            } ?: state.syncProgressPercent
+            percentChanged = nextPercent != state.syncProgressPercent
             state.copy(
                 progressPhase = phase,
                 activityHeadline = headline,
                 activityDetail = detail,
+                syncProgressPercent = nextPercent,
                 lastMessage = if (alsoUpdateLastMessage && detail.isNotBlank()) {
                     "$headline\n$detail"
                 } else if (alsoUpdateLastMessage) {
@@ -479,6 +491,7 @@ class SyncCoordinator(
                 },
             )
         }
+        if (percentChanged) refreshSyncNotification()
         val step = if (detail.isBlank()) headline else "$headline — $detail"
         SyncProcessMarker.note(
             filesDir = appContext.filesDir,
@@ -1767,6 +1780,8 @@ class SyncCoordinator(
                     "${index.coerceAtLeast(1)}/${items.size} arquivos · " +
                         "${pendingUpserts.size} alteração(ões) pendentes no índice.",
                     alsoUpdateLastMessage = false,
+                    done = index.coerceAtLeast(1),
+                    total = items.size,
                 )
             }
             val canonical = SyncPaths.canonicalFromLocal(item)
@@ -1812,6 +1827,7 @@ class SyncCoordinator(
                 activityHeadline = headline,
                 activityDetail = detail,
                 lastMessage = syncingMessage(),
+                syncProgressPercent = 0,
             )
         }
         refreshSyncNotification()
@@ -1968,6 +1984,7 @@ class SyncCoordinator(
                     progressPhase = SyncProgressPhase.PREPARING,
                     activityHeadline = "Preparando sincronismo…",
                     activityDetail = preparingAccountDetail(),
+                    syncProgressPercent = 1,
                 )
                 refreshSyncNotification()
                 runCatching {
@@ -2135,6 +2152,7 @@ class SyncCoordinator(
                                     "fila de envio ${uploadQueue.size} · " +
                                     "$pendingDownloadPlaceholders download(s) de miniatura.",
                                 alsoUpdateLastMessage = false,
+                                percentOverride = reconcileComparePercent(localPassIndex, localPassTotal),
                             )
                         }
                         knownPaths.add(row.canonicalPath)
@@ -2307,6 +2325,8 @@ class SyncCoordinator(
                                                         "$cloudOnly já gravados nesta passagem · " +
                                                         "até $PARALLEL_CLOUD_ONLY_REGISTER em paralelo.",
                                                     alsoUpdateLastMessage = false,
+                                                    done = index,
+                                                    total = cloudOnlyCandidates,
                                                 )
                                             }
                                             registerOneCloudOnlyItem(path, remote, existingByPath)
@@ -3777,6 +3797,7 @@ class SyncCoordinator(
             progressPhase = SyncProgressPhase.IDLE,
             activityHeadline = "",
             activityDetail = "",
+            syncProgressPercent = null,
             lastMessage = coreSyncMessage,
         )
         scheduleThumbnailStatsRefresh(
@@ -4313,10 +4334,32 @@ class SyncCoordinator(
     private suspend fun runParallelUploads(rows: List<SyncMetadataEntity>): Int {
         if (rows.isEmpty()) return 0
         val semaphore = Semaphore(PARALLEL_UPLOADS)
+        val finished = AtomicInteger(0)
+        val total = rows.size
+        setSyncProgress(
+            SyncProgressPhase.RECONCILING_LOCAL,
+            "Enviando arquivos para a nuvem…",
+            "0 / $total envio(s).",
+            alsoUpdateLastMessage = false,
+            percentOverride = reconcileUploadPercent(0, total),
+        )
         return supervisorScope {
             rows.map { row ->
                 async {
-                    semaphore.withPermit { uploadLocalRow(row) }
+                    semaphore.withPermit {
+                        val result = uploadLocalRow(row)
+                        val done = finished.incrementAndGet()
+                        if (done == 1 || done % 8 == 0 || done == total) {
+                            setSyncProgress(
+                                SyncProgressPhase.RECONCILING_LOCAL,
+                                "Enviando arquivos para a nuvem…",
+                                "$done / $total envio(s).",
+                                alsoUpdateLastMessage = false,
+                                percentOverride = reconcileUploadPercent(done, total),
+                            )
+                        }
+                        result
+                    }
                 }
             }.awaitAll().sum()
         }

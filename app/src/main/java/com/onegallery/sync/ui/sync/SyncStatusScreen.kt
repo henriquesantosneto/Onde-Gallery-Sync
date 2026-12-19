@@ -190,6 +190,22 @@ fun SyncStatusScreen(
                                     modifier = Modifier.padding(top = 6.dp),
                                 )
                             }
+                            val syncPercent = coordinatorState.syncProgressPercent
+                            if (coordinatorState.isRunning && syncPercent != null) {
+                                Text(
+                                    "$syncPercent%",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.padding(top = 10.dp),
+                                )
+                                LinearProgressIndicator(
+                                    progress = { syncPercent / 100f },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 8.dp),
+                                )
+                            }
                             if (coordinatorState.isRunning) {
                                 Text(
                                     "Com o app minimizado, o sync continua pela notificação " +

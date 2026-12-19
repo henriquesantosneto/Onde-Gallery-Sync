@@ -40,7 +40,7 @@ object SyncForegroundNotifications {
         manager.createNotificationChannel(channel)
     }
 
-    fun buildNotification(context: Context, message: String): Notification {
+    fun buildNotification(context: Context, message: String, percent: Int? = null): Notification {
         val openApp = PendingIntent.getActivity(
             context,
             0,
@@ -55,6 +55,7 @@ object SyncForegroundNotifications {
             .setContentText(message)
             .setContentIntent(openApp)
             .setOngoing(true)
+            .setProgress(100, percent ?: 0, percent == null)
             .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
