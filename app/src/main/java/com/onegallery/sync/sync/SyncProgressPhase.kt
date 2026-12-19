@@ -18,10 +18,10 @@ enum class SyncProgressPhase {
 fun SyncProgressPhase.runningHeadlineFallback(): String = when (this) {
     SyncProgressPhase.IDLE -> "Pronto para sincronizar."
     SyncProgressPhase.PREPARING -> "Preparando sincronismo…"
-    SyncProgressPhase.INDEXING_LOCAL -> "Indexando e gerando miniaturas…"
+    SyncProgressPhase.INDEXING_LOCAL -> "Indexando arquivos do aparelho…"
     SyncProgressPhase.LISTING_REMOTE -> "Listando pasta na nuvem…"
     SyncProgressPhase.RECONCILING_LOCAL -> "Comparando aparelho e nuvem…"
-    SyncProgressPhase.REGISTERING_CLOUD_ONLY -> "Indexando e gerando miniaturas…"
+    SyncProgressPhase.REGISTERING_CLOUD_ONLY -> "Indexando arquivos da nuvem…"
     SyncProgressPhase.BACKFILL_GPS -> "Indexando localização (GPS)…"
     SyncProgressPhase.BACKFILL_CAPTURE_DATE -> "Indexando data de captura…"
     SyncProgressPhase.PREFETCH_THUMBNAILS -> "Baixando miniaturas da nuvem…"

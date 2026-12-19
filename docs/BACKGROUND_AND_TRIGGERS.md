@@ -67,7 +67,7 @@ Miniaturas em andamento, com a notificação ainda visível, não impedem o pró
 ## Foreground service
 
 - Tipo `dataSync` (Android 14+).
-- A notificação **Sincronizando** aparece enquanto há operação longa: sync, zerar o índice, limpar órfãos, indexar o aparelho, GPS, download de preview ou data de captura. Vale também se o app foi minimizado no meio. O texto mostra a operação genérica em curso, e a barra usa o percentual do processo inteiro, sem o nome do arquivo. Quando a operação muda, a notificação acompanha. O serviço sobe uma vez; as mudanças seguintes só atualizam a notificação, para o Android não fechar o app com `ForegroundServiceDidNotStartInTimeException` enquanto a grade reconstrói o índice.
+- A notificação **Sincronizando** aparece enquanto há operação longa: sync, zerar o índice, limpar órfãos, indexar o aparelho, GPS, download de preview ou data de captura. Vale também se o app foi minimizado no meio. O texto mostra o passo geral em curso, como listar a pasta da nuvem, e a barra usa o percentual do processo inteiro, sem o nome do arquivo. Operações de cada arquivo não trocam esse texto. Quando o passo muda, a notificação acompanha. O serviço sobe uma vez; as mudanças seguintes só atualizam a notificação, para o Android não fechar o app com `ForegroundServiceDidNotStartInTimeException` enquanto a grade reconstrói o índice.
 - Quando essa operação termina, para ou falha, a notificação sai.
 - Se o processo voltar sem sync ativo, o serviço encerra e remove o aviso que tiver ficado.
 - Ref-count em `SyncForegroundGuard` durante o sync.

@@ -43,13 +43,13 @@ O sync começa pelo que já está no aparelho, antes da validação da nuvem.
 - Upsert em `sync_metadata` por **`canonicalPath`** (ver [DATA_AND_INDEX.md](DATA_AND_INDEX.md)).
 - Caminhos WhatsApp e pastas do usuário são normalizados em `SyncPaths`.
 - Cada arquivo do aparelho é fechado de uma vez: índice, data de captura, GPS e miniatura. Só então ele sai da fila e o seguinte sobe. A grade mostra o item assim que a miniatura entra no cache.
-- O passo se chama **Indexando e gerando miniaturas…**. A fila da tela Sync lista os arquivos do aparelho. A grade relê o índice a cada poucos décimos de segundo.
+- O passo se chama **Indexando arquivos do aparelho…**. O status e a notificação mostram o passo geral. A fila da tela Sync lista os arquivos do aparelho. A grade relê o índice a cada poucos décimos de segundo.
 - A mídia local não abre depois um passo geral de miniaturas, data ou locais. A leitura abre o arquivo original para o EXIF trazer o GPS, e o vídeo usa a localização gravada nele. Se o arquivo não tiver GPS, o índice segue sem coordenadas. Quando o GPS entra no índice, a aba Locais remonta. A nuvem entra só depois dessa passagem do aparelho.
 
 ### 2. Preparação (`PREPARING`)
 
 - Depois do índice, das miniaturas, da data de captura e do GPS de cada arquivo do aparelho, verifica só a conta da nuvem ativa (Graph ou Dropbox), a rede, a política **só Wi‑Fi** e a regra de bateria (ligada por padrão, **30%**, ajustável nos Ajustes; com o carregador ligado o sync segue). O texto dessa etapa fala em conta, rede, Wi‑Fi e bateria. A checagem espera a conta responder. A fila de preview local sai da tela antes dessa validação. Só essa validação inicial fica sem percentual, com a barra girando. Indexação, miniaturas locais, listagem, comparação, envio, registro, GPS, miniaturas, data de captura, saneamento, zerar índice e a espera das miniaturas mostram progresso. A listagem avança com os arquivos já encontrados na nuvem.
-- `SyncForegroundGuard` mostra a notificação enquanto o sync, o preview ou a data de captura estão em andamento. A notificação mostra o percentual do processo inteiro e o nome da operação atual, sem o nome do arquivo. A tela Sync mostra duas barras: o total do sincronismo e o total da operação em curso. Baixar preview e data de captura entram nesse total quando seguem o sync. Miniaturas mostram o total que faltava no início.
+- `SyncForegroundGuard` mostra a notificação enquanto o sync, o preview ou a data de captura estão em andamento. A notificação mostra o percentual do processo inteiro e o passo geral em curso, como **Listando pasta no OneDrive…**, sem a operação de cada arquivo e sem o nome do arquivo. A tela Sync mostra duas barras: o total do sincronismo e o total da operação em curso. Baixar preview e data de captura entram nesse total quando seguem o sync. Miniaturas mostram o total que faltava no início.
 - Depois da validação, aplica exclusões legadas pendentes. O rebuild de índice, se a pasta raiz na nuvem mudou, já aconteceu antes da indexação local.
 
 ### 3. Listagem remota (`LISTING_REMOTE`)
@@ -79,7 +79,7 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 
 ### 5. Registro só na nuvem (`REGISTERING_CLOUD_ONLY`)
 
-- O passo também se chama **Indexando e gerando miniaturas…**.
+- O passo se chama **Indexando arquivos da nuvem…**. O status e a notificação mostram esse passo geral.
 - Arquivos presentes no drive sem par local → `CloudSyncState.CLOUD_ONLY`.
 - Este passo vem depois do aparelho: índice local, data, GPS e miniaturas locais terminam antes da validação e da listagem da nuvem.
 - Cada item da nuvem é fechado por vez: registro, data de captura, GPS e miniatura. Só então ele sai da fila e o seguinte sobe. Não baixa o original automaticamente. O que ainda faltar segue no pós-sync.

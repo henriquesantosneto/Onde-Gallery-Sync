@@ -144,9 +144,8 @@ data class SyncUiState(
             thumbnailWorkActive || indexingCaptureDate || groupedSyncProcess ||
             progressPhase == SyncProgressPhase.PREFETCH_THUMBNAILS
 
-    /** Operação em curso: transferência atual, ou a fase do sync. */
+    /** Passo geral em curso. Operações de cada arquivo ficam só na fila. */
     fun currentSyncOperationName(): String {
-        activeItems.firstOrNull()?.operationLabel?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
         if (activityHeadline.isNotBlank()) return activityHeadline
         if (progressPhase != SyncProgressPhase.IDLE) return progressPhase.runningHeadlineFallback()
         return "Sincronizando…"
@@ -1148,13 +1147,10 @@ class SyncCoordinator(
 
     fun holdsForegroundNotification(): Boolean = foregroundGuard.holdsForeground()
 
-    /** Status da notificação: a operação genérica em curso e o percentual. */
+    /** Status da notificação: o passo geral em curso e o percentual. */
     fun syncNotificationStatusText(): String {
-        val active = synchronized(activeSyncItemsLock) { activeSyncItemsBacking.toList() }
         val state = _state.value
-        val operation = active.firstOrNull()?.operationLabel?.trim()?.takeIf { it.isNotEmpty() }
-            ?: state.currentSyncOperationName()
-        return syncProgressStatusText(operation, state.syncProgressPercent)
+        return syncProgressStatusText(state.currentSyncOperationName(), state.syncProgressPercent)
     }
 
     fun noteWorkerForegroundJob(job: Job?) {
@@ -1853,9 +1849,9 @@ class SyncCoordinator(
             _state.value = _state.value.copy(
                 isRunning = true,
                 progressPhase = SyncProgressPhase.INDEXING_LOCAL,
-                activityHeadline = "Indexando e gerando miniaturas…",
+                activityHeadline = "Indexando arquivos do aparelho…",
                 activityDetail = "Lendo fotos e vídeos do aparelho.",
-                lastMessage = "Indexando e gerando miniaturas…",
+                lastMessage = "Indexando arquivos do aparelho…",
                 syncProgressPercent = 0,
                 operationProgressPercent = 0,
             )
@@ -1870,7 +1866,7 @@ class SyncCoordinator(
             if (_state.value.isRunning) {
                 setSyncProgress(
                     SyncProgressPhase.INDEXING_LOCAL,
-                    "Indexando e gerando miniaturas…",
+                    "Indexando arquivos do aparelho…",
                     "0/${items.size} arquivos do aparelho.",
                     alsoUpdateLastMessage = false,
                     done = 0,
@@ -2006,7 +2002,7 @@ class SyncCoordinator(
                     SyncQueueDisplayRow(
                         canonicalPath = SyncPaths.canonicalFromLocal(item),
                         displayName = item.displayName,
-                        statusLabel = "Aguardando indexação e miniatura…",
+                        statusLabel = "No aparelho…",
                     )
                 },
                 items.size,
@@ -2075,7 +2071,7 @@ class SyncCoordinator(
                                         markSyncProcessingPath(
                                             canonical,
                                             item.displayName,
-                                            "Lendo data e local…",
+                                            "No aparelho…",
                                         )
                                     }
                                     try {
@@ -2116,7 +2112,7 @@ class SyncCoordinator(
                                         ) {
                                             setSyncProgress(
                                                 SyncProgressPhase.INDEXING_LOCAL,
-                                                "Indexando e gerando miniaturas…",
+                                                "Indexando arquivos do aparelho…",
                                                 "$done/${items.size} arquivos do aparelho.",
                                                 alsoUpdateLastMessage = false,
                                                 done = done,
@@ -2330,7 +2326,7 @@ class SyncCoordinator(
                     activeItems = emptyList(),
                     lastMessage = syncingMessage(),
                     progressPhase = SyncProgressPhase.INDEXING_LOCAL,
-                    activityHeadline = "Indexando e gerando miniaturas…",
+                    activityHeadline = "Indexando arquivos do aparelho…",
                     activityDetail = "Lendo MediaStore (fotos, vídeos, pastas).",
                     syncProgressPercent = 0,
                     operationProgressPercent = null,
@@ -2611,7 +2607,7 @@ class SyncCoordinator(
                     val cloudOnlyDone = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
                     val cloudOnlyCounted = AtomicInteger(0)
                     val cloudOnlyQueueMutex = Mutex()
-                    val cloudOnlyQueueLabel = "Aguardando indexação e miniatura…"
+                    val cloudOnlyQueueLabel = "Na nuvem…"
                     var cloudOnlyQueueCursor = 0
                     if (cloudOnlyCandidates > 0) {
                         val initialQueue = cloudOnlyWork
@@ -2627,7 +2623,7 @@ class SyncCoordinator(
                         setRunQueueDisplayRows(initialQueue, cloudOnlyCandidates)
                         setSyncProgress(
                             SyncProgressPhase.REGISTERING_CLOUD_ONLY,
-                            "Indexando e gerando miniaturas…",
+                            "Indexando arquivos da nuvem…",
                             "0 / $cloudOnlyCandidates na nuvem · até $PARALLEL_CLOUD_ONLY_REGISTER em paralelo.",
                             alsoUpdateLastMessage = false,
                             done = 0,
@@ -2669,7 +2665,7 @@ class SyncCoordinator(
                                                 ActiveSyncItem(
                                                     canonicalPath = path,
                                                     displayName = remote.name,
-                                                    operationLabel = "Indexando o arquivo…",
+                                                    operationLabel = "Na nuvem…",
                                                 ),
                                                 force = true,
                                             )
@@ -2688,7 +2684,7 @@ class SyncCoordinator(
                                             ) {
                                                 setSyncProgress(
                                                     SyncProgressPhase.REGISTERING_CLOUD_ONLY,
-                                                    "Indexando e gerando miniaturas…",
+                                                    "Indexando arquivos da nuvem…",
                                                     "$index / $cloudOnlyCandidates na nuvem · " +
                                                         "${cloudOnlyCounted.get()} já gravados nesta passagem · " +
                                                         "até $PARALLEL_CLOUD_ONLY_REGISTER em paralelo.",
@@ -4237,7 +4233,14 @@ class SyncCoordinator(
                         ensureNotCancelled()
                         coroutineContext.ensureActive()
                         if (shouldPublishSyncActivityUi()) {
-                            markSyncProcessingItem(row, "Gerando miniatura…")
+                            markSyncProcessingItem(
+                                row,
+                                when {
+                                    localSourcesOnly -> "No aparelho…"
+                                    cloudSourcesOnly -> "Na nuvem…"
+                                    else -> "Gerando miniatura…"
+                                },
+                            )
                         }
                         try {
                             val video = GalleryMapper.isVideoFileName(row.displayName)
@@ -5536,7 +5539,7 @@ class SyncCoordinator(
             applyPendingIndexRebuildIfNeeded()
             setSyncProgress(
                 SyncProgressPhase.INDEXING_LOCAL,
-                "Indexando e gerando miniaturas…",
+                "Indexando arquivos do aparelho…",
                 "Lendo MediaStore (fotos, vídeos, pastas).",
             )
             val localCount = indexLocalLibrary(manageRunningState = false).getOrThrow()
