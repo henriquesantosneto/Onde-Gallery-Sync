@@ -1351,7 +1351,7 @@ class GalleryViewModel(
         val previous = stagedGridExpand
         stagedGridExpand = origin
         if (previous != null && previous.bitmap !== origin.bitmap) {
-            previous.bitmap?.recycle()
+            releaseGridExpandBitmap(previous)
         }
     }
 

@@ -52,6 +52,10 @@ Ao terminar uma leva de prefetch, refresh final + `flushPendingAlbumCoverRevisio
 - CRUD via `SyncCoordinator` + `UserAlbumEntity`.
 - **Mover** fotos entre álbuns altera só `userAlbumName` — **não move** arquivo no OneDrive.
 
+## Abrir a foto
+
+O toque usa a miniatura que a grade já tem, sem copiar o bitmap na hora. A lista do carrossel é montada fora da thread da tela; até lá a prévia da célula cobre a tela cheia. A faixa de baixo só começa a buscar miniaturas depois que a foto já abriu.
+
 ## Rolagem da grade
 
 A grade (`GalleryBlitGridView`) desenha numa view só. Com o dedo na tela ou no embalo:

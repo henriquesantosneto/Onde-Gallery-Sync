@@ -914,10 +914,9 @@ internal class GalleryBlitGridView(
         }
         val loc = IntArray(2)
         getLocationInWindow(loc)
-        val source = item?.item?.let { bitmapFor(it) }
-        val copy = source?.takeUnless { it.isRecycled }?.let { bitmap ->
-            runCatching { bitmap.copy(bitmap.config, false) }
-                .getOrNull()
+        val source = item?.item?.let { bitmapFor(it) }?.takeUnless { it.isRecycled }
+        if (source != null) {
+            GridOpenBitmapPin.pin(source)
         }
         return GridExpandOrigin(
             canonicalPath = path,
@@ -926,7 +925,8 @@ internal class GalleryBlitGridView(
             top = loc[1] + slot.top - contentOffset,
             width = slot.width,
             height = slot.height,
-            bitmap = copy,
+            bitmap = source,
+            ownsBitmap = false,
         )
     }
 
@@ -1170,7 +1170,7 @@ internal class GalleryBlitGridView(
             val previous = session.put(path, bitmap)
             if (previous != null && previous !== bitmap && !previous.isRecycled) {
                 sessionByteCount = (sessionByteCount - blitBitmapBytes(previous)).coerceAtLeast(0)
-                previous.recycle()
+                GridOpenBitmapPin.retire(previous)
             }
             if (previous !== bitmap) sessionByteCount += blitBitmapBytes(bitmap)
         }
@@ -1206,7 +1206,7 @@ internal class GalleryBlitGridView(
                 val bitmap = session.remove(path) ?: continue
                 if (!bitmap.isRecycled) {
                     sessionByteCount = (sessionByteCount - blitBitmapBytes(bitmap)).coerceAtLeast(0)
-                    bitmap.recycle()
+                    GridOpenBitmapPin.retire(bitmap)
                 }
             }
         }

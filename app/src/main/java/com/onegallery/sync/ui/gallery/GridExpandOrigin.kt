@@ -13,7 +13,56 @@ data class GridExpandOrigin(
     val width: Int,
     val height: Int,
     val bitmap: Bitmap?,
+    /** Falso quando o bitmap ainda é o da grade e não pode ser reciclado aqui. */
+    val ownsBitmap: Boolean = true,
 )
+
+/** Segura a miniatura da grade enquanto a foto abre, sem copiar o bitmap no toque. */
+internal object GridOpenBitmapPin {
+    private val counts = HashMap<Bitmap, Int>()
+    private val retired = HashSet<Bitmap>()
+
+    @Synchronized
+    fun pin(bitmap: Bitmap) {
+        counts[bitmap] = (counts[bitmap] ?: 0) + 1
+    }
+
+    @Synchronized
+    fun isPinned(bitmap: Bitmap): Boolean = (counts[bitmap] ?: 0) > 0
+
+    /** A grade tirou o bitmap da sessão. Recicla só quando a abertura soltar. */
+    @Synchronized
+    fun retire(bitmap: Bitmap) {
+        if (isPinned(bitmap)) {
+            retired.add(bitmap)
+        } else if (!bitmap.isRecycled) {
+            bitmap.recycle()
+        }
+    }
+
+    @Synchronized
+    fun release(bitmap: Bitmap) {
+        val next = (counts[bitmap] ?: 1) - 1
+        if (next > 0) {
+            counts[bitmap] = next
+            return
+        }
+        counts.remove(bitmap)
+        if (retired.remove(bitmap) && !bitmap.isRecycled) {
+            bitmap.recycle()
+        }
+    }
+}
+
+internal fun releaseGridExpandBitmap(origin: GridExpandOrigin?) {
+    val bitmap = origin?.bitmap ?: return
+    if (bitmap.isRecycled) return
+    if (origin.ownsBitmap) {
+        bitmap.recycle()
+    } else {
+        GridOpenBitmapPin.release(bitmap)
+    }
+}
 
 internal data class ExpandRect(
     val left: Float,

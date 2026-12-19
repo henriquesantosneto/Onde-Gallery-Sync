@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -53,6 +54,11 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+private data class DetailOpenBundle(
+    val items: List<GalleryDisplayItem>,
+    val byPath: Map<String, GalleryDisplayItem>,
+)
 
 /** Fotos, vídeos e áudio em tela cheia (player estilo Samsung). */
 @OptIn(ExperimentalFoundationApi::class)
@@ -94,12 +100,14 @@ fun MediaDetailScreen(
         return
     }
 
-    val itemsByPath = remember(liveItems) { liveItems.associateBy { it.canonicalPath } }
     val timelineGrouping = timelineGroupingForGridScale(galleryPreferences.galleryGridZoom)
     val browsePaths = remember(initialCanonicalPath) {
         viewModel.detailSessionPaths(initialCanonicalPath)
     }
-    val contextItems = remember(
+    var openBundle by remember(initialCanonicalPath) {
+        mutableStateOf<DetailOpenBundle?>(null)
+    }
+    LaunchedEffect(
         liveItems,
         browsePaths,
         state.albumFilter,
@@ -110,18 +118,26 @@ fun MediaDetailScreen(
         activeSort,
         timelineGrouping,
     ) {
-        detailItemsForOpenedPath(
-            allItems = liveItems,
-            openedPath = initialCanonicalPath,
-            browsePaths = browsePaths,
-            albumFilter = state.albumFilter,
-            locationFilter = state.locationFilter,
-            placeMatchKey = state.placeBrowseMatchKey,
-            geoItems = state.geoItems,
-            sortOrder = activeSort,
-            timelineGrouping = timelineGrouping,
-        )
+        openBundle = withContext(Dispatchers.Default) {
+            DetailOpenBundle(
+                items = detailItemsForOpenedPath(
+                    allItems = liveItems,
+                    openedPath = initialCanonicalPath,
+                    browsePaths = browsePaths,
+                    albumFilter = state.albumFilter,
+                    locationFilter = state.locationFilter,
+                    placeMatchKey = state.placeBrowseMatchKey,
+                    geoItems = state.geoItems,
+                    sortOrder = activeSort,
+                    timelineGrouping = timelineGrouping,
+                ),
+                byPath = liveItems.associateBy { it.canonicalPath },
+            )
+        }
     }
+    val readyBundle = openBundle
+    val contextItems = readyBundle?.items.orEmpty()
+    val itemsByPath = readyBundle?.byPath.orEmpty()
     val pagerPaths = remember(contextItems) { contextItems.map { it.canonicalPath } }
     val initialPage = pagerPaths.indexOf(initialCanonicalPath).coerceAtLeast(0)
     val pagerState = rememberPagerState(
@@ -328,6 +344,17 @@ fun MediaDetailScreen(
             .fillMaxSize()
             .background(Color.Black),
     ) {
+            if (readyBundle == null) {
+                val preview = openingPreview
+                if (preview != null && !preview.isRecycled) {
+                    androidx.compose.foundation.Image(
+                        bitmap = preview.asImageBitmap(),
+                        contentDescription = null,
+                        contentScale = androidx.compose.ui.layout.ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+            }
             Box(
                 modifier = Modifier
                     .fillMaxWidth()

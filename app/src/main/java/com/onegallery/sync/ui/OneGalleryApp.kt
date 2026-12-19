@@ -70,6 +70,7 @@ import com.onegallery.sync.ui.gallery.GalleryViewModel
 import com.onegallery.sync.ui.gallery.GalleryViewModelFactory
 import com.onegallery.sync.ui.gallery.GridCellExpandOverlay
 import com.onegallery.sync.ui.gallery.GridExpandOrigin
+import com.onegallery.sync.ui.gallery.releaseGridExpandBitmap
 import com.onegallery.sync.ui.gallery.MediaDetailScreen
 import com.onegallery.sync.ui.onedrive.OneDriveCloudBrowserScreen
 import com.onegallery.sync.ui.settings.SettingsScreen
@@ -353,7 +354,7 @@ fun OneGalleryApp(
                 origin.height > 0
         }
         if (staged != null && staged !== photoExpand) {
-            staged.bitmap?.recycle()
+            releaseGridExpandBitmap(staged)
         }
         gridExpand = photoExpand
         gridExpandVisible = photoExpand != null
@@ -618,9 +619,8 @@ fun OneGalleryApp(
             }
         }
         DisposableEffect(expand?.bitmap) {
-            val bitmap = expand?.bitmap
             onDispose {
-                bitmap?.takeUnless { it.isRecycled }?.recycle()
+                releaseGridExpandBitmap(expand)
             }
         }
     }

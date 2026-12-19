@@ -56,6 +56,7 @@ fun MediaDetailFilmstrip(
     var filmstripThumbNonce by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(items) {
+        kotlinx.coroutines.delay(700)
         withContext(Dispatchers.IO) {
             items.asSequence()
                 .take(96)
