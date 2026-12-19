@@ -408,7 +408,7 @@ fun GalleryScreen(
                     selectionMode = selectionMode,
                     selectedPaths = selectedPaths,
                     mediaCache = mediaCacheRepository,
-                    zeroDecodeWhileScrolling = galleryPreferences.zeroDecodeWhileScrolling,
+                    zeroDecodeWhileScrolling = false,
                     scrollToTopToken = galleryScrollToTop,
                     onOpen = { origin ->
                         val carousel = if (requiresActiveBrowseFilter) {

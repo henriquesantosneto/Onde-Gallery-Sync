@@ -91,7 +91,7 @@ Ordem em `ensureThumbnailCachedOnIo`: cache → local URI → cached original �
 - Clientes HTTP do Graph e do Dropbox **com timeouts** (connect/read/call) — não remover sem substituir.
 - Miniatura na nuvem: Graph no OneDrive; `files/get_thumbnail_v2` no Dropbox, com prefixo do arquivo se a miniatura falhar.
 - Prefetch limitado por sync: `THUMB_PREFETCH_MAX_TOTAL_PER_SYNC`, `THUMB_PREFETCH_MAX_ROUNDS` — evita ficar preso só em miniaturas.
-- Interruptor **Preparar miniaturas da galeria** (`aggressiveThumbnailPrefetch`): ligado, o laço em segundo plano segue até não faltar miniatura; desligado, para nas levas curtas e não agenda a continuação do WorkManager. O ritmo da galeria (o paralelismo escolhido com a lista parada, 1 na rolagem ou foto aberta) não depende desse interruptor.
+- O app prepara as miniaturas até a galeria ficar pronta. A grade só mostra item com miniatura gravada, e na rolagem lê a miniatura já salva. O ritmo da galeria segue o paralelismo escolhido com a lista parada, e fica em 1 na rolagem ou com a foto aberta.
 
 ## 5. Invariantes de background
 

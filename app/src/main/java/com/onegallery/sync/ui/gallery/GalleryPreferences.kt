@@ -41,27 +41,24 @@ class GalleryPreferences(context: Context) {
 
     /**
      * Grade / carrossel: só itens com JPEG de miniatura já gravado.
+     * Padrão fixo; o interruptor saiu dos Ajustes.
      */
-    var browseOnlyItemsWithThumbnail: Boolean
-        get() = prefs.getBoolean(KEY_BROWSE_ONLY_WITH_THUMB, true)
-        set(value) = prefs.edit().putBoolean(KEY_BROWSE_ONLY_WITH_THUMB, value).apply()
+    val browseOnlyItemsWithThumbnail: Boolean
+        get() = true
 
     var logPerformanceTraces: Boolean
         get() = prefs.getBoolean(KEY_LOG_PERF, false)
         set(value) = prefs.edit().putBoolean(KEY_LOG_PERF, value).apply()
 
-    /** Ligado: na rolagem a grade só mostra miniatura já na memória. Padrão desligado. */
-    var zeroDecodeWhileScrolling: Boolean
-        get() = prefs.getBoolean(KEY_ZERO_DECODE_SCROLL, false)
-        set(value) = prefs.edit().putBoolean(KEY_ZERO_DECODE_SCROLL, value).apply()
+    /** Na rolagem a grade lê a miniatura já salva. Padrão fixo. */
+    val zeroDecodeWhileScrolling: Boolean
+        get() = false
 
     companion object {
         private const val KEY_SORT = "sort_order"
         private const val KEY_ALBUM_SORT = "album_sort"
         private const val KEY_ALBUM_GRID_ZOOM = "album_grid_zoom"
         private const val KEY_GALLERY_GRID_ZOOM = "gallery_grid_zoom"
-        private const val KEY_BROWSE_ONLY_WITH_THUMB = "browse_only_items_with_thumbnail"
         private const val KEY_LOG_PERF = "log_performance_traces"
-        private const val KEY_ZERO_DECODE_SCROLL = "zero_decode_while_scrolling"
     }
 }

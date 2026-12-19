@@ -73,10 +73,9 @@ class SyncPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_BACKGROUND_SYNC_ALWAYS, true)
         set(value) = prefs.edit().putBoolean(KEY_BACKGROUND_SYNC_ALWAYS, value).apply()
 
-    /** Segue gerando miniaturas até a galeria ficar pronta (padrão ligado). */
-    var aggressiveThumbnailPrefetch: Boolean
-        get() = prefs.getBoolean(KEY_AGGRESSIVE_THUMB_PREFETCH, true)
-        set(value) = prefs.edit().putBoolean(KEY_AGGRESSIVE_THUMB_PREFETCH, value).apply()
+    /** Segue gerando miniaturas até a galeria ficar pronta. Padrão fixo. */
+    val aggressiveThumbnailPrefetch: Boolean
+        get() = true
 
     /** Quantas miniaturas locais geram ao mesmo tempo. De 1 a 8, padrão 4. */
     var thumbnailParallelism: Int
@@ -323,7 +322,6 @@ class SyncPreferences(context: Context) {
         private const val KEY_PAUSE_SYNC_LOW_BATTERY = "pause_sync_low_battery"
         private const val KEY_PAUSE_SYNC_BATTERY_PERCENT = "pause_sync_battery_percent"
         private const val KEY_BACKGROUND_SYNC_ALWAYS = "background_sync_always"
-        private const val KEY_AGGRESSIVE_THUMB_PREFETCH = "aggressive_thumbnail_prefetch"
         private const val KEY_THUMBNAIL_PARALLELISM = "thumbnail_parallelism"
 
         const val MIN_THUMBNAIL_PARALLELISM = 1

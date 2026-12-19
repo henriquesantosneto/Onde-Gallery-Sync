@@ -1502,18 +1502,6 @@ class GalleryViewModel(
         requestAlbumsScrollToTop()
     }
 
-    /** Reaplica filtro “só com miniatura” após mudança em Ajustes. */
-    fun refreshBrowseVisibilityFromPreferences() {
-        val bundle = catalogSession.lastBundle ?: return
-        val visible = filterVisibleForGalleryBrowse(
-            bundle.catalogItems,
-            mediaCacheRepository,
-            galleryPreferences.browseOnlyItemsWithThumbnail,
-        )
-        catalogSession.publish(bundle.copy(visibleItems = visible))
-        syncCoordinator.notifyGalleryDisplayRefresh()
-    }
-
     /** Reaplica cache/local no índice da galeria (ex.: após baixar original no detalhe). */
     fun notifyLocalDisplayChanged() {
         syncCoordinator.notifyGalleryDisplayRefresh()

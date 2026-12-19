@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.543**, `versionCode` **570**.
+Em `app/build.gradle.kts`: `versionName` **0.8.544**, `versionCode` **571**.
 
 ## SyncCoordinator
 
@@ -57,7 +57,7 @@ Tolerância de timestamp na reconciliação: **2 s**. As datas do índice ficam 
 | `SYNC_MIN_BATTERY_PERCENT` | 30 | Padrão do limite. Ajustável de 5 a 80 em `pauseSyncBatteryPercent` |
 | `pauseSyncOnLowBattery` | ligado | Desligado, o sync ignora o nível da bateria |
 
-Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `syncMode`, `cloudProvider`, `autoFreeLocalSpaceWhenSynced`, `autoFreeLocalSpaceWhenIdle`, `aggressiveThumbnailPrefetch` (preparar miniaturas da galeria, padrão ligado), `thumbnailParallelism` (1 a 8, padrão 4).
+Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `syncMode`, `cloudProvider`, `autoFreeLocalSpaceWhenSynced`, `autoFreeLocalSpaceWhenIdle`, `thumbnailParallelism` (1 a 8, padrão 4). A grade só mostra item com miniatura pronta, a rolagem lê a miniatura já salva, e o app prepara as miniaturas até a galeria ficar pronta.
 
 ## Background
 

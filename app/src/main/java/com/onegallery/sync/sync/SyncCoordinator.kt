@@ -1184,18 +1184,6 @@ class SyncCoordinator(
         }
     }
 
-    /**
-     * Ligado: segue gerando até não faltar miniatura na galeria.
-     * Desligado: o laço em andamento para na próxima leva e o WorkManager não continua.
-     */
-    fun onAggressiveThumbnailPrefetchChanged(enabled: Boolean) {
-        if (enabled) {
-            kickThumbnailPrefetchIfIdle()
-            return
-        }
-        BackgroundSyncScheduler.cancelThumbnailContinuation(appContext)
-    }
-
     /** Retoma miniaturas pendentes (ex.: ao abrir a tela Sync com milhares no índice). */
     fun kickThumbnailPrefetchIfIdle() {
         if (_state.value.isRunning) return
@@ -1209,12 +1197,8 @@ class SyncCoordinator(
 
     private fun galleryPreferences(): GalleryPreferences = GalleryPreferences(appContext)
 
-    /** Continua miniaturas com o app aberto se a galeria pede miniatura ou o interruptor de preparar está ligado. */
-    private fun allowForegroundThumbnailPrefetch(): Boolean {
-        if (syncStatusScreenVisibleCount.get() > 0) return true
-        if (syncPreferences.aggressiveThumbnailPrefetch) return true
-        return galleryPreferences().browseOnlyItemsWithThumbnail
-    }
+    /** Continua miniaturas com o app aberto até a galeria ficar pronta. */
+    private fun allowForegroundThumbnailPrefetch(): Boolean = true
 
     /**
      * Prefetch pós-sync: com preparar miniaturas ligado, segue até a galeria ficar pronta.

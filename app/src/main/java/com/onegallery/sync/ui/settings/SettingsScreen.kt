@@ -93,7 +93,6 @@ fun SettingsScreen(
     galleryPreferences: GalleryPreferences,
     onReconfigureCloud: () -> Unit,
     onOpenSyncStatus: () -> Unit,
-    onGalleryBrowseFilterChanged: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as OneGalleryApplication
@@ -128,15 +127,6 @@ fun SettingsScreen(
     }
     var logPerformanceTraces by remember {
         mutableStateOf(galleryPreferences.logPerformanceTraces)
-    }
-    var browseOnlyWithThumb by remember {
-        mutableStateOf(galleryPreferences.browseOnlyItemsWithThumbnail)
-    }
-    var zeroDecodeWhileScrolling by remember {
-        mutableStateOf(galleryPreferences.zeroDecodeWhileScrolling)
-    }
-    var aggressiveThumbPrefetch by remember {
-        mutableStateOf(syncPreferences.aggressiveThumbnailPrefetch)
     }
     var thumbnailParallelism by remember {
         mutableStateOf(syncPreferences.thumbnailParallelism.toFloat())
@@ -842,63 +832,6 @@ fun SettingsScreen(
 
             item {
                 SettingsSectionTitle(title = "Galeria", icon = Icons.Outlined.PhotoLibrary)
-            }
-            item {
-                SettingsSwitchRow(
-                    title = "Só itens com miniatura na grade",
-                    summary = "A grade só mostra o item quando a miniatura já está pronta.",
-                    info = SettingsInfoDialog(
-                        title = "Miniatura na grade",
-                        body = "A grade e o carrossel mostram a foto ou o vídeo só depois que a " +
-                            "miniatura já foi gravada. Sem esse arquivo, o item fica de fora e " +
-                            "não aparece um quadrado cinza.",
-                    ),
-                    checked = browseOnlyWithThumb,
-                    onInfoClick = { settingsInfo = it },
-                    onCheckedChange = { enabled ->
-                        browseOnlyWithThumb = enabled
-                        galleryPreferences.browseOnlyItemsWithThumbnail = enabled
-                        onGalleryBrowseFilterChanged()
-                    },
-                )
-            }
-            item {
-                SettingsSwitchRow(
-                    title = "Zero decode na rolagem",
-                    summary = "Desligado: a miniatura salva aparece durante a rolagem.",
-                    info = SettingsInfoDialog(
-                        title = "Zero decode na rolagem",
-                        body = "Desligado (padrão): durante a rolagem a grade lê a miniatura já " +
-                            "salva e mostra assim que ela entra na memória. Ligado: durante a " +
-                            "rolagem só aparece o que já estava na memória, e o resto entra ao parar.",
-                    ),
-                    checked = zeroDecodeWhileScrolling,
-                    onInfoClick = { settingsInfo = it },
-                    onCheckedChange = { enabled ->
-                        zeroDecodeWhileScrolling = enabled
-                        galleryPreferences.zeroDecodeWhileScrolling = enabled
-                    },
-                )
-            }
-            item {
-                SettingsSwitchRow(
-                    title = "Preparar miniaturas da galeria",
-                    summary = "Gera as miniaturas que faltam até a biblioteca ficar pronta.",
-                    info = SettingsInfoDialog(
-                        title = "Preparar miniaturas",
-                        body = "Ligado: o app segue gerando as miniaturas que ainda não existem, " +
-                            "com o app aberto ou em segundo plano, até a galeria ficar pronta. " +
-                            "Na rolagem continua uma por vez; com a lista parada, segue o paralelismo escolhido. " +
-                            "Desligado: só algumas levas curtas depois do sync.",
-                    ),
-                    checked = aggressiveThumbPrefetch,
-                    onInfoClick = { settingsInfo = it },
-                    onCheckedChange = { enabled ->
-                        aggressiveThumbPrefetch = enabled
-                        syncPreferences.aggressiveThumbnailPrefetch = enabled
-                        app.syncCoordinator.onAggressiveThumbnailPrefetchChanged(enabled)
-                    },
-                )
             }
             item {
                 Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
