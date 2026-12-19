@@ -358,7 +358,7 @@ fun LabSamsungStyleMediaPlayer(
 }
 
 @Composable
-private fun LabAudioArtworkPanel(
+internal fun LabAudioArtworkPanel(
     displayName: String?,
     artworkItem: GalleryDisplayItem?,
 ) {

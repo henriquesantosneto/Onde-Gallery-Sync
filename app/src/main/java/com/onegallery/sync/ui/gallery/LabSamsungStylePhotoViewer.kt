@@ -72,7 +72,7 @@ fun LabSamsungStylePhotoViewer(
                         .data(fullModel)
                         .size(decodeMaxPx)
                         .crossfade(0)
-                        .allowHardware(false)
+                        .allowHardware(true)
                         .build()
                 }
                 ZoomableMediaContainer(

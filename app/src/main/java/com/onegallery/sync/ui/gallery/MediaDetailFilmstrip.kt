@@ -120,7 +120,7 @@ fun MediaDetailFilmstrip(
             viewportPx = width
             return@LaunchedEffect
         }
-        listState.centerFilmstripItem(index, animate = stripCentered)
+        listState.centerFilmstripItem(index, animate = false)
         stripCentered = true
     }
 

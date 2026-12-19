@@ -30,11 +30,14 @@ import androidx.compose.runtime.LaunchedEffect
 import kotlinx.coroutines.delay
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
@@ -133,8 +136,14 @@ fun MediaDetailScreen(
         }
         landedOnOpenedPath = true
     }
+    var neighborPageCount by remember { mutableIntStateOf(0) }
+    LaunchedEffect(landedOnOpenedPath) {
+        if (!landedOnOpenedPath) return@LaunchedEffect
+        withFrameNanos { }
+        neighborPageCount = 1
+    }
 
-    val currentPath = pagerPaths.getOrNull(pagerState.currentPage)
+    val currentPath = pagerPaths.getOrNull(pagerState.settledPage)
     var detailBadgeItem by remember { mutableStateOf<GalleryDisplayItem?>(null) }
     var activePageRecalling by remember { mutableStateOf(false) }
     LaunchedEffect(currentPath) {
@@ -151,7 +160,7 @@ fun MediaDetailScreen(
     val currentSelected = currentPath != null && currentPath in selectedPaths
     val barTitle = currentItem?.displayName ?: "Mídia"
     val barSubtitle = if (pagerPaths.size > 1) {
-        "${pagerState.currentPage + 1} / ${pagerPaths.size}"
+        "${pagerState.settledPage + 1} / ${pagerPaths.size}"
     } else {
         null
     }
@@ -177,10 +186,10 @@ fun MediaDetailScreen(
     }
 
     var activeVideoPath by remember(pagerPaths) {
-        mutableStateOf(pagerPaths.getOrNull(pagerState.currentPage))
+        mutableStateOf(pagerPaths.getOrNull(pagerState.settledPage))
     }
-    LaunchedEffect(pagerState.currentPage, pagerPaths) {
-        activeVideoPath = pagerPaths.getOrNull(pagerState.currentPage)
+    LaunchedEffect(pagerState.settledPage, pagerPaths) {
+        activeVideoPath = pagerPaths.getOrNull(pagerState.settledPage)
     }
 
     var detailsSettleFraction by remember { mutableFloatStateOf(0f) }
@@ -190,7 +199,7 @@ fun MediaDetailScreen(
 
     var detailZoomBlocksPager by remember { mutableStateOf(false) }
 
-    LaunchedEffect(pagerState.currentPage) {
+    LaunchedEffect(pagerState.settledPage) {
         detailZoomBlocksPager = false
         detailsSettleFraction = 0f
         detailsDragFraction = 0f
@@ -215,7 +224,7 @@ fun MediaDetailScreen(
         settleTarget = detailsSettleFraction,
         dragFraction = detailsDragFraction,
         dragging = detailsDragging,
-        resetKey = pagerState.currentPage,
+        resetKey = pagerState.settledPage,
     )
 
     LaunchedEffect(detailsDragging, detailsDragFraction, detailsSettleFraction) {
@@ -231,13 +240,13 @@ fun MediaDetailScreen(
 
     LaunchedEffect(
         landedOnOpenedPath,
-        pagerState.currentPage,
+        pagerState.settledPage,
         detailZoomBlocksPager,
         detailsPanelOpen,
     ) {
         if (!landedOnOpenedPath) return@LaunchedEffect
         if (detailZoomBlocksPager || detailsPanelOpen) return@LaunchedEffect
-        val page = pagerState.currentPage
+        val page = pagerState.settledPage
         val item = contextItems.getOrNull(page) ?: return@LaunchedEffect
         if (!item.playsInlineLocalVideo()) return@LaunchedEffect
         while (pagerState.isScrollInProgress) {
@@ -335,11 +344,12 @@ fun MediaDetailScreen(
                     state = pagerState,
                     modifier = Modifier.fillMaxSize(),
                     userScrollEnabled = !detailsDragging && !detailZoomBlocksPager,
+                    beyondBoundsPageCount = neighborPageCount,
                     key = { page -> pagerPaths.getOrElse(page) { "page-$page" } },
                 ) { page ->
                     val path = pagerPaths.getOrNull(page) ?: return@HorizontalPager
                     val liveItem = itemsByPath[path]
-                    val pageActive = pagerState.currentPage == page
+                    val pageActive = pagerState.settledPage == page
                     LabMediaDetailPage(
                         canonicalPath = path,
                         liveItem = liveItem,
@@ -792,13 +802,6 @@ private fun LabMediaDetailPage(
         liveItem?.localReleasedForSpace,
         liveItem?.cachedOriginal?.absolutePath,
     ) {
-        if (!isActivePage) {
-            if (liveItem != null && item == null) {
-                item = liveItem
-                loading = false
-            }
-            return@LaunchedEffect
-        }
         try {
             error = null
             val refreshed = loadDisplayItem() ?: liveItem
@@ -812,13 +815,17 @@ private fun LabMediaDetailPage(
                 }
                 item = loadDisplayItem() ?: item
             }
-            notifyGridIfNewlyCached(item)
+            if (isActivePage) notifyGridIfNewlyCached(item)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {
             throw cancelled
         } catch (failure: Throwable) {
-            error = failure.message ?: failure.javaClass.simpleName
+            if (isActivePage) {
+                error = failure.message ?: failure.javaClass.simpleName
+                loadingFull = false
+            } else if (liveItem != null && item == null) {
+                item = liveItem
+            }
             loading = false
-            loadingFull = false
         }
     }
 
@@ -867,7 +874,12 @@ private fun LabMediaDetailPage(
                 when {
                     GalleryMapper.isAudioFileName(display.displayName) -> {
                         val playback = display.playbackUri()
-                        if (playback == null && loadingFull) {
+                        if (!isActivePage) {
+                            LabAudioArtworkPanel(
+                                displayName = display.displayName,
+                                artworkItem = display,
+                            )
+                        } else if (playback == null && loadingFull) {
                             MediaThumbnailPlaceholder(modifier = Modifier.fillMaxSize(), showLoading = false)
                         } else if (playback == null) {
                             LabUnsupportedMediaMessage(
@@ -887,7 +899,16 @@ private fun LabMediaDetailPage(
                     }
                     display.kind == MediaKind.VIDEO -> {
                         val playback = display.playbackUri()
-                        if (playback == null && loadingFull) {
+                        if (!isActivePage) {
+                            GalleryThumbnailImage(
+                                item = display,
+                                contentDescription = display.displayName,
+                                modifier = Modifier.fillMaxSize(),
+                                contentScale = ContentScale.Fit,
+                                style = GalleryThumbnailStyle.Detail,
+                                sizePx = 1280,
+                            )
+                        } else if (playback == null && loadingFull) {
                             MediaThumbnailPlaceholder(
                                 modifier = Modifier.fillMaxSize(),
                                 showCloudIcon = true,
