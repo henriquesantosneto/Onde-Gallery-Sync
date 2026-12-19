@@ -247,9 +247,9 @@ class SyncCoordinator(
 
     private fun preparingAccountDetail(): String =
         if (usesDropbox()) {
-            "Conta Dropbox, pendências e índice local."
+            "Conta Dropbox, rede, Wi‑Fi e bateria."
         } else {
-            "Conta Microsoft, pendências e índice local."
+            "Conta Microsoft, rede, Wi‑Fi e bateria."
         }
 
     /** O índice guarda segundos. Valores antigos do Dropbox vieram em milissegundos. */
@@ -2203,6 +2203,7 @@ class SyncCoordinator(
                 runCatching {
                     ensureNotCancelled()
                     val localLibraryMutated = prepareDeviceLibraryBeforeCloudValidation()
+                    clearRunQueueAndActiveTransfers()
                     setSyncProgress(
                         SyncProgressPhase.PREPARING,
                         "Preparando sincronismo…",
