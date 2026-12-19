@@ -84,6 +84,9 @@ class OneGalleryApplication : Application() {
     lateinit var syncPreferences: SyncPreferences
         private set
 
+    fun syncPreferencesOrNull(): SyncPreferences? =
+        if (::syncPreferences.isInitialized) syncPreferences else null
+
     lateinit var oneDriveFolderPreferences: OneDriveFolderPreferences
         private set
 

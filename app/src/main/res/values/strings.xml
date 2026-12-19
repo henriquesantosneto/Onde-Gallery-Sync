@@ -44,9 +44,9 @@
     <string name="offline_badge">Offline</string>
     <string name="pending_badge">Pendente</string>
     <string name="sync_notification_channel">Sincronização</string>
-    <string name="sync_notification_channel_desc">Sync com OneDrive enquanto o app está minimizado</string>
+    <string name="sync_notification_channel_desc">Sync com a nuvem enquanto o app está minimizado</string>
     <string name="sync_notification_title">OneGallery Sync</string>
-    <string name="sync_notification_message">Sincronizando com OneDrive…</string>
+    <string name="sync_notification_message">Sincronizando com a nuvem…</string>
     <string name="sync_notification_thumbnails_message">Completando miniaturas no cache…</string>
     <string name="sync_action_stop">Parar</string>
 </resources>

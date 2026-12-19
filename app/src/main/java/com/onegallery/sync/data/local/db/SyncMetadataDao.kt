@@ -57,6 +57,20 @@ interface SyncMetadataDao {
     )
     suspend fun countPendingUploadOperations(): Int
 
+    /** Arquivo no aparelho que ainda não está confirmado na nuvem atual. */
+    @Query(
+        """
+        SELECT COUNT(*) FROM sync_metadata
+        WHERE localMediaId IS NOT NULL
+          AND pendingDeleteTarget = 'NONE'
+          AND (
+            cloudState IN ('LOCAL_ONLY', 'PENDING_UPLOAD', 'ERROR')
+            OR oneDriveItemId IS NULL
+          )
+        """,
+    )
+    suspend fun countLocalRowsAwaitingCloud(): Int
+
     @Query(
         """
         SELECT COUNT(*) FROM sync_metadata

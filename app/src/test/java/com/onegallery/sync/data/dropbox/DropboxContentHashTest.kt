@@ -16,4 +16,10 @@ class DropboxContentHashTest {
         assertEquals("/Fotos", DropboxFolderPreferences.normalize("Fotos/"))
         assertEquals("/Fotos/Camera", DropboxFolderPreferences.normalize("/Fotos/Camera"))
     }
+
+    @Test
+    fun contentHashShapeIsSixtyFourHexChars() {
+        assertEquals(true, DropboxContentHash.looksLikeContentHash("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"))
+        assertEquals(false, DropboxContentHash.looksLikeContentHash("abc="))
+    }
 }

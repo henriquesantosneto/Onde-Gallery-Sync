@@ -6,6 +6,7 @@ import androidx.work.Data
 import androidx.work.WorkerParameters
 import com.onegallery.sync.OneGalleryApplication
 import com.onegallery.sync.R
+import com.onegallery.sync.sync.syncingMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 
@@ -31,7 +32,7 @@ class SyncWorker(
         app.syncCoordinator.setWorkerForegroundSession(true)
         app.syncCoordinator.noteWorkerForegroundJob(coroutineContext[Job])
         app.syncCoordinator.holdForegroundIfBackgrounded(
-            applicationContext.getString(R.string.sync_notification_message),
+            prefs.syncMode.syncingMessage(),
         )
         return try {
             doWorkBody(app, userInitiated, handoff)

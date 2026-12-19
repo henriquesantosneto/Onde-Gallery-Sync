@@ -423,7 +423,7 @@ class DropboxRepository(
             name = entry.optString("name"),
             canonicalPath = relative,
             modifiedAtEpoch = modified.takeIf { it.isNotBlank() }?.let {
-                runCatching { Instant.parse(it).toEpochMilli() }.getOrNull()
+                runCatching { Instant.parse(it).epochSecond }.getOrNull()
             },
             sizeBytes = entry.optLong("size").takeIf { entry.has("size") },
             quickXorHash = DropboxContentHash.normalize(entry.optString("content_hash")),

@@ -23,7 +23,7 @@ Caminhos relativos à raiz do repo: `app/src/main/java/com/onegallery/sync/`.
 | Hash / fingerprint | `sync/ContentFingerprint.kt`, `sync/QuickXorHash.kt` |
 | HTTP em andamento cancelável | `data/cloud/InFlightHttpCalls.kt` |
 | Preferências sync | `sync/SyncPreferences.kt` |
-| Modo nuvem enum | `sync/SyncMode.kt` |
+| Modo nuvem enum e nome da nuvem nas mensagens | `sync/SyncMode.kt` |
 | Foreground service | `sync/SyncForegroundService.kt`, `sync/SyncForegroundGuard.kt` |
 | Rede online/WiFi | `sync/NetworkMonitor.kt` |
 | Bateria para o sync | `sync/BatteryMonitor.kt` |

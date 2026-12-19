@@ -51,16 +51,18 @@ flowchart TD
 Depende de `SyncPreferences.syncMode` (ver [ONEDRIVE_INTEGRATION.md](ONEDRIVE_INTEGRATION.md)):
 
 - **Graph:** delta quando há `deltaLink` válido. O caminho de cada id fica guardado, então a alteração se encaixa sem relistar a pasta. A listagem recursiva entra só na primeira vez, se o marcador cair, se a contagem não bater, ou se um item continuar sem caminho.
+- **Dropbox:** cursor de `files/list_folder`. A data vem em segundos. Trocar para o Dropbox ou mudar a pasta força uma listagem completa.
 - **SAF / espelho local:** listagem no backend correspondente.
 
-Resultado: snapshot de arquivos remotos com id, hash QuickXor, tamanho, data de modificação.
+Resultado: snapshot de arquivos remotos com id, hash, tamanho e data de modificação em segundos. No Dropbox o hash é o `content_hash`.
 
 ### 4. Reconciliação (`RECONCILING_LOCAL`)
 
 Para cada linha local indexada:
 
-- Se não existe remoto → candidato a **upload**.
-- Se existe remoto → compara timestamp (tolerância ~2 s), tamanho e **QuickXorHash** quando disponível.
+- Se não existe remoto → candidato a **upload**, inclusive quando a linha ainda tem um id de outra nuvem.
+- Se existe remoto → compara timestamp (tolerância ~2 s), tamanho e o hash da nuvem ativa (**QuickXorHash** no OneDrive, **content_hash** no Dropbox).
+- Sync ocioso (delta vazio e aparelho estável) só pula a comparação se não houver arquivo local ainda sem confirmação na nuvem.
 - Nuvem mais nova → `PENDING_DOWNLOAD` ou placeholder (miniatura primeiro, original sob demanda).
 - Local mais novo → upload (resumável acima de 4 MiB no Graph).
 - Detecção de arquivo removido de um lado → `pendingDeleteTarget` (LOCAL / REMOTE / BOTH) **sem apagar até confirmação**.
@@ -90,7 +92,7 @@ Uploads em lote: **`PARALLEL_UPLOADS = 3`**, com barras de progresso na aba Sync
 
 ## UI de progresso (aba Sync)
 
-- **`activityHeadline` / `activityDetail`**: texto principal da fase. Enquanto o sync está ocupado, a tela não volta para “Pronto para sincronizar.”
+- **`activityHeadline` / `activityDetail`**: texto principal da fase. Enquanto o sync está ocupado, a tela não volta para “Pronto para sincronizar.” O nome da nuvem nesses textos e na notificação é o provedor em uso: Dropbox ou OneDrive.
 - Se as miniaturas ainda seguram o mutex, o status diz que está aguardando e o sync começa quando essa etapa solta.
 - **`activeItems`**: até N transferências ativas com bytes (lista autoritativa em memória + publish coalescido na main thread).
 - **`runQueue`**: fila da leva atual (miniaturas / residual). Cada item concluído sai da lista e os seguintes sobem. O texto de progresso e as transferências ativas não recolocam na fila um item que já saiu.

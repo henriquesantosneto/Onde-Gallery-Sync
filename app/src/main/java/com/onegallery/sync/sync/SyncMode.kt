@@ -13,3 +13,15 @@ enum class SyncMode {
 
 fun SyncMode.usesCloudApi(): Boolean =
     this == SyncMode.ONEDRIVE_GRAPH || this == SyncMode.DROPBOX
+
+/** Nome da nuvem nas mensagens de sync. */
+fun SyncMode.cloudServiceName(): String = when (this) {
+    SyncMode.DROPBOX -> "Dropbox"
+    SyncMode.LOCAL_ONLY -> "nuvem"
+    else -> "OneDrive"
+}
+
+fun SyncMode.syncingMessage(): String = when (this) {
+    SyncMode.LOCAL_ONLY -> "Sincronizando a galeria…"
+    else -> "Sincronizando com ${cloudServiceName()}…"
+}

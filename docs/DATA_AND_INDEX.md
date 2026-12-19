@@ -17,7 +17,7 @@ Chave primária: **`canonicalPath`** — caminho lógico estável que espelha a 
 | `albumName` | Pasta/bucket para álbum de dispositivo |
 | `userAlbumName` | Álbum criado pelo usuário (só organização local; nuvem inalterada) |
 | `localMediaId` / `localContentUri` | Ligação MediaStore |
-| `oneDriveItemId` | Id Graph do item |
+| `oneDriveItemId` | Id do item na nuvem ativa (Graph ou Dropbox) |
 | `localModifiedAt` / `remoteModifiedAt` | Segundos epoch |
 | `capturedAtSeconds` | Data de captura (EXIF / DATE_TAKEN) |
 | `localQuickXorHash` / `remoteQuickXorHash` | Hash para decidir upload |

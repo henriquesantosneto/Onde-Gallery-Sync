@@ -206,19 +206,44 @@ class SyncCoordinator(
 
     suspend fun connectDropboxSyncFolder(path: String, label: String) {
         val switchingProvider = syncPreferences.syncMode != SyncMode.DROPBOX
-        if (switchingProvider || dropboxRepository.isDifferentSyncRoot(path)) {
-            scheduleIndexRebuild()
-            applyPendingIndexRebuildIfNeeded()
-        }
+        val differentRoot = dropboxRepository.isDifferentSyncRoot(path)
         dropboxRepository.setSyncRoot(path, label)
         syncPreferences.syncMode = SyncMode.DROPBOX
         syncPreferences.cloudProvider = com.onegallery.sync.data.cloud.CloudProvider.DROPBOX
         syncPreferences.hasCompletedSetup = true
+        if (switchingProvider || differentRoot) {
+            syncPreferences.forceRemoteFullListingOnce = true
+            scheduleIndexRebuild()
+            applyPendingIndexRebuildIfNeeded()
+        }
     }
 
     private fun usesDropbox(): Boolean = syncPreferences.syncMode == SyncMode.DROPBOX
 
     private fun usesCloudApi(): Boolean = syncPreferences.syncMode.usesCloudApi()
+
+    private fun cloudServiceName(): String = syncPreferences.syncMode.cloudServiceName()
+
+    private fun syncingMessage(): String = syncPreferences.syncMode.syncingMessage()
+
+    private fun preparingAccountDetail(): String =
+        if (usesDropbox()) {
+            "Conta Dropbox, pendências e índice local."
+        } else {
+            "Conta Microsoft, pendências e índice local."
+        }
+
+    /** O índice guarda segundos. Valores antigos do Dropbox vieram em milissegundos. */
+    private fun remoteEpochSeconds(value: Long?): Long? {
+        if (value == null || value <= 0L) return value
+        return if (value > 10_000_000_000L) value / 1000L else value
+    }
+
+    private fun storedLocalHashFitsMode(hash: String?): Boolean {
+        if (hash.isNullOrBlank()) return false
+        val dropboxHash = com.onegallery.sync.data.dropbox.DropboxContentHash.looksLikeContentHash(hash)
+        return if (usesDropbox()) dropboxHash else !dropboxHash
+    }
 
     private fun localContentHash(file: File): String =
         if (usesDropbox()) {
@@ -1402,7 +1427,7 @@ class SyncCoordinator(
                 thumbnailQueue -> SyncQueueDisplayRow(
                     canonicalPath = entity.canonicalPath,
                     displayName = entity.displayName,
-                    statusLabel = GalleryThumbnailLabels.operationLabel(entity),
+                    statusLabel = GalleryThumbnailLabels.operationLabel(entity, cloudServiceName()),
                 )
                 gpsQueue -> SyncQueueDisplayRow(
                     canonicalPath = entity.canonicalPath,
@@ -1505,7 +1530,6 @@ class SyncCoordinator(
             if (row.pendingDeleteTarget != PendingDeleteTarget.NONE) continue
             val remote = remoteByPath[row.canonicalPath]
             when {
-                remote == null && row.oneDriveItemId != null -> Unit
                 remote == null -> planned.add(row)
                 else -> {
                     val merged = reconcileWithRemote(row, remote)
@@ -1747,7 +1771,7 @@ class SyncCoordinator(
                 progressPhase = SyncProgressPhase.PREPARING,
                 activityHeadline = headline,
                 activityDetail = detail,
-                lastMessage = "Sincronizando com OneDrive…",
+                lastMessage = syncingMessage(),
             )
         }
     }
@@ -1791,7 +1815,7 @@ class SyncCoordinator(
         }
         publishSyncStartingStatus(
             headline = "Preparando sincronismo…",
-            detail = "Conta Microsoft, pendências e índice local.",
+            detail = preparingAccountDetail(),
         )
         when (syncPreferences.syncMode) {
             SyncMode.LOCAL_ONLY -> {
@@ -1894,10 +1918,10 @@ class SyncCoordinator(
                     isRunning = true,
                     runQueue = emptyList(),
                     activeItems = emptyList(),
-                    lastMessage = if (usesDropbox()) "Sincronizando com Dropbox…" else "Sincronizando com OneDrive…",
+                    lastMessage = syncingMessage(),
                     progressPhase = SyncProgressPhase.PREPARING,
                     activityHeadline = "Preparando sincronismo…",
-                    activityDetail = "Conta Microsoft, pendências e índice local.",
+                    activityDetail = preparingAccountDetail(),
                 )
                 runCatching {
                     ensureNotCancelled()
@@ -1925,7 +1949,7 @@ class SyncCoordinator(
                     ensureSyncMayContinue()
                     setSyncProgress(
                         SyncProgressPhase.LISTING_REMOTE,
-                        if (usesDropbox()) "Listando pasta no Dropbox…" else "Listando pasta no OneDrive…",
+                        "Listando pasta no ${cloudServiceName()}…",
                         (if (usesDropbox()) dropboxRepository.syncRootLabel() else oneDriveRepository.syncRootLabel())
                             ?.let { "Pasta: $it" }
                             ?: "Aguarde — pode demorar com bibliotecas grandes.",
@@ -1949,6 +1973,9 @@ class SyncCoordinator(
                         SyncProgressPhase.LISTING_REMOTE,
                         if (remoteListing.incremental) "Nuvem atualizada (delta)" else "Listagem na nuvem concluída",
                         buildString {
+                            if (usesDropbox() && !remoteListing.incremental) {
+                                syncPreferences.forceRemoteFullListingOnce = false
+                            }
                             if (remoteListing.incremental) {
                                 append("${remoteListing.changedCount} alteração(ões) · ")
                             }
@@ -1975,7 +2002,8 @@ class SyncCoordinator(
                             remoteChangedCount = remoteListing.changedCount,
                             supplementalFromRecursive = remoteListing.supplementalFromRecursive,
                             unresolvedDeltaSkips = remoteListing.unresolvedDeltaSkips,
-                            pendingUploads = syncMetadataDao.countPendingUploadOperations(),
+                            pendingUploads = syncMetadataDao.countPendingUploadOperations() +
+                                syncMetadataDao.countLocalRowsAwaitingCloud(),
                             pendingDeletes = syncMetadataDao.countPendingDeleteOperations(),
                         ),
                     )
@@ -2053,16 +2081,6 @@ class SyncCoordinator(
                         var remote = remoteByPath[row.canonicalPath]
                             ?: resolveRemoteForUploadCandidate(row, remoteByPath)
                         when {
-                            remote == null && row.oneDriveItemId != null -> {
-                                upsertBatch.add(
-                                    row.copy(
-                                        oneDriveItemId = null,
-                                        pendingDeleteTarget = PendingDeleteTarget.NONE,
-                                        cloudState = CloudSyncState.LOCAL_ONLY,
-                                        lastError = null,
-                                    ),
-                                )
-                            }
                             remote == null -> {
                                 var workRow = ensureLocalContentFingerprint(row)
                                 val contentKey = workRow.localQuickXorHash?.let { hash ->
@@ -2734,7 +2752,7 @@ class SyncCoordinator(
             localSizeBytes = localSize,
             remoteQuickXorHash = remote?.quickXorHash ?: row.remoteQuickXorHash,
             remoteSizeBytes = remote?.sizeBytes ?: row.remoteSizeBytes,
-            remoteModifiedAt = remote?.modifiedAtEpoch ?: row.remoteModifiedAt,
+            remoteModifiedAt = remoteEpochSeconds(remote?.modifiedAtEpoch) ?: row.remoteModifiedAt,
             oneDriveItemId = remote?.itemId ?: row.oneDriveItemId,
             cloudState = cloudStateAfterVerifiedLocal(row, file),
             localReleasedForSpace = false,
@@ -3512,7 +3530,7 @@ class SyncCoordinator(
                 ActiveSyncItem(
                     canonicalPath = row.canonicalPath,
                     displayName = row.displayName,
-                    operationLabel = "Enviando para OneDrive…",
+                    operationLabel = "Enviando para ${cloudServiceName()}…",
                     showTransferProgress = true,
                 ),
                 force = true,
@@ -3577,7 +3595,7 @@ class SyncCoordinator(
                                 sourceFile = temp!!,
                                 mimeType = item.mimeType,
                                 displayName = row.displayName,
-                                operationLabel = if (usesDropbox()) "Enviando para Dropbox…" else "Enviando para OneDrive…",
+                                operationLabel = "Enviando para ${cloudServiceName()}…",
                             ).getOrThrow()
                             uploadedBytes = true
                         }
@@ -3587,7 +3605,7 @@ class SyncCoordinator(
                             sourceFile = temp!!,
                             mimeType = item.mimeType,
                             displayName = row.displayName,
-                            operationLabel = "Enviando para OneDrive…",
+                            operationLabel = "Enviando para ${cloudServiceName()}…",
                         ).getOrThrow()
                         uploadedBytes = true
                     }
@@ -3835,7 +3853,7 @@ class SyncCoordinator(
                     localContentUri = null,
                     oneDriveItemId = remote.itemId,
                     localModifiedAt = null,
-                    remoteModifiedAt = remote.modifiedAtEpoch,
+                    remoteModifiedAt = remoteEpochSeconds(remote.modifiedAtEpoch),
                     remoteQuickXorHash = remote.quickXorHash,
                     remoteSizeBytes = remote.sizeBytes,
                     cloudState = CloudSyncState.CLOUD_ONLY,
@@ -3857,7 +3875,7 @@ class SyncCoordinator(
             existing.copy(
                 displayName = remote.name,
                 oneDriveItemId = remote.itemId,
-                remoteModifiedAt = remote.modifiedAtEpoch,
+                remoteModifiedAt = remoteEpochSeconds(remote.modifiedAtEpoch),
                 remoteQuickXorHash = remote.quickXorHash,
                 remoteSizeBytes = remote.sizeBytes,
                 cloudState = CloudSyncState.CLOUD_ONLY,
@@ -4073,7 +4091,7 @@ class SyncCoordinator(
     ): SyncMetadataEntity {
         return row.copy(
             oneDriveItemId = remote.itemId,
-            remoteModifiedAt = remote.modifiedAtEpoch ?: row.remoteModifiedAt,
+            remoteModifiedAt = remoteEpochSeconds(remote.modifiedAtEpoch) ?: row.remoteModifiedAt,
             remoteQuickXorHash = remote.quickXorHash ?: row.remoteQuickXorHash,
             remoteSizeBytes = remote.sizeBytes ?: row.remoteSizeBytes,
             cloudState = cloudState,
@@ -4099,10 +4117,10 @@ class SyncCoordinator(
 
     private fun reconcileWithRemote(row: SyncMetadataEntity, remote: RemoteDriveFile): SyncMetadataEntity {
         val localTs = row.localModifiedAt ?: 0L
-        val remoteTs = remote.modifiedAtEpoch ?: 0L
+        val remoteTs = remoteEpochSeconds(remote.modifiedAtEpoch) ?: 0L
         val base = row.copy(
             oneDriveItemId = remote.itemId,
-            remoteModifiedAt = remote.modifiedAtEpoch,
+            remoteModifiedAt = remoteEpochSeconds(remote.modifiedAtEpoch),
             remoteQuickXorHash = remote.quickXorHash ?: row.remoteQuickXorHash,
             remoteSizeBytes = remote.sizeBytes ?: row.remoteSizeBytes,
             lastError = null,
@@ -4113,7 +4131,7 @@ class SyncCoordinator(
         if (ContentFingerprint.matchesIndexedLocalWithFallback(row, remote)) {
             return base.copy(cloudState = CloudSyncState.SYNCED)
         }
-        val lastKnownRemote = row.remoteModifiedAt
+        val lastKnownRemote = remoteEpochSeconds(row.remoteModifiedAt)
         val remoteChangedSinceSync = lastKnownRemote != null &&
             remoteTs > lastKnownRemote + SYNC_TIMESTAMP_TOLERANCE_SEC
         val localNewerThanCloud = localTs > remoteTs + SYNC_TIMESTAMP_TOLERANCE_SEC
@@ -4148,7 +4166,7 @@ class SyncCoordinator(
 
     private suspend fun ensureLocalContentFingerprint(row: SyncMetadataEntity): SyncMetadataEntity {
         val sizeKnown = row.localSizeBytes
-        if (row.localQuickXorHash != null && sizeKnown != null) return row
+        if (storedLocalHashFitsMode(row.localQuickXorHash) && sizeKnown != null) return row
         val localId = row.localMediaId ?: return row
         val item = indexPassLocalItemsById[localId]
             ?: localMediaRepository.findById(localId)
@@ -5627,7 +5645,7 @@ class SyncCoordinator(
             galleryThumbnailIndex.countMissing()
 
         override fun thumbnailOperationLabel(row: SyncMetadataEntity): String =
-            GalleryThumbnailLabels.operationLabel(row)
+            GalleryThumbnailLabels.operationLabel(row, cloudServiceName())
 
         override fun activeSyncProgressCallback(
             row: SyncMetadataEntity,
@@ -5641,6 +5659,7 @@ class SyncCoordinator(
         ): String = GalleryThumbnailLabels.prefetchProgressDetailSuffix(
             localSourcesOnly,
             cloudSourcesOnly,
+            cloudServiceName(),
         )
 
         override suspend fun ensureThumbnailCached(
@@ -5750,6 +5769,9 @@ class SyncCoordinator(
 
         override fun isOneDriveGraphMode(): Boolean =
             syncPreferences.syncMode.usesCloudApi()
+
+        override fun cloudServiceName(): String =
+            this@SyncCoordinator.cloudServiceName()
     }
 
     private companion object {

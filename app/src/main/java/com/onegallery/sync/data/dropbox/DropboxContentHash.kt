@@ -37,4 +37,10 @@ object DropboxContentHash {
 
     fun normalize(hash: String?): String? =
         hash?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
+
+    /** content_hash do Dropbox: 64 caracteres hexadecimais. */
+    fun looksLikeContentHash(hash: String?): Boolean {
+        val value = normalize(hash) ?: return false
+        return value.length == 64 && value.all { it in '0'..'9' || it in 'a'..'f' }
+    }
 }

@@ -31,6 +31,7 @@ internal interface ThumbnailSyncPipelineHost {
     ): Int
     fun isOnline(): Boolean
     fun isOneDriveGraphMode(): Boolean
+    fun cloudServiceName(): String
 }
 
 /** Levas de prefetch durante o sync (local → capas → nuvem → não-visuais). */
@@ -106,7 +107,7 @@ internal class ThumbnailSyncPipeline(
             host.setSyncProgress(
                 SyncProgressPhase.PREFETCH_THUMBNAILS,
                 "Miniaturas locais concluídas",
-                "$cached JPEG gravado(s) de ${rows.size} · seguindo para OneDrive/capas…",
+                "$cached JPEG gravado(s) de ${rows.size} · seguindo para ${host.cloudServiceName()}/capas…",
                 alsoUpdateLastMessage = false,
             )
         }
@@ -120,7 +121,7 @@ internal class ThumbnailSyncPipeline(
         if (!host.isOnline() || !host.isOneDriveGraphMode()) return
         host.setSyncProgress(
             SyncProgressPhase.PREFETCH_THUMBNAILS,
-            "Preparando fila OneDrive…",
+            "Preparando fila ${host.cloudServiceName()}…",
             "Varrendo o índice (pode levar um instante em bibliotecas grandes)…",
             alsoUpdateLastMessage = false,
         )
@@ -138,8 +139,8 @@ internal class ThumbnailSyncPipeline(
         if (rows.isEmpty()) return
         host.setSyncProgress(
             SyncProgressPhase.PREFETCH_THUMBNAILS,
-            "Miniaturas do OneDrive…",
-            "${rows.size} na nuvem · Graph ou amostra do vídeo · grade usa cache.",
+            "Miniaturas do ${host.cloudServiceName()}…",
+            "${rows.size} na nuvem · arquivo da nuvem ou amostra do vídeo · grade usa cache.",
             alsoUpdateLastMessage = false,
         )
         val cached = host.withThumbnailPrefetchUi {
@@ -149,7 +150,7 @@ internal class ThumbnailSyncPipeline(
                 parallelSlots = PARALLEL_THUMB_PREFETCH,
                 localSourcesOnly = false,
                 cloudSourcesOnly = true,
-                progressHeadline = "Miniaturas do OneDrive…",
+                progressHeadline = "Miniaturas do ${host.cloudServiceName()}…",
                 publishUi = true,
             )
         }
@@ -157,7 +158,7 @@ internal class ThumbnailSyncPipeline(
         host.trimThumbnailRunQueueUi()
         host.setSyncProgress(
             SyncProgressPhase.PREFETCH_THUMBNAILS,
-            "Leva OneDrive concluída",
+            "Leva ${host.cloudServiceName()} concluída",
             "$cached preview(s) nesta passagem · completando restante do índice em seguida…",
             alsoUpdateLastMessage = false,
         )
@@ -173,7 +174,7 @@ internal class ThumbnailSyncPipeline(
         host.setSyncProgress(
             SyncProgressPhase.PREFETCH_THUMBNAILS,
             "Miniaturas na galeria…",
-            "Nuvem e sincronizados · local + Graph por item.",
+            "Nuvem e sincronizados · local + ${host.cloudServiceName()} por item.",
             alsoUpdateLastMessage = false,
         )
         yield()
@@ -202,7 +203,7 @@ internal class ThumbnailSyncPipeline(
             "Miniaturas na galeria…",
             buildString {
                 append("${rows.size} pendente(s)")
-                if (cloudCount > 0) append(" · $cloudCount com OneDrive")
+                if (cloudCount > 0) append(" · $cloudCount com ${host.cloudServiceName()}")
                 if (localCount > 0) append(" · $localCount com arquivo local")
                 append(" — prioridade vídeo e recentes.")
             },

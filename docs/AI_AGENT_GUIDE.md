@@ -43,7 +43,7 @@ Graph/SAF ───┘              │
 
 ### 2.3 Reconciliação
 
-- Upload se ausente/desatualizado no remoto; comparação usa timestamp (+ tolerância ~2 s), tamanho, **QuickXorHash** quando disponível.
+- Upload se ausente/desatualizado no remoto; comparação usa timestamp em segundos (+ tolerância ~2 s), tamanho e o hash da nuvem ativa (**QuickXorHash** no OneDrive, **content_hash** no Dropbox).
 - Nuvem mais nova → `PENDING_DOWNLOAD` / placeholder; **original completo não** no prefetch em massa.
 - Remoção detectada → **`pendingDeleteTarget`**, não delete imediato bilateral.
 

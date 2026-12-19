@@ -4,7 +4,7 @@ import com.onegallery.sync.data.local.db.SyncMetadataEntity
 import com.onegallery.sync.ui.gallery.GalleryMapper
 
 internal object GalleryThumbnailLabels {
-    fun operationLabel(row: SyncMetadataEntity): String {
+    fun operationLabel(row: SyncMetadataEntity, cloudName: String = "nuvem"): String {
         val hasLocalSource = row.localMediaId != null ||
             !row.localContentUri.isNullOrBlank() ||
             !row.cachedFilePath.isNullOrBlank()
@@ -17,7 +17,7 @@ internal object GalleryThumbnailLabels {
             isVideo && row.oneDriveItemId != null ->
                 "Miniatura do vídeo na nuvem…"
             row.oneDriveItemId != null && !hasLocalSource ->
-                "Baixando preview do OneDrive (Graph)…"
+                "Baixando preview do $cloudName…"
             row.oneDriveItemId != null && hasLocalSource ->
                 "Gravando preview no cache (nuvem ou aparelho)…"
             else -> "Gravando preview local no cache…"
@@ -27,14 +27,15 @@ internal object GalleryThumbnailLabels {
     fun prefetchProgressDetailSuffix(
         localSourcesOnly: Boolean,
         cloudSourcesOnly: Boolean,
+        cloudName: String = "nuvem",
     ): String {
         return when {
             cloudSourcesOnly ->
-                "Só baixa JPEG pequeno do OneDrive — não baixa foto/vídeo original."
+                "Só baixa JPEG pequeno do $cloudName — não baixa foto/vídeo original."
             localSourcesOnly ->
                 "Copia preview do MediaStore para o cache — grade já mostra o aparelho."
             else ->
-                "Completa o que falta: Graph (nuvem) ou cache local — sem reenviar arquivos."
+                "Completa o que falta: $cloudName ou cache local — sem reenviar arquivos."
         }
     }
 }

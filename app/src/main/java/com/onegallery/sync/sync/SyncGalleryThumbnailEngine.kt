@@ -89,14 +89,14 @@ internal class SyncGalleryThumbnailEngine(
         if (remoteRows.isNotEmpty() && host.isOnline() && host.isOneDriveGraphMode()) {
             host.setSyncProgress(
                 SyncProgressPhase.PREFETCH_THUMBNAILS,
-                "Miniaturas do OneDrive…",
+                "Miniaturas do ${host.cloudServiceName()}…",
                 "${remoteRows.size} só na nuvem · aparelho já foi processado.",
                 alsoUpdateLastMessage = false,
             )
             host.withThumbnailPrefetchUi {
                 host.runMissingThumbnailPrefetchUnified(
                     rows = remoteRows.take(REMOTE_PASS_CAP),
-                    progressHeadline = "Miniaturas do OneDrive…",
+                    progressHeadline = "Miniaturas do ${host.cloudServiceName()}…",
                     publishUi = true,
                     cloudSourcesOnly = true,
                 )

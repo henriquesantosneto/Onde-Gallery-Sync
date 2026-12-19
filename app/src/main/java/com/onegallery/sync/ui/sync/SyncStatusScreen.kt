@@ -62,6 +62,7 @@ import com.onegallery.sync.R
 import com.onegallery.sync.sync.SyncCoordinator
 import com.onegallery.sync.ui.theme.ZeroScaffoldContentInsets
 import com.onegallery.sync.sync.SyncMode
+import com.onegallery.sync.sync.cloudServiceName
 import com.onegallery.sync.sync.SyncPreferences
 import com.onegallery.sync.sync.SyncTaskLauncher
 import com.onegallery.sync.ui.components.LazyColumnScrollbarEndPadding
@@ -236,12 +237,13 @@ fun SyncStatusScreen(
                             if (coordinatorState.activityDetail.isBlank()) {
                                 val phaseHint = when (coordinatorState.progressPhase) {
                                     SyncProgressPhase.LISTING_REMOTE ->
-                                        "Varrendo todas as subpastas no OneDrive (pode levar vários minutos). " +
+                                        "Varrendo todas as subpastas no ${syncPreferences.syncMode.cloudServiceName()} " +
+                                            "(pode levar vários minutos). " +
                                             "Não mostramos subpasta a subpasta — só a pasta raiz de sync acima."
                                     SyncProgressPhase.SANITIZING_INDEX ->
                                         "Última checagem de entradas duplicadas ou órfãs."
                                     SyncProgressPhase.PREFETCH_THUMBNAILS ->
-                                        "Grava previews JPEG no app (OneDrive Graph ou cache). " +
+                                        "Grava previews JPEG no app (${syncPreferences.syncMode.cloudServiceName()} ou cache). " +
                                             "Não reenvia fotos/vídeos; itens no aparelho já aparecem na galeria."
                                     else -> null
                                 }
