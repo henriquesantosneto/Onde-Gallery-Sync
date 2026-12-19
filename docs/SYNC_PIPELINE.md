@@ -22,8 +22,7 @@ Estados expostos em `SyncUiState.progressPhase` (`SyncProgressPhase`):
 
 ```mermaid
 flowchart TD
-    B[INDEXING_LOCAL] --> T[miniaturas locais]
-    T --> Dloc[data e GPS locais]
+    B[INDEXING_LOCAL e miniaturas] --> Dloc[data e GPS locais]
     Dloc --> A[PREPARING]
     A --> C[LISTING_REMOTE]
     C --> D[RECONCILING_LOCAL]
@@ -46,8 +45,8 @@ O sync começa pelo que já está no aparelho, antes da validação da nuvem.
 - Upsert em `sync_metadata` por **`canonicalPath`** (ver [DATA_AND_INDEX.md](DATA_AND_INDEX.md)).
 - Caminhos WhatsApp e pastas do usuário são normalizados em `SyncPaths`.
 - GPS e data de captura locais entram nessa indexação.
-- A fila da tela Sync lista os arquivos do aparelho. O item em leitura fica no topo; quando termina, ele sai e os seguintes sobem. O índice grava no Room em lotes pequenos, e a grade relê o índice a cada poucos décimos de segundo. O item só entra na grade quando a miniatura já está no cache.
-- Em seguida o app gera as miniaturas que o aparelho já consegue criar. Essa etapa se chama **Miniaturas locais no cache…** e mostra percentual. Enquanto essa geração local roda, a grade também atualiza nesse ritmo curto.
+- O passo se chama **Indexando e gerando miniaturas…**. A fila da tela Sync lista os arquivos do aparelho. O item em leitura fica no topo; quando a indexação e a miniatura terminam, ele sai e os seguintes sobem. O índice grava no Room em lotes pequenos, a miniatura local sai nesse mesmo lote, e a grade relê o índice a cada poucos décimos de segundo. O item entra na grade quando a miniatura já está no cache.
+- Se ainda faltar miniatura local depois dessa passagem, o app completa o restante antes da validação da nuvem.
 - Depois completa, só no aparelho, a data de captura e o GPS que ainda faltarem. Cada arquivo local é lido uma vez nessa passagem. Se o arquivo não tiver GPS, o índice segue sem coordenadas e a nuvem entra em seguida. A contagem mostra quantos arquivos já foram lidos, sem passar do total. A fila da data de captura e a do GPS também sobem conforme cada arquivo termina.
 
 ### 2. Preparação (`PREPARING`)
@@ -83,8 +82,9 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 
 ### 5. Registro só na nuvem (`REGISTERING_CLOUD_ONLY`)
 
+- O passo também se chama **Indexando e gerando miniaturas…**.
 - Arquivos presentes no drive sem par local → `CloudSyncState.CLOUD_ONLY`.
-- Não baixa o original automaticamente; miniatura entra no pós-sync.
+- Não baixa o original automaticamente. A miniatura da nuvem é gerada nesse mesmo passo, assim que o item entra no índice. O que ainda faltar segue no pós-sync.
 
 ### 6. Sanitização (`SANITIZING_INDEX`)
 

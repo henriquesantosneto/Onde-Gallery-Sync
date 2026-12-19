@@ -481,6 +481,9 @@ class SyncCoordinator(
         bulkGalleryDisplayRefreshJob = scope.launch {
             val waitMs = when {
                 deviceLibraryPrepActive -> GALLERY_METADATA_DEBOUNCE_MS
+                _state.value.progressPhase == SyncProgressPhase.INDEXING_LOCAL ||
+                    _state.value.progressPhase == SyncProgressPhase.REGISTERING_CLOUD_ONLY ->
+                    GALLERY_METADATA_DEBOUNCE_MS
                 bulkThumbnailPrefetchDepth.get() > 0 -> GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS
                 else -> GALLERY_DISPLAY_REFRESH_COALESCE_MS
             }
@@ -1242,6 +1245,9 @@ class SyncCoordinator(
         galleryMetadataSource.drop(1).debounce {
             when {
                 deviceLibraryPrepActive -> GALLERY_METADATA_DEBOUNCE_MS
+                _state.value.progressPhase == SyncProgressPhase.INDEXING_LOCAL ||
+                    _state.value.progressPhase == SyncProgressPhase.REGISTERING_CLOUD_ONLY ->
+                    GALLERY_METADATA_DEBOUNCE_MS
                 bulkThumbnailPrefetchDepth.get() > 0 -> GALLERY_METADATA_DEBOUNCE_DURING_PREFETCH_MS
                 _state.value.isRunning -> GALLERY_METADATA_DEBOUNCE_DURING_SYNC_MS
                 else -> GALLERY_METADATA_DEBOUNCE_MS
@@ -1847,9 +1853,9 @@ class SyncCoordinator(
             _state.value = _state.value.copy(
                 isRunning = true,
                 progressPhase = SyncProgressPhase.INDEXING_LOCAL,
-                activityHeadline = "Indexando biblioteca local…",
+                activityHeadline = "Indexando e gerando miniaturas…",
                 activityDetail = "Lendo fotos e vídeos do aparelho.",
-                lastMessage = "Indexando biblioteca local…",
+                lastMessage = "Indexando e gerando miniaturas…",
                 syncProgressPercent = 0,
                 operationProgressPercent = 0,
             )
@@ -1864,8 +1870,8 @@ class SyncCoordinator(
             if (_state.value.isRunning) {
                 setSyncProgress(
                     SyncProgressPhase.INDEXING_LOCAL,
-                    "Indexando biblioteca do aparelho…",
-                    "0/${items.size} arquivos lidos no aparelho.",
+                    "Indexando e gerando miniaturas…",
+                    "0/${items.size} arquivos do aparelho.",
                     alsoUpdateLastMessage = false,
                     done = 0,
                     total = items.size.coerceAtLeast(1),
@@ -2001,18 +2007,40 @@ class SyncCoordinator(
                     SyncQueueDisplayRow(
                         canonicalPath = SyncPaths.canonicalFromLocal(item),
                         displayName = item.displayName,
-                        statusLabel = "Aguardando indexação…",
+                        statusLabel = "Aguardando indexação e miniatura…",
                     )
                 },
                 items.size,
             )
         }
+        val pendingThumbs = ArrayList<String>(ROOM_UPSERT_CHUNK)
+        val generateThumbs = !lightMetadataOnly
         suspend fun flushIndexUpserts() {
             if (pendingUpserts.isEmpty()) return
             upsertMetadataRows(pendingUpserts.toList())
             pendingUpserts.clear()
             mutated = true
             scheduleGalleryDisplayRefreshCoalesced()
+        }
+        suspend fun flushIndexThumbnails() {
+            if (!generateThumbs || pendingThumbs.isEmpty()) {
+                pendingThumbs.clear()
+                return
+            }
+            flushIndexUpserts()
+            val batch = pendingThumbs.toList()
+            pendingThumbs.clear()
+            generateThumbnailsAlongsideIndex(
+                paths = batch,
+                localSourcesOnly = true,
+                cloudSourcesOnly = false,
+            )
+            if (publishQueue) {
+                batch.forEach { path ->
+                    removeActiveSyncItem(path)
+                    removeFromRunQueue(path)
+                }
+            }
         }
         try {
             items.forEachIndexed { index, item ->
@@ -2023,8 +2051,13 @@ class SyncCoordinator(
                 }
                 val canonical = SyncPaths.canonicalFromLocal(item)
                 if (publishQueue) {
-                    markSyncProcessingPath(canonical, item.displayName, "Indexando no aparelho…")
+                    markSyncProcessingPath(
+                        canonical,
+                        item.displayName,
+                        "Indexando e gerando miniatura…",
+                    )
                 }
+                var holdForThumbnail = false
                 try {
                     if (!lightMetadataOnly &&
                         _state.value.isRunning &&
@@ -2032,8 +2065,8 @@ class SyncCoordinator(
                     ) {
                         setSyncProgress(
                             SyncProgressPhase.INDEXING_LOCAL,
-                            "Indexando biblioteca do aparelho…",
-                            "${index + 1}/${items.size} arquivos lidos no aparelho.",
+                            "Indexando e gerando miniaturas…",
+                            "${index + 1}/${items.size} arquivos do aparelho.",
                             alsoUpdateLastMessage = false,
                             done = index + 1,
                             total = items.size,
@@ -2051,6 +2084,14 @@ class SyncCoordinator(
                         seenPaths.add(existingByLocal.canonicalPath)
                         pathsToDelete.add(existingByLocal.canonicalPath)
                     } else if (isLocalIndexRowUnchanged(existing, item, canonical)) {
+                        if (generateThumbs) {
+                            pendingThumbs.add(canonical)
+                            holdForThumbnail = true
+                        }
+                        if (pendingThumbs.size >= ROOM_UPSERT_CHUNK) {
+                            flushIndexThumbnails()
+                            holdForThumbnail = false
+                        }
                         return@forEachIndexed
                     }
                     pendingUpserts.add(
@@ -2061,17 +2102,24 @@ class SyncCoordinator(
                             lightMetadataOnly = lightMetadataOnly,
                         ),
                     )
-                    if (pendingUpserts.size >= ROOM_UPSERT_CHUNK) {
-                        flushIndexUpserts()
+                    if (generateThumbs) {
+                        pendingThumbs.add(canonical)
+                        holdForThumbnail = true
+                    }
+                    if (pendingUpserts.size >= ROOM_UPSERT_CHUNK ||
+                        pendingThumbs.size >= ROOM_UPSERT_CHUNK
+                    ) {
+                        flushIndexThumbnails()
+                        holdForThumbnail = false
                     }
                 } finally {
-                    if (publishQueue) {
+                    if (publishQueue && !holdForThumbnail) {
                         removeActiveSyncItem(canonical)
                         removeFromRunQueue(canonical)
                     }
                 }
             }
-            flushIndexUpserts()
+            flushIndexThumbnails()
             pathsToDelete.forEach { syncMetadataDao.deleteByCanonicalPath(it) }
             if (pathsToDelete.isNotEmpty()) {
                 mutated = true
@@ -2268,7 +2316,7 @@ class SyncCoordinator(
                     activeItems = emptyList(),
                     lastMessage = syncingMessage(),
                     progressPhase = SyncProgressPhase.INDEXING_LOCAL,
-                    activityHeadline = "Indexando biblioteca do aparelho…",
+                    activityHeadline = "Indexando e gerando miniaturas…",
                     activityDetail = "Lendo MediaStore (fotos, vídeos, pastas).",
                     syncProgressPercent = 0,
                     operationProgressPercent = null,
@@ -2547,7 +2595,7 @@ class SyncCoordinator(
                     val cloudOnlyProcessed = AtomicInteger(0)
                     val semaphoreCloudOnly = Semaphore(PARALLEL_CLOUD_ONLY_REGISTER)
                     val cloudOnlyDone = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
-                    val cloudOnlyQueueLabel = "Aguardando registro na nuvem…"
+                    val cloudOnlyQueueLabel = "Aguardando indexação e miniatura…"
                     var cloudOnlyQueueCursor = 0
                     if (cloudOnlyCandidates > 0) {
                         val initialQueue = cloudOnlyWork
@@ -2563,8 +2611,8 @@ class SyncCoordinator(
                         setRunQueueDisplayRows(initialQueue, cloudOnlyCandidates)
                         setSyncProgress(
                             SyncProgressPhase.REGISTERING_CLOUD_ONLY,
-                            "Registrando fotos/vídeos só na nuvem…",
-                            "0 / $cloudOnlyCandidates · até $PARALLEL_CLOUD_ONLY_REGISTER em paralelo.",
+                            "Indexando e gerando miniaturas…",
+                            "0 / $cloudOnlyCandidates na nuvem · até $PARALLEL_CLOUD_ONLY_REGISTER em paralelo.",
                             alsoUpdateLastMessage = false,
                             done = 0,
                             total = cloudOnlyCandidates.coerceAtLeast(1),
@@ -2605,7 +2653,7 @@ class SyncCoordinator(
                                                 ActiveSyncItem(
                                                     canonicalPath = path,
                                                     displayName = remote.name,
-                                                    operationLabel = "Registrando só na nuvem…",
+                                                    operationLabel = "Indexando e gerando miniatura…",
                                                 ),
                                                 force = true,
                                             )
@@ -2618,8 +2666,8 @@ class SyncCoordinator(
                                             ) {
                                                 setSyncProgress(
                                                     SyncProgressPhase.REGISTERING_CLOUD_ONLY,
-                                                    "Registrando fotos/vídeos só na nuvem…",
-                                                    "$index / $cloudOnlyCandidates novos no índice · " +
+                                                    "Indexando e gerando miniaturas…",
+                                                    "$index / $cloudOnlyCandidates na nuvem · " +
                                                         "$cloudOnly já gravados nesta passagem · " +
                                                         "até $PARALLEL_CLOUD_ONLY_REGISTER em paralelo.",
                                                     alsoUpdateLastMessage = false,
@@ -2630,8 +2678,6 @@ class SyncCoordinator(
                                             registerOneCloudOnlyItem(path, remote, existingByPath)
                                         } finally {
                                             cloudOnlyDone.add(path)
-                                            removeFromRunQueue(path)
-                                            removeActiveSyncItem(path)
                                         }
                                     }
                                 }
@@ -2644,6 +2690,15 @@ class SyncCoordinator(
                             if (outcome.counted) cloudOnly++
                         }
                         if (toSave.isNotEmpty()) upsertMetadataRows(toSave)
+                        generateThumbnailsAlongsideIndex(
+                            paths = chunk.map { it.key },
+                            localSourcesOnly = false,
+                            cloudSourcesOnly = true,
+                        )
+                        chunk.forEach { (path, _) ->
+                            removeFromRunQueue(path)
+                            removeActiveSyncItem(path)
+                        }
                         topUpCloudOnlyQueue()
                     }
                     if (cloudOnlyCandidates > 0) clearRunQueueOnly()
@@ -4134,6 +4189,63 @@ class SyncCoordinator(
     private fun rowNeedsThumbnailPrefetch(row: SyncMetadataEntity): Boolean =
         galleryThumbnailService.needsThumbnailPrefetch(row)
 
+    /** Gera a miniatura no mesmo passo em que o item entra no índice. */
+    private suspend fun generateThumbnailsAlongsideIndex(
+        paths: List<String>,
+        localSourcesOnly: Boolean,
+        cloudSourcesOnly: Boolean,
+    ) {
+        if (paths.isEmpty()) return
+        val rows = paths.mapNotNull { path -> syncMetadataDao.getByCanonicalPath(path) }
+            .filter { row ->
+                rowNeedsThumbnailPrefetch(row) &&
+                    rowCanBuildThumbnail(row) &&
+                    when {
+                        localSourcesOnly -> hasLocalThumbnailSource(row)
+                        cloudSourcesOnly -> !row.oneDriveItemId.isNullOrBlank()
+                        else -> true
+                    }
+            }
+        if (rows.isEmpty()) return
+        val slots = syncPreferences.thumbnailParallelism.coerceIn(1, PARALLEL_THUMBNAILS)
+        val semaphore = Semaphore(slots)
+        supervisorScope {
+            rows.map { row ->
+                async {
+                    semaphore.withPermit {
+                        ensureNotCancelled()
+                        coroutineContext.ensureActive()
+                        if (shouldPublishSyncActivityUi()) {
+                            markSyncProcessingItem(row, "Gerando miniatura…")
+                        }
+                        try {
+                            val video = GalleryMapper.isVideoFileName(row.displayName)
+                            val timeoutMs = when {
+                                cloudSourcesOnly && video -> THUMB_PREFETCH_VIDEO_TIMEOUT_MS
+                                localSourcesOnly && video -> THUMB_PREFETCH_LOCAL_VIDEO_TIMEOUT_MS
+                                else -> THUMB_PREFETCH_ITEM_TIMEOUT_MS
+                            }
+                            withTimeout(timeoutMs) {
+                                ensureThumbnailCached(
+                                    row.canonicalPath,
+                                    localSourcesOnly = localSourcesOnly,
+                                    cloudSourcesOnly = cloudSourcesOnly,
+                                )
+                            }
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: TimeoutCancellationException) {
+                        } catch (_: Throwable) {
+                        } finally {
+                            removeActiveSyncItem(row.canonicalPath)
+                        }
+                    }
+                }
+            }.awaitAll()
+        }
+        scheduleGalleryDisplayRefreshCoalesced()
+    }
+
     private suspend fun materializeNonVisualThumbnails() {
         thumbnailSyncPipeline.materializeNonVisualThumbnails()
     }
@@ -5324,14 +5436,14 @@ class SyncCoordinator(
             applyPendingIndexRebuildIfNeeded()
             setSyncProgress(
                 SyncProgressPhase.INDEXING_LOCAL,
-                "Indexando biblioteca do aparelho…",
+                "Indexando e gerando miniaturas…",
                 "Lendo MediaStore (fotos, vídeos, pastas).",
             )
             val localCount = indexLocalLibrary(manageRunningState = false).getOrThrow()
             val localLibraryMutated = lastLocalLibraryMutated
             setSyncProgress(
                 SyncProgressPhase.INDEXING_LOCAL,
-                "Indexação local concluída",
+                "Indexação e miniaturas locais concluídas",
                 "$localCount item(ns) vistos no aparelho nesta passagem.",
                 done = 1,
                 total = 1,
