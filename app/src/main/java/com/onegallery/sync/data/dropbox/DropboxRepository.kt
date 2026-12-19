@@ -7,6 +7,7 @@ import com.onegallery.sync.data.local.MediaLocationResolver
 import com.onegallery.sync.data.cloud.InFlightHttpCalls
 import com.onegallery.sync.data.onedrive.RemoteDriveFile
 import com.onegallery.sync.data.onedrive.RemoteDriveListing
+import com.onegallery.sync.sync.SyncPaths
 import java.io.File
 import java.time.Instant
 import kotlin.coroutines.coroutineContext
@@ -42,6 +43,7 @@ class DropboxRepository(
         .callTimeout(120, java.util.concurrent.TimeUnit.SECONDS)
         .build()
     private val inFlightCalls = InFlightHttpCalls()
+    @Volatile private var mountPrefix: String? = null
 
     fun cancelInFlightCalls() {
         inFlightCalls.cancelAll()
@@ -60,6 +62,7 @@ class DropboxRepository(
 
     fun resetRemoteListingState() {
         folders.clearCursor()
+        mountPrefix = null
     }
 
     suspend fun ensureSession(): Result<Unit> = auth.ensureAccessToken().map { }
@@ -70,6 +73,7 @@ class DropboxRepository(
     ): Result<RemoteDriveListing> = withContext(Dispatchers.IO) {
         try {
             val root = folders.syncRootPath ?: error("Escolha a pasta do Dropbox.")
+            ensureMountPrefix()
             val cursor = folders.cursor
             if (!forceFullListing && !cursor.isNullOrBlank()) {
                 val delta = continueListing(cursor, root, indexBaseline)
@@ -157,6 +161,7 @@ class DropboxRepository(
     suspend fun lookupRemoteFile(canonicalPath: String): Result<RemoteDriveFile?> =
         withContext(Dispatchers.IO) {
             runCatching {
+                ensureMountPrefix()
                 val json = rpcOrNull(
                     "files/get_metadata",
                     JSONObject().put("path", remotePathFor(canonicalPath)),
@@ -168,6 +173,7 @@ class DropboxRepository(
     suspend fun getRemoteFileById(remoteItemId: String, canonicalPath: String): Result<RemoteDriveFile?> =
         withContext(Dispatchers.IO) {
             runCatching {
+                ensureMountPrefix()
                 val json = rpcOrNull(
                     "files/get_metadata",
                     JSONObject().put("path", remoteItemId),
@@ -179,7 +185,10 @@ class DropboxRepository(
 
     suspend fun listFolders(path: String): Result<List<DropboxBrowseEntry>> = withContext(Dispatchers.IO) {
         try {
+            val parent = DropboxFolderPreferences.normalize(path)
+            if (parent.isNotEmpty()) ensureMountPrefix()
             val entries = mutableListOf<DropboxBrowseEntry>()
+            val rootNames = mutableListOf<Pair<String, String>>()
             var cursor: String? = null
             var hasMore = true
             var first = true
@@ -189,7 +198,7 @@ class DropboxRepository(
                     rpc(
                         "files/list_folder",
                         JSONObject()
-                            .put("path", DropboxFolderPreferences.normalize(path))
+                            .put("path", parent)
                             .put("recursive", false),
                     )
                 } else {
@@ -199,15 +208,22 @@ class DropboxRepository(
                 val array = json.optJSONArray("entries") ?: JSONArray()
                 for (index in 0 until array.length()) {
                     val entry = array.getJSONObject(index)
+                    val name = entry.optString("name")
+                    if (parent.isEmpty()) {
+                        rootNames += name to entry.optString("path_display").ifBlank { entry.optString("path_lower") }
+                    }
                     if (entry.optString(".tag") != "folder") continue
                     entries += DropboxBrowseEntry(
-                        path = entry.optString("path_display").ifBlank { entry.optString("path_lower") },
-                        name = entry.optString("name"),
+                        path = DropboxPaths.childPath(parent, name),
+                        name = name,
                         isFolder = true,
                     )
                 }
                 cursor = json.optString("cursor")
                 hasMore = json.optBoolean("has_more")
+            }
+            if (parent.isEmpty() && rootNames.isNotEmpty()) {
+                mountPrefix = DropboxPaths.mountPrefix(rootNames)
             }
             Result.success(entries.sortedBy { it.name.lowercase() })
         } catch (cancelled: CancellationException) {
@@ -225,7 +241,8 @@ class DropboxRepository(
                 if (folderName.isEmpty() || folderName.contains('/')) {
                     return@withContext Result.failure(IllegalArgumentException("Digite um nome de pasta."))
                 }
-                val path = if (parent.isEmpty()) "/$folderName" else "$parent/$folderName"
+                ensureMountPrefix()
+                val path = DropboxPaths.childPath(parent, folderName)
                 val json = try {
                     rpc(
                         "files/create_folder_v2",
@@ -246,7 +263,7 @@ class DropboxRepository(
                 val metadata = json.optJSONObject("metadata") ?: json
                 Result.success(
                     DropboxBrowseEntry(
-                        path = metadata.optString("path_display").ifBlank { path },
+                        path = path,
                         name = metadata.optString("name").ifBlank { folderName },
                         isFolder = true,
                     ),
@@ -417,7 +434,7 @@ class DropboxRepository(
         val display = entry.optString("path_display").ifBlank { entry.optString("path_lower") }
         if (display.isBlank()) return null
         val normalizedRoot = DropboxFolderPreferences.normalize(root)
-        val normalizedPath = display.trimEnd('/')
+        val normalizedPath = DropboxPaths.apiPath(display, mountPrefix.orEmpty()).trimEnd('/')
         val relative = if (normalizedRoot.isEmpty()) {
             normalizedPath.trimStart('/')
         } else {
@@ -429,8 +446,43 @@ class DropboxRepository(
 
     private fun remotePathFor(canonicalPath: String): String {
         val root = folders.syncRootPath ?: error("Escolha a pasta do Dropbox.")
-        val relative = canonicalPath.trim().trim('/')
+        val relative = SyncPaths.collapseRepeatedMirrorFolder(
+            canonicalPath,
+            chosenRoot = root,
+        )
         return if (root.isEmpty()) "/$relative" else "$root/$relative"
+    }
+
+    private fun ensureMountPrefix() {
+        if (mountPrefix != null) return
+        val names = mutableListOf<Pair<String, String>>()
+        var cursor: String? = null
+        var hasMore = true
+        var first = true
+        while (hasMore) {
+            val json = if (first) {
+                rpc(
+                    "files/list_folder",
+                    JSONObject()
+                        .put("path", "")
+                        .put("recursive", false),
+                )
+            } else {
+                rpc("files/list_folder/continue", JSONObject().put("cursor", cursor))
+            }
+            first = false
+            val array = json.optJSONArray("entries") ?: JSONArray()
+            for (index in 0 until array.length()) {
+                val entry = array.getJSONObject(index)
+                names += entry.optString("name") to
+                    entry.optString("path_display").ifBlank { entry.optString("path_lower") }
+            }
+            cursor = json.optString("cursor")
+            hasMore = json.optBoolean("has_more")
+        }
+        if (names.isNotEmpty()) {
+            mountPrefix = DropboxPaths.mountPrefix(names)
+        }
     }
 
     private fun uploadSimple(

@@ -35,6 +35,10 @@ Quando o pós-sync baixa milhares de miniaturas:
 
 Ao terminar uma leva de prefetch, refresh final + `flushPendingAlbumCoverRevisions`.
 
+## Importação para a galeria
+
+Ao trazer um arquivo da nuvem, `SyncPaths.galleryFolderFromCanonicalForImport` grava DCIM, Pictures e Movies no caminho nativo. Os outros álbuns vão para `Pictures/OneGallerySync/…`. Se o álbum já é `OneGallerySync`, a pasta fica `Pictures/OneGallerySync/`, sem repetir o nome.
+
 ## Álbuns de pasta
 
 - Agrupamento por `albumName` (bucket MediaStore / pasta lógica).

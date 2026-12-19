@@ -7,8 +7,9 @@ O Dropbox usa o mesmo motor da galeria: índice Room, miniaturas, recall do orig
 - Login OAuth com PKCE. O redirect cadastrado no app Dropbox é `onegallery://dropbox-auth`.
 - A chave pública entra no APK por `DROPBOX_APP_KEY` (`dropbox.properties`, `local.properties` ou variável de ambiente). Sem a chave, a tela de entrada avisa e o login não abre.
 - No console do Dropbox: acesso com escopos, cliente público ligado, e as permissões `account_info.read`, `files.metadata.read`, `files.content.read` e `files.content.write`.
-- A pasta escolhida fica em `DropboxFolderPreferences`. O caminho vazio é a raiz da conta.
-- No explorador, **Criar pasta** abre um nome (padrão `OneGallerySync`). Se a pasta já existir, o app entra nela. Depois **Usar esta pasta** grava essa pasta como raiz do sync.
+- A pasta escolhida fica em `DropboxFolderPreferences`. O caminho vazio é a raiz da conta. O envio não cria `OneGallerySync/OneGallerySync`: se o caminho já tem essa pasta, ou se a pasta escolhida já se chama assim, o nome não se repete.
+- Se o app Dropbox for do tipo pasta do aplicativo, `path_display` pode vir como `/Apps/Nome/…`. A listagem, o explorador e o envio usam o caminho da API a partir da raiz liberada, sem repetir essa pasta.
+- No explorador, **Criar pasta** abre um nome (padrão `OneGallerySync`). Se a pasta já existir, o app entra nela. Depois **Usar esta pasta** grava essa pasta como raiz do sync. As subpastas abrem pelo nome dentro da pasta atual.
 
 ## Listagem
 

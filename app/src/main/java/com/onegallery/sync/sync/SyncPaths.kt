@@ -75,6 +75,27 @@ object SyncPaths {
         return if (base.isEmpty()) clean else "$base/$clean"
     }
 
+    /**
+     * Evita `OneGallerySync/OneGallerySync`.
+     * Se a pasta escolhida já se chama OneGallerySync, o caminho relativo não repete esse nome.
+     */
+    fun collapseRepeatedMirrorFolder(path: String, chosenRoot: String = ""): String {
+        val mirror = SyncPolicy.ONEDRIVE_MIRROR_ROOT
+        val collapsed = mutableListOf<String>()
+        path.trim('/').replace('\\', '/').split('/').filter { it.isNotBlank() }.forEach { segment ->
+            val repeats = segment.equals(mirror, ignoreCase = true) &&
+                collapsed.lastOrNull()?.equals(mirror, ignoreCase = true) == true
+            if (!repeats) collapsed += segment
+        }
+        val rootName = chosenRoot.trim('/').substringAfterLast('/')
+        if (rootName.equals(mirror, ignoreCase = true) &&
+            collapsed.firstOrNull()?.equals(mirror, ignoreCase = true) == true
+        ) {
+            collapsed.removeAt(0)
+        }
+        return collapsed.joinToString("/")
+    }
+
     fun canonicalFromDrivePath(driveItemPath: String?): String? {
         if (driveItemPath.isNullOrBlank()) return null
         val decoded = URLDecoder.decode(driveItemPath, StandardCharsets.UTF_8.name())
@@ -141,7 +162,13 @@ object SyncPaths {
             return mediaStoreFolderFromAlbumName(album, kind)
         }
         val mirrorRoot = SyncPolicy.ONEDRIVE_MIRROR_ROOT
-        return "Pictures/$mirrorRoot/$album/"
+        val albumWithoutRepeat = collapseRepeatedMirrorFolder(album)
+        if (albumWithoutRepeat.equals(mirrorRoot, ignoreCase = true) ||
+            albumWithoutRepeat.startsWith("$mirrorRoot/", ignoreCase = true)
+        ) {
+            return "Pictures/$albumWithoutRepeat/"
+        }
+        return "Pictures/$mirrorRoot/$albumWithoutRepeat/"
     }
 
     internal fun isDeviceGalleryRelativeFolder(raw: String): Boolean {

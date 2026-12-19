@@ -64,7 +64,7 @@ Caminhos relativos à raiz do repo: `app/src/main/java/com/onegallery/sync/`.
 | Ficheiro remoto neutro | `data/cloud/RemoteCloudFile.kt` |
 | Adapter OneDrive Graph | `data/cloud/OneDriveGraphCloudBackend.kt` |
 | Registry (provedor ativo) | `data/cloud/CloudSyncBackendRegistry.kt` |
-| Dropbox | `data/cloud/DropboxCloudBackend.kt`, `data/dropbox/DropboxRepository.kt` |
+| Dropbox | `data/cloud/DropboxCloudBackend.kt`, `data/dropbox/DropboxRepository.kt`, `data/dropbox/DropboxPaths.kt` |
 | Login Dropbox | `data/dropbox/DropboxAuthManager.kt`, `ui/dropbox/` |
 
 Ver [MULTICLOUD.md](../docs/MULTICLOUD.md).
