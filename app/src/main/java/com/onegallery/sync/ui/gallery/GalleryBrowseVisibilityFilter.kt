@@ -22,7 +22,12 @@ fun mapMetadataToBrowsableDisplayItems(
 ): List<GalleryDisplayItem> {
     if (metadata.isEmpty()) return emptyList()
     val mapped = metadata.map { entity ->
-        GalleryMapper.toDisplayItem(entity, mediaCacheRepository, localMediaRepository)
+        GalleryMapper.toDisplayItem(
+            entity,
+            mediaCacheRepository,
+            localMediaRepository,
+            forIndexBuild = true,
+        )
     }
     return filterVisibleForGalleryBrowse(
         dedupeGalleryDisplayItems(mapped),

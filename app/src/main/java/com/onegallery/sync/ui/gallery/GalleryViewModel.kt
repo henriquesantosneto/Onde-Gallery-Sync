@@ -297,7 +297,10 @@ class GalleryViewModel(
         viewModelScope.launch {
             syncCoordinator.galleryMetadata.collect { metadata ->
                 indexHydrated.value = true
-                loading.value = false
+                val alreadyVisible = galleryBootstrap.value?.visibleItems?.isNotEmpty() == true
+                if (metadata.isEmpty() || alreadyVisible) {
+                    loading.value = false
+                }
                 if (optimisticRemovedPaths.value.isEmpty()) return@collect
                 val indexed = metadata.asSequence().map { it.canonicalPath }.toHashSet()
                 optimisticRemovedPaths.update { pending ->
@@ -458,18 +461,28 @@ class GalleryViewModel(
                     app.syncCoordinator.warmLocalIndexIfEmpty()
                     return@flow
                 }
-                GalleryLibrarySession.resolveFromSessionCache(
+                val sessionResolved = GalleryLibrarySession.resolveFromSessionCache(
                     metadata = metadata,
                     userAlbums = userAlbums,
                     localRevision = localRevision,
                     processCache = app.galleryProcessCatalogCache,
-                )?.let { resolved ->
+                )
+                val preview = sessionResolved ?: GalleryLibrarySession.peekAnyRestorable(
+                    userAlbums = userAlbums,
+                    localRevision = localRevision,
+                    processCache = app.galleryProcessCatalogCache,
+                )
+                preview?.let { resolved ->
                     catalogSession.publish(resolved.bundle, activeSort = sortOrder.value)
-                    persistProcessCatalog(resolved.bundle)
+                    if (sessionResolved != null) {
+                        persistProcessCatalog(resolved.bundle)
+                    }
                     val snapshot = resolved.bundle.toLibrarySnapshot()
                     emit(snapshot)
                     galleryBootstrap.value = snapshot
-                    if (GalleryLibrarySession.shouldSkipFullRebuild(metadata, resolved)) {
+                    if (sessionResolved != null &&
+                        GalleryLibrarySession.shouldSkipFullRebuild(metadata, sessionResolved)
+                    ) {
                         return@flow
                     }
                 }

@@ -19,7 +19,7 @@ class GalleryDisplayBuildCache(
 ) {
     companion object {
         /** Bump quando a montagem de [GalleryDisplayItem] mudar (ex.: URI local). */
-        const val DISPLAY_ITEM_BUILD_VERSION = 15
+        const val DISPLAY_ITEM_BUILD_VERSION = 16
     }
     private data class Entry(val signature: Long, val item: GalleryDisplayItem)
 
@@ -52,6 +52,7 @@ class GalleryDisplayBuildCache(
                     entity,
                     mediaCacheRepository,
                     localMediaRepository,
+                    forIndexBuild = true,
                 ).also { item ->
                     byPath[entity.canonicalPath] = Entry(sig, item)
                     out.add(item)

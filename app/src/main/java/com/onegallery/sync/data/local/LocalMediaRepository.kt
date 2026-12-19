@@ -77,6 +77,15 @@ class LocalMediaRepository(private val context: Context) {
         return loadAllMedia().firstOrNull { it.id == mediaId }
     }
 
+    /** URI do índice Room, sem consultar o MediaStore. A grade confere o arquivo ao desenhar. */
+    fun indexedContentUri(mediaId: Long, kind: MediaKind): Uri {
+        val collection = when (kind) {
+            MediaKind.VIDEO -> mediaCollectionUri(MediaKind.VIDEO)
+            else -> mediaCollectionUri(MediaKind.IMAGE)
+        }
+        return ContentUris.withAppendedId(collection, mediaId)
+    }
+
     fun contentUriForMediaId(mediaId: Long, preferredKind: MediaKind? = null): Uri? {
         val kinds = when (preferredKind) {
             MediaKind.VIDEO -> listOf(MediaKind.VIDEO, MediaKind.IMAGE)

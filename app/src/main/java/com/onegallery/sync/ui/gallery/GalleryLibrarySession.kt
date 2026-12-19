@@ -61,6 +61,20 @@ object GalleryLibrarySession {
         return ResolvedCatalog(bundle, ResolvedCatalog.Source.SESSION_CACHE)
     }
 
+    /** Última grade salva, mesmo se o índice Room mudou. A abertura mostra isso e atualiza em seguida. */
+    fun peekAnyRestorable(
+        userAlbums: List<UserAlbumEntity>,
+        localRevision: Long,
+        processCache: GalleryProcessCatalogCache,
+    ): ResolvedCatalog? {
+        val entry = processCache.peek()?.takeIf { it.isRestorable() } ?: return null
+        val bundle = entry.toSnapshotBundle().copy(
+            userAlbums = userAlbums.ifEmpty { entry.userAlbums },
+            localRevision = localRevision,
+        )
+        return ResolvedCatalog(bundle, ResolvedCatalog.Source.SESSION_CACHE)
+    }
+
     fun resolveFromInMemorySession(
         metadata: List<SyncMetadataEntity>,
         userAlbums: List<UserAlbumEntity>,

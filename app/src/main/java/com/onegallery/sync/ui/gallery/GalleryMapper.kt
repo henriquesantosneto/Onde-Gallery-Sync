@@ -59,12 +59,23 @@ object GalleryMapper {
         entity: SyncMetadataEntity,
         mediaCacheRepository: MediaCacheRepository,
         localMediaRepository: LocalMediaRepository? = null,
+        forIndexBuild: Boolean = false,
     ): GalleryDisplayItem {
         val kind = if (isVideoFileName(entity.displayName)) MediaKind.VIDEO else MediaKind.IMAGE
-        val localUri = effectiveBrowseLocalUri(entity, kind, localMediaRepository)
+        val localUri = effectiveBrowseLocalUri(
+            entity,
+            kind,
+            localMediaRepository,
+            verifyOnDisk = !forIndexBuild,
+        )
         val cached = entity.cachedFilePath?.let { path -> File(path) }
             ?.takeIf { it.isFile && it.length() > 0L }
-        val placeholderThumb = when {
+        val placeholderThumb = if (forIndexBuild) {
+            mediaCacheRepository.thumbnailFileForIndexBuild(
+                entity.canonicalPath,
+                entity.oneDriveItemId,
+            )
+        } else when {
             kind == MediaKind.IMAGE && localUri != null ->
                 mediaCacheRepository.galleryThumbnailResolved(
                     entity.canonicalPath,
@@ -81,7 +92,21 @@ object GalleryMapper {
         val cloudBacked = !entity.oneDriveItemId.isNullOrBlank() ||
             entity.cloudState == CloudSyncState.CLOUD_ONLY ||
             entity.cloudState == CloudSyncState.PENDING_DOWNLOAD
-        val hasThumb = when (kind) {
+        val hasThumb = if (forIndexBuild) {
+            val fileReady = placeholderThumb != null &&
+                placeholderThumb.isFile &&
+                placeholderThumb.length() >= 128L
+            when (kind) {
+                MediaKind.VIDEO ->
+                    fileReady ||
+                        (!cloudBacked &&
+                            localUri != null &&
+                            videoEntityAllowsLocalBrowseThumb(entity) &&
+                            videoEntityHasLocalCopy(entity))
+                else ->
+                    fileReady || (localUri != null && imageEntityAllowsLocalBrowseGrid(entity))
+            }
+        } else when (kind) {
             MediaKind.VIDEO ->
                 (placeholderThumb != null &&
                     com.onegallery.sync.data.local.VideoThumbnailHelper
@@ -136,6 +161,7 @@ object GalleryMapper {
         entity: SyncMetadataEntity,
         kind: MediaKind,
         localMediaRepository: LocalMediaRepository?,
+        verifyOnDisk: Boolean = true,
     ): android.net.Uri? {
         if (entity.localReleasedForSpace) return null
         if (entity.cloudState == CloudSyncState.CLOUD_ONLY ||
@@ -143,7 +169,7 @@ object GalleryMapper {
         ) {
             return null
         }
-        return GalleryLocalContentUri.resolve(entity, kind, localMediaRepository)
+        return GalleryLocalContentUri.resolve(entity, kind, localMediaRepository, verifyOnDisk)
     }
 
     private fun videoEntityAllowsLocalBrowseThumb(entity: SyncMetadataEntity): Boolean {

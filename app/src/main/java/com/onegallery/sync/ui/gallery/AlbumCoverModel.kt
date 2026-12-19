@@ -108,14 +108,12 @@ fun cachedBrowseThumbFile(
     if (item.kind == MediaKind.VIDEO) {
         return gridPaintFile(item, mediaCacheRepository)
     }
-    val cached = mediaCacheRepository.displayableThumbnailIfCached(
+    val known = item.cachedPlaceholderThumb
+    if (known != null && known.isFile && known.length() >= 128L) return known
+    return mediaCacheRepository.thumbnailFileForIndexBuild(
         item.canonicalPath,
         item.oneDriveItemId,
     )
-    if (cached != null) return cached
-    val stub = item.cachedPlaceholderThumb
-    if (stub == null || mediaCacheRepository.isSyncFailurePlaceholderThumbnail(stub)) return null
-    return stub.takeIf { mediaCacheRepository.isDisplayableGalleryThumbFile(it) }
 }
 
 fun hasCachedThumbnailFile(

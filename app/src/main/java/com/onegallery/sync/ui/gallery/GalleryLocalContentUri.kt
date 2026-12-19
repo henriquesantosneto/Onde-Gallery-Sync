@@ -11,13 +11,15 @@ object GalleryLocalContentUri {
         entity: SyncMetadataEntity,
         kind: MediaKind,
         localMediaRepository: LocalMediaRepository?,
+        verifyOnDisk: Boolean = true,
     ): Uri? {
         if (localMediaRepository == null) return null
         entity.localContentUri?.takeIf { it.isNotBlank() }?.let { parsed ->
             val uri = Uri.parse(parsed)
-            if (localMediaRepository.mediaUriExists(uri)) return uri
+            if (!verifyOnDisk || localMediaRepository.mediaUriExists(uri)) return uri
         }
         val id = entity.localMediaId ?: return null
+        if (!verifyOnDisk) return localMediaRepository.indexedContentUri(id, kind)
         return localMediaRepository.contentUriForMediaId(id, kind)
     }
 }
