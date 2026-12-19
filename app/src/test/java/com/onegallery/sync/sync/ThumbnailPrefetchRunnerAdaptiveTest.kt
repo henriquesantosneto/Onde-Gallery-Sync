@@ -19,10 +19,13 @@ class ThumbnailPrefetchRunnerAdaptiveTest {
             assertEquals(1, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
             GalleryGridScrollGate.isUserScrollingGrid = false
             GalleryGridScrollGate.galleryInUse = true
+            assertEquals(2, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
+            GalleryGridScrollGate.inlineVideoPreviewEnabled = false
             assertEquals(1, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
         } finally {
             GalleryGridScrollGate.isUserScrollingGrid = false
             GalleryGridScrollGate.galleryInUse = false
+            GalleryGridScrollGate.inlineVideoPreviewEnabled = true
         }
     }
 

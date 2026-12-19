@@ -367,13 +367,6 @@ internal class GalleryBlitGridView(
     private var atEnd: Boolean = false
     private var selectionMode: Boolean = false
     private var selectedPaths: Set<String> = emptySet()
-    /** Enquanto o preview inline toca, não desenha o poster por baixo. */
-    var inlineVideoPreviewPath: String? = null
-        set(value) {
-            if (field == value) return
-            field = value
-            invalidate()
-        }
     private var scrollActive: Boolean = false
     private var scrollingDown: Boolean = true
     private var prefetchStep: Int = 0
@@ -752,11 +745,9 @@ internal class GalleryBlitGridView(
         val entry = entries.getOrNull(slot.entryIndex) as? GalleryGridEntry.Photo ?: return
         val item = entry.item
         dst.set(slot.left, slot.top, slot.left + slot.width, slot.top + slot.height)
-        val hidePosterForInlineVideo =
-            item.kind == MediaKind.VIDEO && item.canonicalPath == inlineVideoPreviewPath
-        val bitmap = if (hidePosterForInlineVideo) null else bitmapFor(item)
+        val bitmap = bitmapFor(item)
         if (bitmap == null || bitmap.isRecycled) {
-            fillPaint.color = if (hidePosterForInlineVideo) 0xFF000000.toInt() else placeholderColor
+            fillPaint.color = placeholderColor
             canvas.drawRect(dst, fillPaint)
         } else {
             centerCrop(bitmap, dst)
@@ -1485,16 +1476,13 @@ internal fun GalleryBlitPhotoGrid(
     var scrollGeneration by remember { mutableIntStateOf(0) }
     var userScrolling by remember { mutableStateOf(false) }
     var inlinePreview by remember { mutableStateOf<GridVideoPreviewTarget?>(null) }
-    var inlinePreviewFrameReady by remember { mutableStateOf(false) }
     LaunchedEffect(scrollGeneration, selectionMode) {
         inlinePreview = null
-        inlinePreviewFrameReady = false
         if (userScrolling || selectionMode || scrollGeneration == 0) return@LaunchedEffect
         if (!holdGridVideoPreview(GRID_INLINE_VIDEO_IDLE_MS)) return@LaunchedEffect
         val targets = viewRef[0]?.localVideosOnScreen().orEmpty()
         for (target in targets) {
             if (!GalleryGridScrollGate.inlineVideoPreviewEnabled) break
-            inlinePreviewFrameReady = false
             inlinePreview = target
             if (!holdGridVideoPreview(GRID_INLINE_VIDEO_PLAY_MS)) break
         }
@@ -1584,19 +1572,10 @@ internal fun GalleryBlitPhotoGrid(
                 view.zeroDecodeWhileScrolling = zeroDecodeWhileScrolling
                 view.bindSelection(selectionMode, selectedPaths)
                 view.bindEntries(entries)
-                view.inlineVideoPreviewPath =
-                    inlinePreview?.canonicalPath?.takeIf { inlinePreviewFrameReady }
             },
         )
         inlinePreview?.let { target ->
-            GridInlineVideoPreview(
-                target = target,
-                onFirstFrame = {
-                    if (inlinePreview?.canonicalPath == target.canonicalPath) {
-                        inlinePreviewFrameReady = true
-                    }
-                },
-            )
+            GridInlineVideoPreview(target = target)
         }
         if (dateTimeline) {
             BlitGridChrome(

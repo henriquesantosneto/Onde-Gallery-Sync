@@ -65,4 +65,24 @@ class GridExpandRectTest {
         assertEquals(1f, tall.first, 0.01f)
         assertEquals(1920f / 1080f, tall.second, 0.01f)
     }
+
+    @Test
+    fun inlineVideoUsesDisplayedSizeBeforeCropping() {
+        val rotated = inlineVideoDisplaySize(
+            videoWidth = 1920,
+            videoHeight = 1080,
+            unappliedRotationDegrees = 90,
+            pixelWidthHeightRatio = 1f,
+        )
+        assertEquals(1080, rotated.first)
+        assertEquals(1920, rotated.second)
+        val cropped = inlineVideoCenterCropScale(
+            viewWidth = 200,
+            viewHeight = 200,
+            videoWidth = rotated.first,
+            videoHeight = rotated.second,
+        )
+        assertEquals(1f, cropped.first, 0.01f)
+        assertEquals(1920f / 1080f, cropped.second, 0.01f)
+    }
 }

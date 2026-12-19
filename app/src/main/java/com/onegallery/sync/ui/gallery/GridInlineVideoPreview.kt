@@ -3,6 +3,7 @@ package com.onegallery.sync.ui.gallery
 import android.graphics.Matrix
 import android.net.Uri
 import android.view.TextureView
+import android.view.View
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
@@ -25,6 +26,7 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 
 /** A grade precisa ficar parada esse tempo antes do primeiro vídeo. */
@@ -63,7 +65,6 @@ internal suspend fun holdGridVideoPreview(durationMs: Long): Boolean {
 @Composable
 internal fun GridInlineVideoPreview(
     target: GridVideoPreviewTarget,
-    onFirstFrame: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val player = remember(target.canonicalPath, target.uri) {
@@ -80,11 +81,11 @@ internal fun GridInlineVideoPreview(
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onVideoSizeChanged(videoSize: VideoSize) {
-                texture?.cropVideoToThumbSquare(videoSize.width, videoSize.height)
+                texture?.inlineSurface()?.onVideoSize(videoSize)
             }
 
             override fun onRenderedFirstFrame() {
-                onFirstFrame()
+                texture?.inlineSurface()?.onFirstFrame()
             }
         }
         player.addListener(listener)
@@ -109,19 +110,62 @@ internal fun GridInlineVideoPreview(
     ) {
         AndroidView(
             factory = { viewContext ->
-                TextureView(viewContext).also { texture = it }
+                TextureView(viewContext).also { view ->
+                    view.alpha = 0f
+                    view.isOpaque = false
+                    val surface = InlinePreviewSurface(view)
+                    view.tag = surface
+                    view.addOnLayoutChangeListener(surface.layoutListener)
+                    texture = view
+                }
             },
             update = { view ->
                 texture = view
-                player.setVideoTextureView(view)
+                val surface = view.inlineSurface() ?: InlinePreviewSurface(view).also {
+                    view.tag = it
+                    view.alpha = 0f
+                    view.isOpaque = false
+                    view.addOnLayoutChangeListener(it.layoutListener)
+                }
+                if (!surface.attached) {
+                    player.setVideoTextureView(view)
+                    surface.attached = true
+                }
                 val size = player.videoSize
-                view.cropVideoToThumbSquare(size.width, size.height)
+                if (size.width > 0 && size.height > 0) {
+                    surface.onVideoSize(size)
+                } else {
+                    surface.sync()
+                }
             },
             modifier = Modifier
                 .matchParentSize()
                 .pointerInteropFilter { false },
         )
     }
+}
+
+/**
+ * Tamanho em que o quadro aparece, já com rotação e proporção de pixel.
+ * O recorte da grade usa esse tamanho, igual à miniatura.
+ */
+internal fun inlineVideoDisplaySize(
+    videoWidth: Int,
+    videoHeight: Int,
+    unappliedRotationDegrees: Int,
+    pixelWidthHeightRatio: Float,
+): Pair<Int, Int> {
+    if (videoWidth <= 0 || videoHeight <= 0) return 0 to 0
+    val ratio = if (pixelWidthHeightRatio > 0f) pixelWidthHeightRatio else 1f
+    var width = (videoWidth * ratio).roundToInt().coerceAtLeast(1)
+    var height = videoHeight
+    val rotation = ((unappliedRotationDegrees % 360) + 360) % 360
+    if (rotation == 90 || rotation == 270) {
+        val swapped = width
+        width = height
+        height = swapped
+    }
+    return width to height
 }
 
 /** Mesmo recorte central da miniatura: o vídeo preenche o quadrado, sem mudar o tamanho. */
@@ -143,11 +187,73 @@ internal fun inlineVideoCenterCropScale(
     }
 }
 
-private fun TextureView.cropVideoToThumbSquare(videoWidth: Int, videoHeight: Int) {
-    if (width <= 0 || height <= 0) {
-        if (isAttachedToWindow) post { cropVideoToThumbSquare(videoWidth, videoHeight) }
-        return
+private fun TextureView.inlineSurface(): InlinePreviewSurface? = tag as? InlinePreviewSurface
+
+/**
+ * O TextureView estica o vídeo até o quadrado. O recorte só entra depois que o
+ * tamanho do vídeo e da célula existem. Até lá a miniatura continua visível.
+ */
+private class InlinePreviewSurface(
+    private val view: TextureView,
+) {
+    var attached: Boolean = false
+    private var displayWidth: Int = 0
+    private var displayHeight: Int = 0
+    private var firstFrame: Boolean = false
+    private var revealed: Boolean = false
+    private var revealPosted: Boolean = false
+
+    val layoutListener = View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+        sync()
     }
+
+    fun onVideoSize(videoSize: VideoSize) {
+        val (width, height) = inlineVideoDisplaySize(
+            videoWidth = videoSize.width,
+            videoHeight = videoSize.height,
+            unappliedRotationDegrees = videoSize.unappliedRotationDegrees,
+            pixelWidthHeightRatio = videoSize.pixelWidthHeightRatio,
+        )
+        displayWidth = width
+        displayHeight = height
+        sync()
+    }
+
+    fun onFirstFrame() {
+        firstFrame = true
+        sync()
+    }
+
+    fun sync() {
+        if (displayWidth <= 0 || displayHeight <= 0) return
+        if (view.width <= 0 || view.height <= 0) return
+        view.cropVideoToThumbSquare(displayWidth, displayHeight)
+        maybeReveal()
+    }
+
+    private fun maybeReveal() {
+        if (revealed || revealPosted || !firstFrame) return
+        if (displayWidth <= 0 || displayHeight <= 0) return
+        if (view.width <= 0 || view.height <= 0) return
+        revealPosted = true
+        view.postOnAnimation {
+            revealPosted = false
+            if (revealed || !firstFrame) return@postOnAnimation
+            if (displayWidth <= 0 || view.width <= 0 || view.height <= 0) return@postOnAnimation
+            view.cropVideoToThumbSquare(displayWidth, displayHeight)
+            view.alpha = 1f
+            revealed = true
+            view.postOnAnimation {
+                if (revealed && displayWidth > 0 && view.width > 0 && view.height > 0) {
+                    view.cropVideoToThumbSquare(displayWidth, displayHeight)
+                }
+            }
+        }
+    }
+}
+
+private fun TextureView.cropVideoToThumbSquare(videoWidth: Int, videoHeight: Int) {
+    if (width <= 0 || height <= 0 || videoWidth <= 0 || videoHeight <= 0) return
     val (scaleX, scaleY) = inlineVideoCenterCropScale(width, height, videoWidth, videoHeight)
     val matrix = Matrix()
     matrix.setScale(scaleX, scaleY, width / 2f, height / 2f)
