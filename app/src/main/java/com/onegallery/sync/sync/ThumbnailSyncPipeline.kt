@@ -32,6 +32,10 @@ internal interface ThumbnailSyncPipelineHost {
     fun isOnline(): Boolean
     fun isOneDriveGraphMode(): Boolean
     fun cloudServiceName(): String
+    suspend fun ensureThumbnailOverallProgress()
+    fun thumbnailOverallDone(): Int
+    fun thumbnailOverallTotal(): Int
+    fun thumbnailOverallProgressDetail(): String
 }
 
 /** Levas de prefetch durante o sync (local → capas → nuvem → não-visuais). */
@@ -47,10 +51,11 @@ internal class ThumbnailSyncPipeline(
     ) {
         host.ensureNotCancelled()
         if (showProgress) {
+            host.ensureThumbnailOverallProgress()
             host.setSyncProgress(
                 SyncProgressPhase.PREFETCH_THUMBNAILS,
                 "Miniaturas locais no cache…",
-                "Procurando itens do aparelho sem preview salvo…",
+                host.thumbnailOverallProgressDetail(),
                 alsoUpdateLastMessage = false,
             )
         }
@@ -70,7 +75,7 @@ internal class ThumbnailSyncPipeline(
                 host.setSyncProgress(
                     SyncProgressPhase.PREFETCH_THUMBNAILS,
                     "Miniaturas locais",
-                    "Nada pendente no aparelho · seguindo…",
+                    host.thumbnailOverallProgressDetail(),
                     alsoUpdateLastMessage = false,
                 )
             }
@@ -78,19 +83,14 @@ internal class ThumbnailSyncPipeline(
         }
         host.warmLocalItemsForThumbnailPass()
         if (showProgress) {
-            val videoCount = rows.count { GalleryMapper.isVideoFileName(it.displayName) }
             host.setSyncProgress(
                 SyncProgressPhase.PREFETCH_THUMBNAILS,
                 "Miniaturas locais…",
-                buildString {
-                    append("${rows.size} no aparelho")
-                    if (videoCount > 0) append(" ($videoCount vídeo(s))")
-                    append(" — funciona offline; nuvem vem na leva seguinte.")
-                },
+                host.thumbnailOverallProgressDetail(),
                 alsoUpdateLastMessage = false,
             )
         }
-        val cached = host.withThumbnailPrefetchUi {
+        host.withThumbnailPrefetchUi {
             host.runMissingThumbnailPrefetch(
                 rows,
                 honorSyncCancel = true,
@@ -107,7 +107,7 @@ internal class ThumbnailSyncPipeline(
             host.setSyncProgress(
                 SyncProgressPhase.PREFETCH_THUMBNAILS,
                 "Miniaturas locais concluídas",
-                "$cached JPEG gravado(s) de ${rows.size} · seguindo para ${host.cloudServiceName()}/capas…",
+                host.thumbnailOverallProgressDetail(),
                 alsoUpdateLastMessage = false,
             )
         }
@@ -119,10 +119,11 @@ internal class ThumbnailSyncPipeline(
     ) {
         host.ensureNotCancelled()
         if (!host.isOnline() || !host.isOneDriveGraphMode()) return
+        host.ensureThumbnailOverallProgress()
         host.setSyncProgress(
             SyncProgressPhase.PREFETCH_THUMBNAILS,
             "Preparando fila ${host.cloudServiceName()}…",
-            "Varrendo o índice (pode levar um instante em bibliotecas grandes)…",
+            host.thumbnailOverallProgressDetail(),
             alsoUpdateLastMessage = false,
         )
         yield()
@@ -140,10 +141,10 @@ internal class ThumbnailSyncPipeline(
         host.setSyncProgress(
             SyncProgressPhase.PREFETCH_THUMBNAILS,
             "Miniaturas do ${host.cloudServiceName()}…",
-            "${rows.size} na nuvem · arquivo da nuvem ou amostra do vídeo · grade usa cache.",
+            host.thumbnailOverallProgressDetail(),
             alsoUpdateLastMessage = false,
         )
-        val cached = host.withThumbnailPrefetchUi {
+        host.withThumbnailPrefetchUi {
             host.runMissingThumbnailPrefetch(
                 rows,
                 honorSyncCancel = true,
@@ -158,8 +159,8 @@ internal class ThumbnailSyncPipeline(
         host.trimThumbnailRunQueueUi()
         host.setSyncProgress(
             SyncProgressPhase.PREFETCH_THUMBNAILS,
-            "Leva ${host.cloudServiceName()} concluída",
-            "$cached preview(s) nesta passagem · completando restante do índice em seguida…",
+            "Miniaturas do ${host.cloudServiceName()}",
+            host.thumbnailOverallProgressDetail(),
             alsoUpdateLastMessage = false,
         )
         host.notifyGalleryDisplayRefresh()
@@ -171,10 +172,11 @@ internal class ThumbnailSyncPipeline(
     ) {
         host.ensureNotCancelled()
         if (!host.isOnline() || !host.isOneDriveGraphMode()) return
+        host.ensureThumbnailOverallProgress()
         host.setSyncProgress(
             SyncProgressPhase.PREFETCH_THUMBNAILS,
             "Miniaturas na galeria…",
-            "Nuvem e sincronizados · local + ${host.cloudServiceName()} por item.",
+            host.thumbnailOverallProgressDetail(),
             alsoUpdateLastMessage = false,
         )
         yield()
@@ -191,25 +193,18 @@ internal class ThumbnailSyncPipeline(
             host.setSyncProgress(
                 SyncProgressPhase.PREFETCH_THUMBNAILS,
                 "Miniaturas",
-                "Nenhum item pendente nesta leva unificada.",
+                host.thumbnailOverallProgressDetail(),
                 alsoUpdateLastMessage = false,
             )
             return
         }
-        val cloudCount = rows.count { !it.oneDriveItemId.isNullOrBlank() }
-        val localCount = rows.count { thumbnails.hasLocalThumbnailSource(it) }
         host.setSyncProgress(
             SyncProgressPhase.PREFETCH_THUMBNAILS,
             "Miniaturas na galeria…",
-            buildString {
-                append("${rows.size} pendente(s)")
-                if (cloudCount > 0) append(" · $cloudCount com ${host.cloudServiceName()}")
-                if (localCount > 0) append(" · $localCount com arquivo local")
-                append(" — prioridade vídeo e recentes.")
-            },
+            host.thumbnailOverallProgressDetail(),
             alsoUpdateLastMessage = false,
         )
-        val cached = host.withThumbnailPrefetchUi {
+        host.withThumbnailPrefetchUi {
             host.runMissingThumbnailPrefetch(
                 rows,
                 honorSyncCancel = true,
@@ -224,8 +219,8 @@ internal class ThumbnailSyncPipeline(
         host.trimThumbnailRunQueueUi()
         host.setSyncProgress(
             SyncProgressPhase.PREFETCH_THUMBNAILS,
-            "Leva unificada concluída",
-            "$cached JPEG nesta passagem · completando restante do índice…",
+            "Miniaturas na galeria",
+            host.thumbnailOverallProgressDetail(),
             alsoUpdateLastMessage = false,
         )
         host.notifyGalleryDisplayRefresh()
@@ -233,6 +228,7 @@ internal class ThumbnailSyncPipeline(
 
     suspend fun ensureAlbumCoverThumbnails(parallelThumbnails: Int) {
         host.ensureNotCancelled()
+        host.ensureThumbnailOverallProgress()
         val paths = AlbumCoverThumbnailPlanner.coverPathsNeedingThumbnail(
             syncMetadataDao.getAll(),
             mediaCacheRepository,
@@ -243,7 +239,7 @@ internal class ThumbnailSyncPipeline(
         host.setSyncProgress(
             SyncProgressPhase.PREFETCH_THUMBNAILS,
             "Capas dos álbuns…",
-            "${paths.size} álbum(s) sem capa · 1 miniatura prioritária cada.",
+            host.thumbnailOverallProgressDetail(),
             alsoUpdateLastMessage = false,
         )
         host.withThumbnailPrefetchUi {

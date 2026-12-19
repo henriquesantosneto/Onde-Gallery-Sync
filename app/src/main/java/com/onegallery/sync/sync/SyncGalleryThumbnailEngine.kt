@@ -29,6 +29,7 @@ internal class SyncGalleryThumbnailEngine(
     suspend fun runPostSyncGalleryThumbnails() {
         host.ensureNotCancelled()
         host.ensureAllLocalMediaPresentInIndex()
+        host.ensureThumbnailOverallProgress()
         yield()
         val missing = syncMetadataDao.getAll()
             .asSequence()
@@ -48,7 +49,7 @@ internal class SyncGalleryThumbnailEngine(
             host.setSyncProgress(
                 SyncProgressPhase.PREFETCH_THUMBNAILS,
                 "Miniaturas das fotos locais…",
-                "${localImages.size} foto(s) no aparelho antes dos vídeos e da nuvem.",
+                host.thumbnailOverallProgressDetail(),
                 alsoUpdateLastMessage = false,
             )
             host.warmLocalItemsForThumbnailPass()
@@ -69,7 +70,7 @@ internal class SyncGalleryThumbnailEngine(
             host.setSyncProgress(
                 SyncProgressPhase.PREFETCH_THUMBNAILS,
                 "Miniaturas dos vídeos locais…",
-                "${localVideos.size} vídeo(s) no aparelho · fotos locais já foram.",
+                host.thumbnailOverallProgressDetail(),
                 alsoUpdateLastMessage = false,
             )
             host.warmLocalItemsForThumbnailPass()
@@ -90,7 +91,7 @@ internal class SyncGalleryThumbnailEngine(
             host.setSyncProgress(
                 SyncProgressPhase.PREFETCH_THUMBNAILS,
                 "Miniaturas do ${host.cloudServiceName()}…",
-                "${remoteRows.size} só na nuvem · aparelho já foi processado.",
+                host.thumbnailOverallProgressDetail(),
                 alsoUpdateLastMessage = false,
             )
             host.withThumbnailPrefetchUi {
@@ -116,7 +117,7 @@ internal class SyncGalleryThumbnailEngine(
                 host.setSyncProgress(
                     SyncProgressPhase.PREFETCH_THUMBNAILS,
                     "Capas dos álbuns…",
-                    "${coverRows.size} álbum(s) sem capa.",
+                    host.thumbnailOverallProgressDetail(),
                     alsoUpdateLastMessage = false,
                 )
                 host.withThumbnailPrefetchUi {
@@ -137,8 +138,8 @@ internal class SyncGalleryThumbnailEngine(
         ).materializeNonVisualThumbnails()
         host.setSyncProgress(
             SyncProgressPhase.PREFETCH_THUMBNAILS,
-            "Miniaturas desta leva…",
-            "O restante segue em segundo plano, sem segurar o fim do sincronismo.",
+            "Baixando miniaturas…",
+            host.thumbnailOverallProgressDetail(),
             alsoUpdateLastMessage = false,
         )
     }

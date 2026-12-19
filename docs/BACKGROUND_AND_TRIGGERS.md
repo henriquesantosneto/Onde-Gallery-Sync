@@ -64,7 +64,7 @@ Manter o índice `sync_metadata` alinhado com o MediaStore e com a nuvem ativa (
 ## Foreground service
 
 - Tipo `dataSync` (Android 14+).
-- A notificação **Sincronizando** aparece enquanto há operação longa: sync, zerar o índice, limpar órfãos, indexar o aparelho, GPS, download de preview ou data de captura. Vale também se o app foi minimizado no meio. O texto e a barra mostram a operação genérica em curso e o percentual, sem o nome do arquivo. Quando a operação muda, a notificação acompanha.
+- A notificação **Sincronizando** aparece enquanto há operação longa: sync, zerar o índice, limpar órfãos, indexar o aparelho, GPS, download de preview ou data de captura. Vale também se o app foi minimizado no meio. O texto mostra a operação genérica em curso, e a barra usa o percentual do processo inteiro, sem o nome do arquivo. Quando a operação muda, a notificação acompanha.
 - Quando essa operação termina, para ou falha, a notificação sai.
 - Se o processo voltar sem sync ativo, o serviço encerra e remove o aviso que tiver ficado.
 - Ref-count em `SyncForegroundGuard` durante o sync.

@@ -27,6 +27,17 @@ class SyncOverallProgressTest {
     }
 
     @Test
+    fun groupedPreviewUsesTheProcessSpan() {
+        val start = syncOverallPercent(SyncProgressPhase.PREFETCH_THUMBNAILS, done = 0, total = 100)!!
+        val half = syncOverallPercent(SyncProgressPhase.PREFETCH_THUMBNAILS, done = 50, total = 100)!!
+        val capture = syncOverallPercent(SyncProgressPhase.BACKFILL_CAPTURE_DATE, done = 0, total = 100)!!
+        assertEquals(74, start)
+        assertEquals(83, half)
+        assertEquals(92, capture)
+        assertTrue(half < capture)
+    }
+
+    @Test
     fun previewDownloadHasItsOwnPercent() {
         assertEquals(0, operationProgressPercent(SyncProgressPhase.PREFETCH_THUMBNAILS, 0, 40))
         assertEquals(50, operationProgressPercent(SyncProgressPhase.PREFETCH_THUMBNAILS, 20, 40))
@@ -50,8 +61,8 @@ class SyncOverallProgressTest {
         val compared = reconcileComparePercent(done = 100, total = 100)
         val uploadStart = reconcileUploadPercent(done = 0, total = 10)
         val uploaded = reconcileUploadPercent(done = 10, total = 10)
-        assertEquals(68, compared)
-        assertEquals(68, uploadStart)
-        assertEquals(86, uploaded)
+        assertEquals(44, compared)
+        assertEquals(44, uploadStart)
+        assertEquals(58, uploaded)
     }
 }

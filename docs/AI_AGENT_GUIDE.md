@@ -25,7 +25,7 @@ Graph / Dropbox / SAF ├──► SyncCoordinator ──► sync_metadata (Room
 | Auto-sync não compete | `shouldDeferAutomaticBidirectionalSync()` — usado por `SyncWorker` e `runBidirectionalSync` |
 | Intervalo mínimo auto bidirecional | `SyncPreferences.AUTO_BIDIRECTIONAL_MIN_INTERVAL_MS` (12 min) |
 | Cooldown pós-cancelamento | `CANCEL_COOLDOWN_MS` |
-| Fim do sync | Envio, download e índice encerram `isRunning`. Enquanto o preview ainda baixa, `prefetchingThumbnails` mantém `isSyncBusy`. A data de captura usa `indexingCaptureDate`. Nos dois casos a tela fica em rodando, a notificação acompanha e **Sincronizar agora** espera. |
+| Fim do sync | Envio, download e índice encerram `isRunning`. Preview e data de captura seguem no mesmo processo (`groupedSyncProcess`). A tela fica em rodando, a notificação mostra o percentual do processo inteiro e **Sincronizar agora** espera. |
 
 ### 2.2 Loop infinito (regressões conhecidas)
 
@@ -106,7 +106,7 @@ Work só se `backgroundSyncAlwaysEnabled && hasCompletedSetup && !isAutoSyncPaus
 
 Bateria: a regra `pauseSyncOnLowBattery` vem ligada, com limite padrão **30%** (`pauseSyncBatteryPercent`, de 5 a 80). Ligada, sem carregar e no limite ou abaixo: não iniciar sync nem miniaturas; se já estiver rodando, parar. Com carregador, ou com a regra desligada, o sync segue.
 
-Foreground: a notificação acompanha o sync, zerar o índice, limpar órfãos, indexar o aparelho, GPS, download de preview e data de captura. O texto traz a operação genérica e o percentual.
+Foreground: a notificação acompanha o sync, zerar o índice, limpar órfãos, indexar o aparelho, GPS, download de preview e data de captura. O texto traz a operação genérica e o percentual do processo inteiro. Miniaturas mostram o total que faltava, sem falar em leva.
 
 ## 6. Roteiro: onde implementar X
 

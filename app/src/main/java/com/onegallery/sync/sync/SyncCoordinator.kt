@@ -112,8 +112,12 @@ data class SyncUiState(
     val activityHeadline: String = "",
     /** Detalhes numéricos / sub-etapa (ex.: 1200/2943 itens). */
     val activityDetail: String = "",
-    /** Percentual do sync em andamento, de 0 a 99. Nulo fora do sync. */
+    /** Percentual do processo inteiro, de 0 a 99. A notificação usa só este. */
     val syncProgressPercent: Int? = null,
+    /** Percentual da operação atual, de 0 a 99. A tela Sync mostra a segunda barra. */
+    val operationProgressPercent: Int? = null,
+    /** Sync, preview e data de captura ainda no mesmo processo. */
+    val groupedSyncProcess: Boolean = false,
     /** Arquivos em transferência agora (upload/download/miniatura), até 3 em paralelo. */
     val activeItems: List<ActiveSyncItem> = emptyList(),
     /** Fila da etapa atual: comparação, envio, registro na nuvem, miniaturas ou GPS. */
@@ -134,7 +138,8 @@ data class SyncUiState(
      * Enquanto isso a tela fica em rodando e **Sincronizar agora** espera.
      */
     val isSyncBusy: Boolean
-        get() = isRunning || extraCancellableWork || prefetchingThumbnails || indexingCaptureDate
+        get() = isRunning || extraCancellableWork || prefetchingThumbnails ||
+            indexingCaptureDate || groupedSyncProcess
 
     /** Operação em curso: transferência atual, ou a fase do sync. */
     fun currentSyncOperationName(): String {
@@ -372,6 +377,9 @@ class SyncCoordinator(
     private val lastActiveItemProgressPostMs = ConcurrentHashMap<String, Long>()
     private var lastNotificationRefreshMs = 0L
     private var lastNotificationStatusKey = ""
+    /** Sync, preview e data de captura entram no mesmo percentual. */
+    private var groupedSyncProcess = false
+    private val groupedForegroundHeld = AtomicBoolean(false)
     private var thumbnailOverallTotal = 0
     private val thumbnailOverallDone = AtomicInteger(0)
     private val thumbnailOverallLock = Any()
@@ -486,26 +494,57 @@ class SyncCoordinator(
     ) {
         if (syncCancelRequested.get()) return
         if (syncEpoch.get() != uiEpoch.get()) return
-        val operationPercent = operationProgressPercent(phase, done, total)
-        val computed = percentOverride ?: operationPercent ?: syncOverallPercent(phase, done, total)
+        val thumbCounts = if (
+            phase == SyncProgressPhase.PREFETCH_THUMBNAILS &&
+            (done == null || total == null) &&
+            thumbnailOverallTotal > 0
+        ) {
+            thumbnailOverallDone.get().coerceAtMost(thumbnailOverallTotal) to thumbnailOverallTotal
+        } else {
+            null
+        }
+        val countedDone = done ?: thumbCounts?.first
+        val countedTotal = total ?: thumbCounts?.second
+        val slice = operationSlicePercent(countedDone, countedTotal)
         var statusChanged = false
         _state.update { state ->
-            val operationPhase = phase == SyncProgressPhase.PREFETCH_THUMBNAILS ||
-                phase == SyncProgressPhase.BACKFILL_GPS ||
-                phase == SyncProgressPhase.BACKFILL_CAPTURE_DATE
+            val captureDuringPreview = groupedSyncProcess &&
+                phase == SyncProgressPhase.BACKFILL_CAPTURE_DATE &&
+                state.prefetchingThumbnails
+            val previewDuringCoreSync = groupedSyncProcess &&
+                state.isRunning &&
+                (
+                    phase == SyncProgressPhase.PREFETCH_THUMBNAILS ||
+                        phase == SyncProgressPhase.BACKFILL_CAPTURE_DATE
+                    )
+            val pipeline = if (captureDuringPreview || previewDuringCoreSync) {
+                null
+            } else {
+                percentOverride ?: syncOverallPercent(phase, countedDone, countedTotal)
+            }
             val nextPercent = when {
-                operationPercent != null -> operationPercent
-                operationPhase -> state.syncProgressPercent
-                computed != null -> maxOf(state.syncProgressPercent ?: 0, computed)
+                groupedSyncProcess && pipeline != null ->
+                    maxOf(state.syncProgressPercent ?: 0, pipeline)
+                groupedSyncProcess -> state.syncProgressPercent
+                percentOverride != null -> percentOverride
+                slice != null -> slice
+                pipeline != null -> maxOf(state.syncProgressPercent ?: 0, pipeline)
                 else -> state.syncProgressPercent
             }
+            val nextSlice = when {
+                slice != null -> slice
+                phase != state.progressPhase -> null
+                else -> state.operationProgressPercent
+            }
             statusChanged = nextPercent != state.syncProgressPercent ||
+                nextSlice != state.operationProgressPercent ||
                 headline != state.activityHeadline
             state.copy(
                 progressPhase = phase,
                 activityHeadline = headline,
                 activityDetail = detail,
                 syncProgressPercent = nextPercent,
+                operationProgressPercent = nextSlice,
                 lastMessage = if (alsoUpdateLastMessage && detail.isNotBlank()) {
                     "$headline\n$detail"
                 } else if (alsoUpdateLastMessage) {
@@ -672,12 +711,16 @@ class SyncCoordinator(
             )
         }
         stopThumbnailPrefetchForCancel(inProgressMessage)
+        endGroupedSyncProcess()
         _state.update {
             it.copy(
                 isRunning = false,
+                groupedSyncProcess = false,
                 progressPhase = SyncProgressPhase.IDLE,
                 activityHeadline = inProgressMessage,
                 activityDetail = "",
+                syncProgressPercent = null,
+                operationProgressPercent = null,
                 runQueue = emptyList(),
                 activeItems = emptyList(),
             )
@@ -875,6 +918,7 @@ class SyncCoordinator(
                         activityHeadline = "",
                         activityDetail = "",
                         syncProgressPercent = null,
+                        operationProgressPercent = null,
                         lastMessage = buildSanitizeMessage(rebuilt, sanitized),
                     )
                     sanitized.copy(fullRebuild = rebuilt || sanitized.fullRebuild)
@@ -889,6 +933,7 @@ class SyncCoordinator(
                         activityHeadline = "",
                         activityDetail = "",
                         syncProgressPercent = null,
+                        operationProgressPercent = null,
                         lastMessage = when {
                             cancelled -> cancellationResultMessage()
                             else -> error.message ?: "Falha na manutenção do índice."
@@ -974,6 +1019,7 @@ class SyncCoordinator(
                                 activityHeadline = "",
                                 activityDetail = "",
                                 syncProgressPercent = null,
+                                operationProgressPercent = null,
                                 lastMessage = "Índice zerado. Começando o sincronismo para reconstruir.",
                             )
                         }.onFailure { error ->
@@ -984,6 +1030,7 @@ class SyncCoordinator(
                                 activityHeadline = "",
                                 activityDetail = "",
                                 syncProgressPercent = null,
+                                operationProgressPercent = null,
                                 lastMessage = when {
                                     cancelled -> cancellationResultMessage()
                                     else -> error.message ?: "Não foi possível zerar o índice."
@@ -1118,6 +1165,7 @@ class SyncCoordinator(
                 syncWorkerSession.get(),
                 ui.prefetchingThumbnails,
                 ui.indexingCaptureDate,
+                ui.groupedSyncProcess,
             )
         ) {
             return
@@ -1155,6 +1203,7 @@ class SyncCoordinator(
             syncWorkerSession.get(),
             ui.prefetchingThumbnails,
             ui.indexingCaptureDate,
+            ui.groupedSyncProcess,
         )
     }
 
@@ -1468,7 +1517,8 @@ class SyncCoordinator(
     private fun shouldPublishSyncActivityUi(): Boolean =
         _state.value.isRunning ||
             _state.value.prefetchingThumbnails ||
-            _state.value.indexingCaptureDate
+            _state.value.indexingCaptureDate ||
+            _state.value.groupedSyncProcess
 
     private fun refreshThumbnailPrefetchUiFlag() {
         val active = bulkThumbnailPrefetchDepth.get() > 0
@@ -2120,8 +2170,10 @@ class SyncCoordinator(
                 }
                 bindActiveLongTaskJob()
                 clearThumbnailOverallProgress()
+                groupedSyncProcess = true
                 _state.value = _state.value.copy(
                     isRunning = true,
+                    groupedSyncProcess = true,
                     runQueue = emptyList(),
                     activeItems = emptyList(),
                     lastMessage = syncingMessage(),
@@ -2129,6 +2181,7 @@ class SyncCoordinator(
                     activityHeadline = "Preparando sincronismo…",
                     activityDetail = preparingAccountDetail(),
                     syncProgressPercent = 1,
+                    operationProgressPercent = null,
                 )
                 refreshSyncNotification()
                 runCatching {
@@ -2297,6 +2350,8 @@ class SyncCoordinator(
                                     "$pendingDownloadPlaceholders download(s) de miniatura.",
                                 alsoUpdateLastMessage = false,
                                 percentOverride = reconcileComparePercent(localPassIndex, localPassTotal),
+                                done = localPassIndex,
+                                total = localPassTotal,
                             )
                         }
                         knownPaths.add(row.canonicalPath)
@@ -2372,7 +2427,7 @@ class SyncCoordinator(
                     val uploadStillPending = syncMetadataDao.countPendingUploadOperations()
                     setSyncProgress(
                         SyncProgressPhase.RECONCILING_LOCAL,
-                        if (uploadStillPending == 0) "Envio concluído" else "Envio desta leva concluído",
+                        if (uploadStillPending == 0) "Envio concluído" else "Ainda há envios pendentes",
                         buildString {
                             append("$uploaded de $uploadBatchSize enviado(s) nesta execução")
                             if (uploadStillPending > 0) {
@@ -2563,13 +2618,17 @@ class SyncCoordinator(
                     if (syncEpoch.get() != epoch) return@onFailure
                     val cancelled = error is CancellationException
                     val userCancelled = cancelled && syncCancelReason.get() == SyncCancelReason.USER
+                    endGroupedSyncProcess()
                     _state.value = _state.value.copy(
                         isRunning = false,
+                        groupedSyncProcess = false,
                         activeItems = emptyList(),
                         runQueue = emptyList(),
                         progressPhase = SyncProgressPhase.IDLE,
                         activityHeadline = "",
                         activityDetail = "",
+                        syncProgressPercent = null,
+                        operationProgressPercent = null,
                         lastMessage = when {
                             cancelled -> cancellationResultMessage()
                             else -> error.message ?: "Erro na sincronização."
@@ -3935,13 +3994,14 @@ class SyncCoordinator(
         syncPreferences.cachedPendingTransferCount = transferPending
         _state.value = _state.value.copy(
             isRunning = false,
+            groupedSyncProcess = groupedSyncProcess,
             activeItems = emptyList(),
             runQueue = emptyList(),
             pendingOperations = pendingCount,
-            progressPhase = SyncProgressPhase.IDLE,
-            activityHeadline = "",
-            activityDetail = "",
-            syncProgressPercent = null,
+            progressPhase = SyncProgressPhase.PREFETCH_THUMBNAILS,
+            activityHeadline = "Baixando miniaturas…",
+            activityDetail = "Seguindo o total que ainda falta no índice.",
+            operationProgressPercent = null,
             lastMessage = coreSyncMessage,
         )
         scheduleThumbnailStatsRefresh(
@@ -3949,6 +4009,7 @@ class SyncCoordinator(
         )
         scheduleBackgroundThumbnailPrefetchIfNeeded()
         scheduleCaptureTimeBackfillAfterSync()
+        holdGroupedForeground()
         if (syncPreferences.cachedPendingTransferCount > 0) {
             BackgroundSyncScheduler.enqueueDeferredAutoSync(appContext, syncPreferences)
         }
@@ -4072,6 +4133,39 @@ class SyncCoordinator(
         synchronized(thumbnailOverallLock) {
             thumbnailOverallTotal = 0
             thumbnailOverallDone.set(0)
+        }
+    }
+
+    private fun thumbnailOverallProgressDetail(): String {
+        val total = thumbnailOverallTotal
+        if (total <= 0) return "Contando o total de miniaturas…"
+        val done = thumbnailOverallDone.get().coerceAtMost(total)
+        val remaining = (total - done).coerceAtLeast(0)
+        return "$done/$total · faltam $remaining"
+    }
+
+    private fun holdGroupedForeground() {
+        if (!groupedSyncProcess) return
+        if (groupedForegroundHeld.compareAndSet(false, true)) {
+            foregroundGuard.enter(syncNotificationStatusText())
+        }
+    }
+
+    private fun releaseGroupedForeground() {
+        if (groupedForegroundHeld.compareAndSet(true, false)) {
+            foregroundGuard.leave()
+        }
+    }
+
+    private fun endGroupedSyncProcess() {
+        groupedSyncProcess = false
+        releaseGroupedForeground()
+        _state.update {
+            it.copy(
+                groupedSyncProcess = false,
+                syncProgressPercent = null,
+                operationProgressPercent = null,
+            )
         }
     }
 
@@ -4518,6 +4612,8 @@ class SyncCoordinator(
             "0 / $total envio(s).",
             alsoUpdateLastMessage = false,
             percentOverride = reconcileUploadPercent(0, total),
+            done = 0,
+            total = total,
         )
         return supervisorScope {
             rows.map { row ->
@@ -4532,6 +4628,8 @@ class SyncCoordinator(
                                 "$done / $total envio(s).",
                                 alsoUpdateLastMessage = false,
                                 percentOverride = reconcileUploadPercent(done, total),
+                                done = done,
+                                total = total,
                             )
                         }
                         result
@@ -5060,8 +5158,16 @@ class SyncCoordinator(
             } finally {
                 backgroundThumbPrefetchJob = null
                 clearThumbnailOverallProgress()
-                if (!_state.value.isRunning) {
-                    _state.update { it.copy(syncProgressPercent = null) }
+                if (!groupedSyncProcess &&
+                    !_state.value.isRunning &&
+                    !_state.value.indexingCaptureDate
+                ) {
+                    _state.update {
+                        it.copy(
+                            syncProgressPercent = null,
+                            operationProgressPercent = null,
+                        )
+                    }
                 }
                 releaseForegroundIfIdle()
                 refreshExtraCancellableWork()
@@ -5498,6 +5604,10 @@ class SyncCoordinator(
             repeat(8) {
                 delay(BACKGROUND_THUMB_PREFETCH_INITIAL_DELAY_MS)
                 if (_state.value.isRunning) return@launch
+                while (backgroundThumbPrefetchJob?.isActive == true) {
+                    delay(BACKGROUND_THUMB_PREFETCH_RETRY_DELAY_MS)
+                    if (_state.value.isRunning) return@launch
+                }
                 if (!longTaskMutex.tryLock()) return@repeat
                 try {
                     if (_state.value.isRunning) return@launch
@@ -5507,7 +5617,12 @@ class SyncCoordinator(
                             progressPhase = SyncProgressPhase.BACKFILL_CAPTURE_DATE,
                             activityHeadline = "Indexando data de captura…",
                             activityDetail = "Lendo a data das fotos e dos vídeos.",
-                            syncProgressPercent = 0,
+                            syncProgressPercent = if (groupedSyncProcess) {
+                                it.syncProgressPercent
+                            } else {
+                                0
+                            },
+                            operationProgressPercent = 0,
                         )
                     }
                     foregroundGuard.enter(syncNotificationStatusText())
@@ -5533,12 +5648,22 @@ class SyncCoordinator(
                                 } else {
                                     ""
                                 },
-                                syncProgressPercent = if (it.isRunning || it.prefetchingThumbnails) {
+                                syncProgressPercent = if (
+                                    it.isRunning || it.prefetchingThumbnails || groupedSyncProcess
+                                ) {
                                     it.syncProgressPercent
                                 } else {
                                     null
                                 },
+                                operationProgressPercent = if (it.isRunning || it.prefetchingThumbnails) {
+                                    it.operationProgressPercent
+                                } else {
+                                    null
+                                },
                             )
+                        }
+                        if (!_state.value.isRunning && !_state.value.prefetchingThumbnails) {
+                            endGroupedSyncProcess()
                         }
                         releaseForegroundIfIdle()
                     }
@@ -5546,6 +5671,14 @@ class SyncCoordinator(
                     longTaskMutex.unlock()
                 }
                 return@launch
+            }
+            if (groupedSyncProcess &&
+                !_state.value.isRunning &&
+                !_state.value.prefetchingThumbnails &&
+                !_state.value.indexingCaptureDate
+            ) {
+                endGroupedSyncProcess()
+                releaseForegroundIfIdle()
             }
         }
     }
@@ -5997,6 +6130,9 @@ class SyncCoordinator(
         override fun thumbnailOverallDone(): Int = thumbnailOverallDone.get()
 
         override fun thumbnailOverallTotal(): Int = thumbnailOverallTotal
+
+        override fun thumbnailOverallProgressDetail(): String =
+            this@SyncCoordinator.thumbnailOverallProgressDetail()
 
         override fun markThumbnailOverallItemDone() =
             this@SyncCoordinator.markThumbnailOverallItemDone()

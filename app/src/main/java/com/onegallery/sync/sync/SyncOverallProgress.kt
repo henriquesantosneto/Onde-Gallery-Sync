@@ -20,24 +20,24 @@ internal fun syncOverallPercent(
 }
 
 private fun phaseSpan(phase: SyncProgressPhase): IntRange? = when (phase) {
-    SyncProgressPhase.IDLE -> null
-    SyncProgressPhase.PREPARING -> 0..4
-    SyncProgressPhase.INDEXING_LOCAL -> 4..22
-    SyncProgressPhase.LISTING_REMOTE -> 22..36
-    SyncProgressPhase.RECONCILING_LOCAL -> 36..86
-    SyncProgressPhase.REGISTERING_CLOUD_ONLY -> 86..96
+    SyncProgressPhase.IDLE,
     SyncProgressPhase.BACKFILL_GPS,
-    SyncProgressPhase.BACKFILL_CAPTURE_DATE,
-    SyncProgressPhase.PREFETCH_THUMBNAILS,
     -> null
-    SyncProgressPhase.SANITIZING_INDEX -> 96..98
-    SyncProgressPhase.FINISHING -> 98..99
+    SyncProgressPhase.PREPARING -> 0..4
+    SyncProgressPhase.INDEXING_LOCAL -> 4..14
+    SyncProgressPhase.LISTING_REMOTE -> 14..24
+    SyncProgressPhase.RECONCILING_LOCAL -> 24..58
+    SyncProgressPhase.REGISTERING_CLOUD_ONLY -> 58..68
+    SyncProgressPhase.SANITIZING_INDEX -> 68..72
+    SyncProgressPhase.FINISHING -> 72..74
+    SyncProgressPhase.PREFETCH_THUMBNAILS -> 74..92
+    SyncProgressPhase.BACKFILL_CAPTURE_DATE -> 92..99
 }
 
 /** Comparação ocupa a primeira parte da reconciliação; o envio, o restante. */
 internal fun reconcileComparePercent(done: Int, total: Int): Int {
     val fraction = if (total > 0) (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
-    return (36 + (68 - 36) * fraction).toInt().coerceIn(36, 68)
+    return (24 + (44 - 24) * fraction).toInt().coerceIn(24, 44)
 }
 
 /**
@@ -69,5 +69,11 @@ internal fun syncProgressStatusText(operation: String, percent: Int?): String {
 
 internal fun reconcileUploadPercent(done: Int, total: Int): Int {
     val fraction = if (total > 0) (done.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 1f
-    return (68 + (86 - 68) * fraction).toInt().coerceIn(68, 86)
+    return (44 + (58 - 44) * fraction).toInt().coerceIn(44, 58)
+}
+
+/** Percentual só da operação atual, de 0 a 99. */
+internal fun operationSlicePercent(done: Int?, total: Int?): Int? {
+    if (done == null || total == null || total <= 0) return null
+    return ((done * 100L) / total).toInt().coerceIn(0, 99)
 }

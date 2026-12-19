@@ -96,6 +96,13 @@ class SyncForegroundStartTest {
                 indexingCaptureDate = true,
             ),
         )
+        assertTrue(
+            shouldHoldSyncNotification(
+                syncRunning = false,
+                syncWorkerSession = false,
+                groupedSyncProcess = true,
+            ),
+        )
         assertFalse(shouldHoldSyncNotification(syncRunning = false, syncWorkerSession = false))
     }
 

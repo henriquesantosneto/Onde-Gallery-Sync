@@ -30,7 +30,7 @@ Parâmetros de qualidade local:
 
 Os envios e o índice encerram `isRunning`. Enquanto o preview ainda baixa, a tela Sync fica em rodando, **Sincronizar agora** espera e **Parar** continua disponível.
 
-O app continua as levas até não faltar miniatura. O percentual dessa operação é do total que faltava no início, e segue somando de uma leva para a outra. Gerar arquivo novo na rolagem continua uma por vez; com a lista parada segue o paralelismo dos Ajustes. A grade lê a miniatura já salva durante a rolagem. Só entra na grade o item cuja miniatura já está gravada.
+O app continua até não faltar miniatura. A notificação e o status mostram o total que faltava no início, e a contagem segue somando até o fim. Gerar arquivo novo na rolagem continua uma por vez; com a lista parada segue o paralelismo dos Ajustes. A grade lê a miniatura já salva durante a rolagem. Só entra na grade o item cuja miniatura já está gravada.
 
 ### UI durante prefetch
 

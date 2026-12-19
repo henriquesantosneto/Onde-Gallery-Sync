@@ -8,6 +8,10 @@ import kotlinx.coroutines.ensureActive
 /** Política de levas / limites / desistência do prefetch massivo pós-sync e em 2º plano. */
 internal interface ThumbnailPostSyncHost {
     suspend fun countIndexedMissingThumbnails(): Int
+    suspend fun ensureThumbnailOverallProgress()
+    fun thumbnailOverallDone(): Int
+    fun thumbnailOverallTotal(): Int
+    fun thumbnailOverallProgressDetail(): String
     suspend fun buildMissingThumbnailBatch(batchSize: Int): List<SyncMetadataEntity>
     suspend fun warmLocalItemsForThumbnailPass()
     fun onBulkThumbnailPrefetchDepthChanged(delta: Int)
@@ -49,11 +53,11 @@ internal class ThumbnailPostSyncEngine(
             host.ensureNotCancelled()
             val pending = host.countIndexedMissingThumbnails()
             if (pending == 0) return 0
+            host.ensureThumbnailOverallProgress()
             host.setSyncProgress(
                 SyncProgressPhase.PREFETCH_THUMBNAILS,
-                "Completando cache da galeria…",
-                "~$pending item(ns) sem JPEG salvo no app · leva ${pass + 1}. " +
-                    "Fotos no aparelho já aparecem na grade; aqui falta sobretudo nuvem e índice.",
+                "Baixando miniaturas…",
+                host.thumbnailOverallProgressDetail(),
                 alsoUpdateLastMessage = false,
             )
             val before = pending
@@ -152,14 +156,11 @@ internal class ThumbnailPostSyncEngine(
                     continue
                 }
                 if (host.shouldPublishSyncActivityUi()) {
+                    host.ensureThumbnailOverallProgress()
                     host.setSyncProgress(
                         SyncProgressPhase.PREFETCH_THUMBNAILS,
                         progressHeadline,
-                        "${totalCached.coerceAtLeast(0)} gravadas · ~$remainingEstimate ainda. " +
-                            host.thumbnailPrefetchProgressDetailSuffix(
-                                localSourcesOnly = false,
-                                cloudSourcesOnly = false,
-                            ),
+                        host.thumbnailOverallProgressDetail(),
                         alsoUpdateLastMessage = false,
                     )
                 }
@@ -184,15 +185,7 @@ internal class ThumbnailPostSyncEngine(
                 host.setSyncProgress(
                     SyncProgressPhase.PREFETCH_THUMBNAILS,
                     "Miniaturas",
-                    when {
-                        remaining == 0 -> "$totalCached gerada(s)/baixada(s); índice completo."
-                        completeAllPending && remaining > 0 ->
-                            "$totalCached nesta leva · ~$remaining ainda — continuando antes do GPS…"
-                        stoppedByCap ->
-                            "$totalCached nesta passagem · ~$remaining ainda pendentes " +
-                                "(a próxima leva continua em segundo plano)."
-                        else -> "$totalCached nesta sync · $remaining ainda sem miniatura (falha ou cancelamento)."
-                    },
+                    host.thumbnailOverallProgressDetail(),
                     alsoUpdateLastMessage = true,
                 )
             }

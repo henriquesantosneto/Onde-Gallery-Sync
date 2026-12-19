@@ -203,7 +203,9 @@ internal fun shouldHoldSyncNotification(
     syncWorkerSession: Boolean,
     prefetchingThumbnails: Boolean = false,
     indexingCaptureDate: Boolean = false,
-): Boolean = syncRunning || syncWorkerSession || prefetchingThumbnails || indexingCaptureDate
+    groupedSyncProcess: Boolean = false,
+): Boolean = syncRunning || syncWorkerSession || prefetchingThumbnails ||
+    indexingCaptureDate || groupedSyncProcess
 
 internal fun shouldStartForegroundKeepAlive(
     appInForeground: Boolean,
