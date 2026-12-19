@@ -219,18 +219,59 @@ class DropboxRepository(
 
     suspend fun createFolder(parentPath: String, name: String): Result<DropboxBrowseEntry> =
         withContext(Dispatchers.IO) {
-            runCatching {
+            try {
                 val parent = DropboxFolderPreferences.normalize(parentPath)
-                val path = if (parent.isEmpty()) "/$name" else "$parent/$name"
-                val json = rpc("files/create_folder_v2", JSONObject().put("path", path))
+                val folderName = name.trim().trim('/')
+                if (folderName.isEmpty() || folderName.contains('/')) {
+                    return@withContext Result.failure(IllegalArgumentException("Digite um nome de pasta."))
+                }
+                val path = if (parent.isEmpty()) "/$folderName" else "$parent/$folderName"
+                val json = try {
+                    rpc(
+                        "files/create_folder_v2",
+                        JSONObject()
+                            .put("path", path)
+                            .put("autorename", false),
+                    )
+                } catch (error: DropboxApiException) {
+                    if (error.message.contains("conflict/folder") ||
+                        error.message.contains("\".tag\": \"folder\"")
+                    ) {
+                        return@withContext Result.success(
+                            DropboxBrowseEntry(path = path, name = folderName, isFolder = true),
+                        )
+                    }
+                    throw error
+                }
                 val metadata = json.optJSONObject("metadata") ?: json
-                DropboxBrowseEntry(
-                    path = metadata.optString("path_display").ifBlank { path },
-                    name = metadata.optString("name").ifBlank { name },
-                    isFolder = true,
+                Result.success(
+                    DropboxBrowseEntry(
+                        path = metadata.optString("path_display").ifBlank { path },
+                        name = metadata.optString("name").ifBlank { folderName },
+                        isFolder = true,
+                    ),
                 )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                Result.failure(error)
             }
         }
+
+    fun folderErrorMessage(error: Throwable): String {
+        val raw = error.message.orEmpty()
+        return when {
+            raw.contains("missing_scope") || raw.contains("files.content.write") ->
+                "O Dropbox não liberou permissão para criar pastas. Saia da conta e entre de novo."
+            raw.contains("conflict") && raw.contains("file") ->
+                "Já existe um arquivo com esse nome nesta pasta."
+            raw.contains("malformed_path") ->
+                "Esse nome de pasta não é aceito pelo Dropbox."
+            error is IllegalArgumentException -> raw
+            raw.isBlank() -> "Não foi possível criar a pasta no Dropbox."
+            else -> "Não foi possível criar a pasta no Dropbox."
+        }
+    }
 
     suspend fun probeExifLocation(
         remoteItemId: String,

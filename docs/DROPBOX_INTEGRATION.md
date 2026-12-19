@@ -8,6 +8,7 @@ O Dropbox usa o mesmo motor da galeria: índice Room, miniaturas, recall do orig
 - A chave pública entra no APK por `DROPBOX_APP_KEY` (`dropbox.properties`, `local.properties` ou variável de ambiente). Sem a chave, a tela de entrada avisa e o login não abre.
 - No console do Dropbox: acesso com escopos, cliente público ligado, e as permissões `account_info.read`, `files.metadata.read`, `files.content.read` e `files.content.write`.
 - A pasta escolhida fica em `DropboxFolderPreferences`. O caminho vazio é a raiz da conta.
+- No explorador, **Criar pasta** abre um nome (padrão `OneGallerySync`). Se a pasta já existir, o app entra nela. Depois **Usar esta pasta** grava essa pasta como raiz do sync.
 
 ## Listagem
 
