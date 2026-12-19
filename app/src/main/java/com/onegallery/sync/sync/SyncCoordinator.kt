@@ -364,8 +364,9 @@ class SyncCoordinator(
 
     val thumbnailCache: GalleryThumbnailCache
         get() = galleryThumbnailService
-    /** Retriever/loadThumbnail bloqueiam — no máximo 2 threads dedicadas na fila. */
-    private val thumbnailPrefetchBlocking = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+    /** Retriever/loadThumbnail bloqueiam. O teto é 8; o uso segue o ajuste dos Ajustes. */
+    private val thumbnailPrefetchBlocking =
+        Executors.newFixedThreadPool(MAX_THUMBNAIL_PARALLELISM).asCoroutineDispatcher()
     private val lastActiveItemProgressPostMs = ConcurrentHashMap<String, Long>()
     private var lastNotificationRefreshMs = 0L
     private var lastNotificationStatusKey = ""
@@ -4885,11 +4886,7 @@ class SyncCoordinator(
                             else -> THUMB_BACKGROUND_MAX_TOTAL_PER_PASS
                         },
                         completeAllPending = false,
-                        parallelSlots = if (idleForeground) {
-                            PARALLEL_THUMBNAILS_FOREGROUND_IDLE
-                        } else {
-                            PARALLEL_THUMBNAILS
-                        },
+                        parallelSlots = PARALLEL_THUMBNAILS,
                     )
                     val after = countIndexedMissingThumbnails()
                     if (after == 0) {
@@ -6000,6 +5997,7 @@ class SyncCoordinator(
         const val UPLOAD_SINGLE_FILE_TIMEOUT_MS = 45L * 60L * 1000L
         /** Downloads Graph / decode local em paralelo por leva. */
         const val PARALLEL_THUMBNAILS = 8
+        const val MAX_THUMBNAIL_PARALLELISM = 8
         /** Fallback se [allowForegroundThumbnailPrefetch] for falso (modo econômico). */
         const val PARALLEL_THUMBNAILS_FOREGROUND_IDLE = 6
         const val THUMB_FOREGROUND_IDLE_MAX_PER_PASS = 2_000

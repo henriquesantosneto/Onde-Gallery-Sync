@@ -23,14 +23,14 @@ Parâmetros de qualidade local:
 | Parâmetro | Valor |
 |-----------|--------|
 | Itens por leva | 512 |
-| Paralelismo | **8** (`PARALLEL_THUMBNAILS`) fora da galeria |
+| Paralelismo | ajustável de **1 a 8**, padrão **4** (`thumbnailParallelism`) |
 | Máx. fotos locais na leva depois do sync | 1.200 |
 | Máx. itens só na nuvem nessa leva | 400 |
 | Continuação em segundo plano | levas de 800, algumas passagens |
 
 O sincronismo **termina** quando os envios e o índice acabam. A contagem e o restante das miniaturas seguem em segundo plano, fora do spinner principal.
 
-**Preparar miniaturas da galeria** (Ajustes, ligado por padrão): o app continua as levas até não faltar miniatura. Desligado, para depois de algumas levas curtas. Gerar arquivo novo na rolagem continua uma por vez; a grade lê a miniatura já salva durante a rolagem.
+**Preparar miniaturas da galeria** (Ajustes, ligado por padrão): o app continua as levas até não faltar miniatura. Desligado, para depois de algumas levas curtas. Gerar arquivo novo na rolagem continua uma por vez; com a lista parada segue o paralelismo dos Ajustes. A grade lê a miniatura já salva durante a rolagem.
 
 ### UI durante prefetch
 
@@ -42,7 +42,7 @@ O sincronismo **termina** quando os envios e o índice acabam. A contagem e o re
 
 - Progresso não lê/escreve `StateFlow` na IO thread para lista ativa — **backing list** + publish coalescido.
 - Refresh de galeria durante o prefetch em massa a cada **20 s** (`GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS`), não a cada miniatura. Fora disso, o agrupamento é **2 s**.
-- Com a galeria aberta e a lista parada, **2** miniaturas em paralelo (`GALLERY_IDLE_THUMB_PARALLEL`). Na rolagem ou com a foto aberta, **1** por vez.
+- Com a galeria aberta e a lista parada, segue o paralelismo dos Ajustes (padrão 4). Na rolagem ou com a foto aberta, **1** por vez.
 - Timeouts HTTP no Graph e no Dropbox.
 
 ## Originais completos

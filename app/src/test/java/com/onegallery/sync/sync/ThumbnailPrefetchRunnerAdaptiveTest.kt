@@ -13,18 +13,25 @@ class ThumbnailPrefetchRunnerAdaptiveTest {
     fun adaptiveParallelSlots_dropsToOneWhileTheGalleryIsInUseOrScrolling() {
         GalleryGridScrollGate.isUserScrollingGrid = false
         GalleryGridScrollGate.galleryInUse = false
+        GalleryGridScrollGate.thumbnailParallelism = 4
         try {
+            assertEquals(4, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
+            GalleryGridScrollGate.thumbnailParallelism = 8
             assertEquals(8, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
+            GalleryGridScrollGate.thumbnailParallelism = 2
+            assertEquals(2, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
+            GalleryGridScrollGate.thumbnailParallelism = 4
             GalleryGridScrollGate.isUserScrollingGrid = true
             assertEquals(1, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
             GalleryGridScrollGate.isUserScrollingGrid = false
             GalleryGridScrollGate.galleryInUse = true
-            assertEquals(2, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
+            assertEquals(4, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
             GalleryGridScrollGate.inlineVideoPreviewEnabled = false
             assertEquals(1, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
         } finally {
             GalleryGridScrollGate.isUserScrollingGrid = false
             GalleryGridScrollGate.galleryInUse = false
+            GalleryGridScrollGate.thumbnailParallelism = 4
             GalleryGridScrollGate.inlineVideoPreviewEnabled = true
         }
     }

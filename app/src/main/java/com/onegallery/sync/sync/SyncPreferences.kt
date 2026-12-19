@@ -78,6 +78,15 @@ class SyncPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_AGGRESSIVE_THUMB_PREFETCH, true)
         set(value) = prefs.edit().putBoolean(KEY_AGGRESSIVE_THUMB_PREFETCH, value).apply()
 
+    /** Quantas miniaturas locais geram ao mesmo tempo. De 1 a 8, padrão 4. */
+    var thumbnailParallelism: Int
+        get() = prefs.getInt(KEY_THUMBNAIL_PARALLELISM, DEFAULT_THUMBNAIL_PARALLELISM)
+            .coerceIn(MIN_THUMBNAIL_PARALLELISM, MAX_THUMBNAIL_PARALLELISM)
+        set(value) = prefs.edit().putInt(
+            KEY_THUMBNAIL_PARALLELISM,
+            value.coerceIn(MIN_THUMBNAIL_PARALLELISM, MAX_THUMBNAIL_PARALLELISM),
+        ).apply()
+
     var hasCompletedSetup: Boolean
         get() = prefs.getBoolean(KEY_SETUP_DONE, false)
         set(value) = prefs.edit().putBoolean(KEY_SETUP_DONE, value).apply()
@@ -315,6 +324,11 @@ class SyncPreferences(context: Context) {
         private const val KEY_PAUSE_SYNC_BATTERY_PERCENT = "pause_sync_battery_percent"
         private const val KEY_BACKGROUND_SYNC_ALWAYS = "background_sync_always"
         private const val KEY_AGGRESSIVE_THUMB_PREFETCH = "aggressive_thumbnail_prefetch"
+        private const val KEY_THUMBNAIL_PARALLELISM = "thumbnail_parallelism"
+
+        const val MIN_THUMBNAIL_PARALLELISM = 1
+        const val MAX_THUMBNAIL_PARALLELISM = 8
+        const val DEFAULT_THUMBNAIL_PARALLELISM = 4
         private const val KEY_SETUP_DONE = "setup_done"
         private const val KEY_SYNC_MODE = "sync_mode"
         private const val KEY_CLOUD_PROVIDER = "cloud_provider"

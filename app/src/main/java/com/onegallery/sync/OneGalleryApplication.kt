@@ -177,6 +177,8 @@ class OneGalleryApplication : Application() {
         syncPreferences = SyncPreferences(this).also {
             it.migrateForAppVersion(BuildConfig.VERSION_CODE)
         }
+        com.onegallery.sync.ui.gallery.GalleryGridScrollGate.thumbnailParallelism =
+            syncPreferences.thumbnailParallelism
         oneDriveFolderPreferences = OneDriveFolderPreferences(this)
         syncPreferences.repairPersistedConnection(
             graphFolderConfigured = graphFolderPreferences.isConfigured(),

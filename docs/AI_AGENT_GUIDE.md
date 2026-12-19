@@ -80,7 +80,7 @@ Arquivo: `SyncCoordinator` — `activeSyncItemsBacking`, `scheduleActiveItemsPub
 
 Throttle progresso: `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` (280 ms).
 
-Paralelismo miniaturas: **`PARALLEL_THUMBNAILS = 8`** fora da galeria. Com a galeria parada, **`GALLERY_IDLE_THUMB_PARALLEL = 2`**. Na rolagem ou com a foto aberta, **1**.
+Paralelismo miniaturas: Ajustes → Galeria, de **1 a 8**, padrão **4** (`thumbnailParallelism`). Na rolagem ou com a foto aberta, **1**.
 
 A grade lê a miniatura já salva durante a rolagem e desenha assim que ela entra na memória. A sessão fica em dois terços do large heap, entre 128 e 384 MB, com 160 MB reservados para o resto do app.
 
@@ -91,7 +91,7 @@ Ordem em `ensureThumbnailCachedOnIo`: cache → local URI → cached original �
 - Clientes HTTP do Graph e do Dropbox **com timeouts** (connect/read/call) — não remover sem substituir.
 - Miniatura na nuvem: Graph no OneDrive; `files/get_thumbnail_v2` no Dropbox, com prefixo do arquivo se a miniatura falhar.
 - Prefetch limitado por sync: `THUMB_PREFETCH_MAX_TOTAL_PER_SYNC`, `THUMB_PREFETCH_MAX_ROUNDS` — evita ficar preso só em miniaturas.
-- Interruptor **Preparar miniaturas da galeria** (`aggressiveThumbnailPrefetch`): ligado, o laço em segundo plano segue até não faltar miniatura; desligado, para nas levas curtas e não agenda a continuação do WorkManager. O ritmo da galeria (2 parada, 1 na rolagem ou foto aberta) não depende desse interruptor.
+- Interruptor **Preparar miniaturas da galeria** (`aggressiveThumbnailPrefetch`): ligado, o laço em segundo plano segue até não faltar miniatura; desligado, para nas levas curtas e não agenda a continuação do WorkManager. O ritmo da galeria (o paralelismo escolhido com a lista parada, 1 na rolagem ou foto aberta) não depende desse interruptor.
 
 ## 5. Invariantes de background
 
@@ -147,7 +147,7 @@ Mapa expandido: [CODE_MAP.md](CODE_MAP.md).
 ## 9. Testes manuais sugeridos (pós-mudança em sync/UI)
 
 1. Sync manual completo — fases na tela Sync.
-2. Pós-sync miniaturas — até 8 em paralelo fora da galeria; a fila da tela Sync mostra no máximo 48 linhas; o contador não cresce infinito.
+2. Pós-sync miniaturas — o paralelismo segue o ajuste de 1 a 8, padrão 4; a fila da tela Sync mostra no máximo 48 linhas; o contador não cresce infinito.
 3. Álbum da nuvem enche durante o prefetch, com refresh agrupado.
 4. Background: boot/rede não entram em loop (12 min / supressão).
 5. Item cloud-only aparece após thumb; original só no detalhe.

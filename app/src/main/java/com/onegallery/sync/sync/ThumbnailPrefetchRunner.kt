@@ -246,10 +246,8 @@ internal class ThumbnailPrefetchRunner(
     companion object {
         fun adaptiveParallelSlots(requested: Int = PARALLEL_THUMBNAILS): Int {
             val max = requested.coerceIn(1, PARALLEL_THUMBNAILS)
+                .coerceAtMost(GalleryGridScrollGate.galleryIdleParallelSlots())
             if (GalleryGridScrollGate.shouldUseQuietThumbnailSlot()) return 1
-            if (GalleryGridScrollGate.galleryInUse) {
-                return max.coerceAtMost(GalleryGridScrollGate.galleryIdleParallelSlots())
-            }
             return max
         }
 
