@@ -104,13 +104,14 @@ fun SyncStatusScreen(
     var clearingErrors by remember { mutableStateOf(false) }
     val syncBusy = coordinatorState.isSyncBusy
     val showLiveActivity = syncBusy
+    val showLiveQueue = syncBusy || coordinatorState.prefetchingThumbnails
     val queueForUi = remember(
-        showLiveActivity,
+        showLiveQueue,
         coordinatorState.runQueue,
         syncQueue,
     ) {
         when {
-            showLiveActivity && coordinatorState.runQueue.isNotEmpty() ->
+            showLiveQueue && coordinatorState.runQueue.isNotEmpty() ->
                 coordinatorState.runQueue
             else -> syncQueue.map { SyncQueueDisplayRow.fromEntity(it) }
         }

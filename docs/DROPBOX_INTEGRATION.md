@@ -23,6 +23,7 @@ O Dropbox usa o mesmo motor da galeria: índice Room, miniaturas, recall do orig
 ## Arquivos
 
 - Envio simples até 8 MiB; acima disso, sessão de upload em blocos de 8 MiB.
+- Gravações no Dropbox (envio, pasta, exclusão) seguem uma de cada vez. Se a API responder `too_many_write_operations` ou HTTP 429, o app espera o `retry_after` (até 20 s) e tenta de novo, até 6 vezes. A tela mostra “O Dropbox pediu para esperar antes de gravar de novo.”, nunca o JSON cru. Um aviso antigo com esse JSON é reescrito no próximo sync e o arquivo volta para a fila de envio.
 - Download do original no recall, com o mesmo fluxo de abrir a foto.
 - Miniatura por `files/get_thumbnail_v2`. Vídeo sem miniatura tenta um quadro a partir do começo do arquivo.
 - GPS e data de captura na nuvem leem até 512 KiB do início e, se precisar, do fim do arquivo.

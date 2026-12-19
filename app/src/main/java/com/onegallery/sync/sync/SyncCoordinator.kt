@@ -115,7 +115,7 @@ data class SyncUiState(
     val activityDetail: String = "",
     /** Arquivos em transferência agora (upload/download/miniatura), até 3 em paralelo. */
     val activeItems: List<ActiveSyncItem> = emptyList(),
-    /** Fila prevista/em andamento nesta execução (uploads reais, não só PENDING_* no Room). */
+    /** Fila da etapa atual: comparação, envio, registro na nuvem, miniaturas ou GPS. */
     val runQueue: List<SyncQueueDisplayRow> = emptyList(),
     /** Total no índice (miniaturas/GPS); a lista pode estar limitada a 1500 linhas. */
     val runQueueGlobalPending: Int? = null,
@@ -925,6 +925,7 @@ class SyncCoordinator(
     private fun resetSyncCancel() {
         syncCancelRequested.set(false)
         syncCancelReason.set(SyncCancelReason.NONE)
+        dropboxRepository.resumeCalls()
     }
 
     private fun propagateCancellation(error: Throwable): Nothing? {
@@ -1375,25 +1376,47 @@ class SyncCoordinator(
     private val queueUiGeneration = AtomicInteger(0)
     private val queueRemovals = java.util.concurrent.ConcurrentLinkedQueue<Pair<Int, String>>()
     private val queueRemovedInGeneration = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+    /** Uma publicação já marcada. O próximo item concluído não reinicia a espera. */
+    private val queueRemovalPublishPosted = AtomicBoolean(false)
     private val publishQueueRemovals = Runnable {
+        queueRemovalPublishPosted.set(false)
         val generation = queueUiGeneration.get()
         val drop = HashSet<String>()
         while (true) {
             val item = queueRemovals.poll() ?: break
             if (item.first == generation) drop.add(item.second)
         }
-        if (drop.isEmpty()) return@Runnable
-        _state.update { state ->
-            if (queueUiGeneration.get() != generation) return@update state
-            val next = state.runQueue.filter { it.canonicalPath !in drop }
-            val global = state.runQueueGlobalPending?.let { pending ->
-                (pending - drop.size).coerceAtLeast(0)
+        if (drop.isNotEmpty()) {
+            _state.update { state ->
+                if (queueUiGeneration.get() != generation) return@update state
+                val next = state.runQueue.filter { it.canonicalPath !in drop }
+                val global = state.runQueueGlobalPending?.let { pending ->
+                    (pending - drop.size).coerceAtLeast(0)
+                }
+                if (next.size == state.runQueue.size && global == state.runQueueGlobalPending) {
+                    state
+                } else {
+                    state.copy(runQueue = next, runQueueGlobalPending = global)
+                }
             }
-            if (next.size == state.runQueue.size && global == state.runQueueGlobalPending) {
-                state
-            } else {
-                state.copy(runQueue = next, runQueueGlobalPending = global)
-            }
+        }
+        if (queueRemovals.isNotEmpty()) {
+            scheduleQueueRemovalPublish()
+        }
+    }
+
+    private fun scheduleQueueRemovalPublish() {
+        if (queueRemovalPublishPosted.compareAndSet(false, true)) {
+            mainHandler.postDelayed(publishQueueRemovals, RUN_QUEUE_UI_COALESCE_MS)
+        }
+    }
+
+    /** Aplica na hora as saídas já pedidas, antes de reler a fila. */
+    private suspend fun flushRunQueueRemovals() {
+        withContext(Dispatchers.Main.immediate) {
+            mainHandler.removeCallbacks(publishQueueRemovals)
+            queueRemovalPublishPosted.set(false)
+            publishQueueRemovals.run()
         }
     }
 
@@ -1401,6 +1424,7 @@ class SyncCoordinator(
         queueUiGeneration.incrementAndGet()
         queueRemovals.clear()
         queueRemovedInGeneration.clear()
+        queueRemovalPublishPosted.set(false)
         mainHandler.removeCallbacks(publishQueueRemovals)
     }
 
@@ -1455,10 +1479,11 @@ class SyncCoordinator(
         queueRemovedInGeneration.add(canonicalPath)
         queueRemovals.add(generation to canonicalPath)
         if (Looper.myLooper() == Looper.getMainLooper()) {
+            mainHandler.removeCallbacks(publishQueueRemovals)
+            queueRemovalPublishPosted.set(false)
             publishQueueRemovals.run()
         } else {
-            mainHandler.removeCallbacks(publishQueueRemovals)
-            mainHandler.postDelayed(publishQueueRemovals, RUN_QUEUE_UI_COALESCE_MS)
+            scheduleQueueRemovalPublish()
         }
     }
 
@@ -1931,6 +1956,7 @@ class SyncCoordinator(
                         "Exclusões legadas e rebuild de índice, se necessário.",
                     )
                     flushLegacyPendingDeletes()
+                    rewriteDropboxRateLimitErrors()
                     clearLegacyPendingDownloadStates()
                     applyPendingIndexRebuildIfNeeded()
                     setSyncProgress(
@@ -2026,9 +2052,8 @@ class SyncCoordinator(
                             "${remoteFiles.size} na nuvem.",
                     )
                     val plannedUploads = planUploadsForSync(rows, remoteByPath)
-                    val queueEntities = buildSyncRunQueueEntities(plannedUploads, allRows)
-                    setRunQueueFromEntities(queueEntities)
-                    val queuePathOrder = queueEntities.mapIndexed { index, entity ->
+                    val priorityRows = buildSyncRunQueueEntities(plannedUploads, allRows)
+                    val queuePathOrder = priorityRows.mapIndexed { index, entity ->
                         entity.canonicalPath to index
                     }.toMap()
                     val rowsProcessingOrder = rows.sortedWith(
@@ -2037,11 +2062,23 @@ class SyncCoordinator(
                             { it.canonicalPath },
                         ),
                     )
+                    // A fila da comparação é cada cópia local ainda por comparar.
+                    // Envio e exclusão pendente entram primeiro; o restante sobe conforme cada item termina.
+                    setRunQueueDisplayRows(
+                        rowsProcessingOrder.map { entity ->
+                            SyncQueueDisplayRow(
+                                canonicalPath = entity.canonicalPath,
+                                displayName = entity.displayName,
+                                statusLabel = "Aguardando comparação",
+                            )
+                        },
+                        rowsProcessingOrder.size,
+                    )
                     setSyncProgress(
                         SyncProgressPhase.RECONCILING_LOCAL,
                         "Fila pronta",
-                        "${queueEntities.size} operação(ões) nesta execução " +
-                            "(${plannedUploads.size} envio(s) planejado(s)).",
+                        "${rowsProcessingOrder.size} item(ns) para comparar · " +
+                            "${plannedUploads.size} envio(s) planejado(s).",
                     )
 
                     val knownPaths = mutableSetOf<String>()
@@ -2059,11 +2096,13 @@ class SyncCoordinator(
 
                     for (incoming in rowsProcessingOrder) {
                         ensureSyncMayContinue()
-                        if (incoming.canonicalPath in userDeletedPaths) continue
+                        if (incoming.canonicalPath in userDeletedPaths) {
+                            removeFromRunQueue(incoming.canonicalPath)
+                            continue
+                        }
                         // A comparação não lê GPS. Isso fica na ação de indexar GPS.
                         val row = incoming
                         localPassIndex++
-                        var keepInRunQueue = false
                         markSyncProcessingItem(row, "Comparando com a nuvem…")
                         try {
                         if (localPassIndex == 1 || localPassIndex % 96 == 0 || localPassIndex == localPassTotal) {
@@ -2096,7 +2135,6 @@ class SyncCoordinator(
                                 }
                                 if (syncedByHash == null) {
                                     uploadQueue.add(workRow)
-                                    keepInRunQueue = true
                                 }
                             }
                             else -> {
@@ -2108,7 +2146,6 @@ class SyncCoordinator(
                                         val skip = markSyncedIfContentMatchesRemote(merged, remote)
                                         if (skip == null) {
                                             uploadQueue.add(merged)
-                                            keepInRunQueue = true
                                         }
                                     }
                                     CloudSyncState.PENDING_DOWNLOAD -> pendingDownloadPlaceholders++
@@ -2121,9 +2158,7 @@ class SyncCoordinator(
                         }
                         } finally {
                             removeActiveSyncItem(row.canonicalPath)
-                            if (!keepInRunQueue) {
-                                removeFromRunQueue(row.canonicalPath)
-                            }
+                            removeFromRunQueue(row.canonicalPath)
                         }
                     }
                     flushReconcileUpserts()
@@ -3769,6 +3804,7 @@ class SyncCoordinator(
 
     /** Remove da lista só o que já tem miniatura — sem repor itens no final. */
     private suspend fun trimThumbnailRunQueueUi(): Int {
+        flushRunQueueRemovals()
         return refreshThumbnailRunQueueUi(ThumbnailRunQueueUiMode.TRIM)
     }
 
@@ -4209,12 +4245,14 @@ class SyncCoordinator(
         remoteByPath: Map<String, RemoteDriveFile>,
     ): Int {
         val toUpload = mutableListOf<SyncMetadataEntity>()
+        val queued = HashSet<String>()
         for (row in syncMetadataDao.getPendingUploadRows()) {
             ensureSyncMayContinue()
             val remote = remoteByPath[row.canonicalPath]
                 ?: resolveRemoteForUploadCandidate(row, remoteByPath)
             if (remote == null) {
                 toUpload.add(row)
+                queued.add(row.canonicalPath)
             } else {
                 val merged = reconcileWithRemote(row, remote)
                 syncMetadataDao.upsert(merged)
@@ -4222,13 +4260,32 @@ class SyncCoordinator(
                     CloudSyncState.PENDING_UPLOAD -> {
                         if (markSyncedIfContentMatchesRemote(merged, remote) == null) {
                             toUpload.add(merged)
+                            queued.add(merged.canonicalPath)
                         }
                     }
                     else -> Unit
                 }
             }
         }
+        for (row in syncMetadataDao.getRowsWithLastError()) {
+            if (row.canonicalPath in queued) continue
+            if (row.pendingDeleteTarget != PendingDeleteTarget.NONE) continue
+            if (row.localMediaId == null) continue
+            if (!com.onegallery.sync.data.dropbox.DropboxApiError.isRateLimitMessage(row.lastError)) continue
+            toUpload.add(row.copy(cloudState = CloudSyncState.PENDING_UPLOAD, lastError = null))
+        }
         return runParallelUploads(toUpload)
+    }
+
+    private suspend fun rewriteDropboxRateLimitErrors() {
+        syncMetadataDao.getRowsWithLastError().forEach { row ->
+            val message = row.lastError ?: return@forEach
+            if (!com.onegallery.sync.data.dropbox.DropboxApiError.isRateLimitMessage(message)) return@forEach
+            if (message == com.onegallery.sync.data.dropbox.DropboxApiError.RATE_LIMIT_MESSAGE) return@forEach
+            syncMetadataDao.upsert(
+                row.copy(lastError = com.onegallery.sync.data.dropbox.DropboxApiError.RATE_LIMIT_MESSAGE),
+            )
+        }
     }
 
     private suspend fun runParallelUploads(rows: List<SyncMetadataEntity>): Int {

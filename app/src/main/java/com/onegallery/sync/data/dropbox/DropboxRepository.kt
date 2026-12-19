@@ -43,10 +43,17 @@ class DropboxRepository(
         .callTimeout(120, java.util.concurrent.TimeUnit.SECONDS)
         .build()
     private val inFlightCalls = InFlightHttpCalls()
+    private val writeLock = Any()
     @Volatile private var mountPrefix: String? = null
+    @Volatile private var stopRequested = false
 
     fun cancelInFlightCalls() {
+        stopRequested = true
         inFlightCalls.cancelAll()
+    }
+
+    fun resumeCalls() {
+        stopRequested = false
     }
 
     fun syncRootLabel(): String? = folders.displayLabel
@@ -251,8 +258,8 @@ class DropboxRepository(
                             .put("autorename", false),
                     )
                 } catch (error: DropboxApiException) {
-                    if (error.message.contains("conflict/folder") ||
-                        error.message.contains("\".tag\": \"folder\"")
+                    if (error.responseBody.contains("conflict/folder") ||
+                        error.responseBody.contains("\".tag\": \"folder\"")
                     ) {
                         return@withContext Result.success(
                             DropboxBrowseEntry(path = path, name = folderName, isFolder = true),
@@ -276,7 +283,7 @@ class DropboxRepository(
         }
 
     fun folderErrorMessage(error: Throwable): String {
-        val raw = error.message.orEmpty()
+        val raw = (error as? DropboxApiException)?.responseBody ?: error.message.orEmpty()
         return when {
             raw.contains("missing_scope") || raw.contains("files.content.write") ->
                 "O Dropbox não liberou permissão para criar pastas. Saia da conta e entre de novo."
@@ -613,17 +620,22 @@ class DropboxRepository(
     }
 
     private fun rpcOrNull(route: String, arg: JSONObject): JSONObject? {
-        val token = tokenBlocking()
-        val request = Request.Builder()
-            .url("https://api.dropboxapi.com/2/$route")
-            .header("Authorization", "Bearer $token")
-            .post(arg.toString().toRequestBody("application/json".toMediaType()))
-            .build()
-        inFlightCalls.execute(http, request).use { response ->
-            val text = response.body?.string().orEmpty()
-            if (response.code == 409 && text.contains("not_found")) return null
-            if (!response.isSuccessful) throw apiError(response.code, text)
-            return if (text.isBlank()) JSONObject() else JSONObject(text)
+        return withDropboxRetry {
+            val call = {
+                val token = tokenBlocking()
+                val request = Request.Builder()
+                    .url("https://api.dropboxapi.com/2/$route")
+                    .header("Authorization", "Bearer $token")
+                    .post(arg.toString().toRequestBody("application/json".toMediaType()))
+                    .build()
+                inFlightCalls.execute(http, request).use { response ->
+                    val text = response.body?.string().orEmpty()
+                    if (response.code == 409 && text.contains("not_found")) return@use null
+                    if (!response.isSuccessful) throw apiError(response.code, text)
+                    if (text.isBlank()) JSONObject() else JSONObject(text)
+                }
+            }
+            if (isWriteRoute(route)) synchronized(writeLock) { call() } else call()
         }
     }
 
@@ -634,6 +646,22 @@ class DropboxRepository(
     }
 
     private fun contentCall(
+        url: String,
+        apiArg: String,
+        body: RequestBody?,
+        destination: File?,
+        rangeHeader: String?,
+        onProgress: ((Long, Long?) -> Unit)?,
+    ): ByteArray? {
+        return withDropboxRetry {
+            val once = {
+                executeUploadOnce(url, apiArg, body, destination, rangeHeader, onProgress)
+            }
+            if (url.contains("/files/upload")) synchronized(writeLock) { once() } else once()
+        }
+    }
+
+    private fun executeUploadOnce(
         url: String,
         apiArg: String,
         body: RequestBody?,
@@ -674,15 +702,48 @@ class DropboxRepository(
         }
     }
 
+    private fun <T> withDropboxRetry(block: () -> T): T {
+        var attempt = 0
+        while (true) {
+            if (stopRequested) throw CancellationException("Sincronismo cancelado.")
+            try {
+                return block()
+            } catch (error: DropboxApiException) {
+                if (!error.rateLimited || attempt >= RATE_LIMIT_RETRIES) throw error
+                attempt++
+                pauseForRetry(error.retryAfterSeconds ?: 1)
+            }
+        }
+    }
+
+    private fun pauseForRetry(seconds: Int) {
+        val waitMs = seconds.coerceIn(1, 20) * 1000L
+        val deadline = System.currentTimeMillis() + waitMs
+        while (System.currentTimeMillis() < deadline) {
+            if (stopRequested) throw CancellationException("Sincronismo cancelado.")
+            Thread.sleep(200L)
+        }
+    }
+
+    private fun isWriteRoute(route: String): Boolean {
+        return route.startsWith("files/delete") ||
+            route.startsWith("files/create_folder") ||
+            route.startsWith("files/move") ||
+            route.startsWith("files/copy")
+    }
+
     private fun tokenBlocking(): String {
         return kotlinx.coroutines.runBlocking { auth.ensureAccessToken().getOrThrow() }
     }
 
     private fun apiError(code: Int, text: String): DropboxApiException {
-        val reset = text.contains("reset")
+        val parsed = DropboxApiError.parse(code, text)
         return DropboxApiException(
-            message = text.ifBlank { "Dropbox respondeu $code." },
-            resetCursor = reset,
+            message = parsed.userMessage,
+            resetCursor = text.contains("reset"),
+            responseBody = text,
+            rateLimited = parsed.rateLimited,
+            retryAfterSeconds = parsed.retryAfterSeconds,
         )
     }
 
@@ -690,6 +751,7 @@ class DropboxRepository(
         private const val SIMPLE_UPLOAD_MAX_BYTES = 8L * 1024L * 1024L
         private const val SESSION_CHUNK_BYTES = 8 * 1024 * 1024
         private const val EXIF_PROBE_BYTES = 512 * 1024L
+        private const val RATE_LIMIT_RETRIES = 6
 
         fun asciiApiArg(json: String): String = buildString(json.length) {
             json.forEach { ch ->
@@ -702,4 +764,7 @@ class DropboxRepository(
 class DropboxApiException(
     override val message: String,
     val resetCursor: Boolean,
+    val responseBody: String = message,
+    val rateLimited: Boolean = false,
+    val retryAfterSeconds: Int? = null,
 ) : Exception(message)

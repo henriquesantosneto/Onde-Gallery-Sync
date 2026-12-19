@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.535**, `versionCode` **562**.
+Em `app/build.gradle.kts`: `versionName` **0.8.536**, `versionCode` **563**.
 
 ## SyncCoordinator
 
@@ -17,7 +17,7 @@ Em `app/build.gradle.kts`: `versionName` **0.8.535**, `versionCode` **562**.
 | `GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS` | 20 000 | Refresh da galeria durante prefetch em massa |
 | `ALBUM_COVER_REVISION_COALESCE_MS` | 280 | Agrupar revisões de capa |
 | `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` | 280 | Throttle das barras de transferência |
-| `RUN_QUEUE_UI_COALESCE_MS` | 250 | Publicação da fila na tela Sync |
+| `RUN_QUEUE_UI_COALESCE_MS` | 250 | Janela fixa para tirar da fila os itens já concluídos. Um item seguinte não reinicia a espera |
 | `PARALLEL_UPLOADS` | 5 | Envios simultâneos |
 | `UPLOAD_SINGLE_FILE_TIMEOUT_MS` | 45 min | Tempo máximo de um envio |
 | `PARALLEL_THUMBNAILS` | 8 | Miniaturas simultâneas fora da galeria |
@@ -87,6 +87,9 @@ Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncB
 | Constante | Valor |
 |-----------|-------|
 | Envio simples | até 8 MiB |
+| `RATE_LIMIT_RETRIES` | 6 | Novas tentativas após `too_many_write_operations` ou HTTP 429 |
+| Espera do `retry_after` | 1–20 s | Pausa pedida pelo Dropbox antes de gravar de novo |
+| Gravações simultâneas | 1 | Envio, pasta e exclusão não correm juntos |
 | Bloco da sessão de upload | 8 MiB |
 | `EXIF_PROBE_BYTES` | 512 KiB |
 | OkHttp connect / read / write / call | 30 s / 90 s / 90 s / 120 s |

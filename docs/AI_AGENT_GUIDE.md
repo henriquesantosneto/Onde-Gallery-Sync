@@ -76,7 +76,7 @@ Arquivo: `SyncCoordinator` — `activeSyncItemsBacking`, `scheduleActiveItemsPub
 
 **Proibido:** `upsertActiveSyncItem` ler `_state.value.activeItems` em thread IO (race → lista infinita ou itens fantasma).
 
-**Obrigatório:** `removeActiveSyncItem` em `finally` após cada transferência/thumbnail worker.
+**Obrigatório:** `removeActiveSyncItem` em `finally` após cada transferência/thumbnail worker. `removeFromRunQueue` agenda a saída com `RUN_QUEUE_UI_COALESCE_MS`; não reiniciar esse prazo a cada item, senão a fila fica parada enquanto só a primeira linha muda.
 
 Throttle progresso: `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` (280 ms).
 

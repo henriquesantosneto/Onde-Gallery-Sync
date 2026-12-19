@@ -58,6 +58,8 @@ Resultado: snapshot de arquivos remotos com id, hash, tamanho e data de modifica
 
 ### 4. Reconciliação (`RECONCILING_LOCAL`)
 
+A fila da tela Sync, nesta fase, lista cada cópia local ainda por comparar. O item em andamento aparece no topo; quando a comparação dele termina, ele sai e os seguintes sobem. Quem ainda precisa de envio volta à fila só na etapa de upload.
+
 Para cada linha local indexada:
 
 - Se não existe remoto → candidato a **upload**, inclusive quando a linha ainda tem um id de outra nuvem.
@@ -67,7 +69,7 @@ Para cada linha local indexada:
 - Local mais novo → upload. No Graph, envio simples até 4 MiB e sessão acima disso. No Dropbox, envio simples até 8 MiB e sessão em blocos de 8 MiB.
 - Detecção de arquivo removido de um lado → `pendingDeleteTarget` (LOCAL / REMOTE / BOTH) **sem apagar até confirmação**.
 
-Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Sync (`activeItems`).
+Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Sync (`activeItems`). No Dropbox, a gravação em si fica em série e um limite de escrita espera e tenta de novo, sem gravar o JSON do Dropbox na lista de erros.
 
 ### 5. Registro só na nuvem (`REGISTERING_CLOUD_ONLY`)
 
@@ -95,7 +97,7 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 - **`activityHeadline` / `activityDetail`**: texto principal da fase. Enquanto o sync está ocupado, a tela não volta para “Pronto para sincronizar.” O nome da nuvem nesses textos e na notificação é o provedor em uso: Dropbox ou OneDrive.
 - Se as miniaturas ainda seguram o mutex, o status diz que está aguardando e o sync começa quando essa etapa solta.
 - **`activeItems`**: até N transferências ativas com bytes (lista autoritativa em memória + publish coalescido na main thread).
-- **`runQueue`**: fila da leva atual (miniaturas / residual). Cada item concluído sai da lista e os seguintes sobem. O texto de progresso e as transferências ativas não recolocam na fila um item que já saiu.
+- **`runQueue`**: fila da leva atual (miniaturas / residual). Cada item concluído sai da lista e os seguintes sobem. As saídas são publicadas a cada `RUN_QUEUE_UI_COALESCE_MS` (250 ms); um item que termina em seguida não reinicia essa espera. O texto de progresso e as transferências ativas não recolocam na fila um item que já saiu. Durante o prefetch de miniaturas a tela Sync mostra essa fila viva, mesmo com o status do sync já livre.
 
 ## Cancelamento e limites automáticos
 
