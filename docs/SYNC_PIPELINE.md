@@ -22,7 +22,7 @@ Estados expostos em `SyncUiState.progressPhase` (`SyncProgressPhase`):
 
 ```mermaid
 flowchart TD
-    B[INDEXING_LOCAL e miniaturas] --> Dloc[data e GPS locais]
+    B[INDEXING_LOCAL: cada arquivo com data, GPS e miniatura] --> Dloc[o que ainda faltar no aparelho]
     Dloc --> A[PREPARING]
     A --> C[LISTING_REMOTE]
     C --> D[RECONCILING_LOCAL]
@@ -44,10 +44,10 @@ O sync começa pelo que já está no aparelho, antes da validação da nuvem.
 - `SyncPolicy.shouldIncludeLocalItem` exclui lixeira e caminhos irrelevantes.
 - Upsert em `sync_metadata` por **`canonicalPath`** (ver [DATA_AND_INDEX.md](DATA_AND_INDEX.md)).
 - Caminhos WhatsApp e pastas do usuário são normalizados em `SyncPaths`.
-- GPS e data de captura locais entram nessa indexação.
-- O passo se chama **Indexando e gerando miniaturas…**. A fila da tela Sync lista os arquivos do aparelho. O item em leitura fica no topo; quando a indexação e a miniatura terminam, ele sai e os seguintes sobem. O índice grava no Room em lotes pequenos, a miniatura local sai nesse mesmo lote, e a grade relê o índice a cada poucos décimos de segundo. O item entra na grade quando a miniatura já está no cache.
+- Cada arquivo do aparelho é fechado por vez: índice, data de captura, GPS e miniatura. Só então ele sai da fila e o seguinte sobe. A grade mostra o item assim que a miniatura entra no cache.
+- O passo se chama **Indexando e gerando miniaturas…**. A fila da tela Sync lista os arquivos do aparelho. A grade relê o índice a cada poucos décimos de segundo.
 - Se ainda faltar miniatura local depois dessa passagem, o app completa o restante antes da validação da nuvem.
-- Depois completa, só no aparelho, a data de captura e o GPS que ainda faltarem. Cada arquivo local é lido uma vez nessa passagem. A leitura abre o arquivo original para o EXIF trazer o GPS, e o vídeo usa a localização gravada nele. Se o arquivo não tiver GPS, o índice segue sem coordenadas e a nuvem entra em seguida. A contagem mostra quantos arquivos já foram lidos, sem passar do total. A fila da data de captura e a do GPS também sobem conforme cada arquivo termina. Quando o GPS entra no índice, a aba Locais remonta.
+- O que ainda faltar de data de captura ou GPS no aparelho é lido em seguida, um arquivo por vez. A leitura abre o arquivo original para o EXIF trazer o GPS, e o vídeo usa a localização gravada nele. Se o arquivo não tiver GPS, o índice segue sem coordenadas e a nuvem entra em seguida. A contagem mostra quantos arquivos já foram lidos, sem passar do total. Quando o GPS entra no índice, a aba Locais remonta.
 
 ### 2. Preparação (`PREPARING`)
 
@@ -84,7 +84,8 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 
 - O passo também se chama **Indexando e gerando miniaturas…**.
 - Arquivos presentes no drive sem par local → `CloudSyncState.CLOUD_ONLY`.
-- Não baixa o original automaticamente. A miniatura da nuvem é gerada nesse mesmo passo, assim que o item entra no índice. O que ainda faltar segue no pós-sync.
+- Este passo vem depois do aparelho: índice local, data, GPS e miniaturas locais terminam antes da validação e da listagem da nuvem.
+- Cada item da nuvem é fechado por vez: registro, data de captura, GPS e miniatura. Só então ele sai da fila e o seguinte sobe. Não baixa o original automaticamente. O que ainda faltar segue no pós-sync.
 
 ### 6. Sanitização (`SANITIZING_INDEX`)
 

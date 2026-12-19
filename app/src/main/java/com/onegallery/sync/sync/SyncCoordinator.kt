@@ -1994,10 +1994,9 @@ class SyncCoordinator(
         val existingByLocalId = existingRows.mapNotNull { row ->
             row.localMediaId?.let { id -> id to row }
         }.toMap()
-        val seenPaths = mutableSetOf<String>()
-        val pendingUpserts = ArrayList<SyncMetadataEntity>(ROOM_UPSERT_CHUNK)
-        val pathsToDelete = mutableListOf<String>()
-        var mutated = false
+        val seenPaths = ConcurrentHashMap.newKeySet<String>()
+        val pathsToDelete = CopyOnWriteArrayList<String>()
+        val mutated = AtomicBoolean(false)
         val publishQueue = shouldPublishSyncActivityUi() &&
             items.isNotEmpty() &&
             _state.value.progressPhase != SyncProgressPhase.PREFETCH_THUMBNAILS
@@ -2013,116 +2012,134 @@ class SyncCoordinator(
                 items.size,
             )
         }
-        val pendingThumbs = ArrayList<String>(ROOM_UPSERT_CHUNK)
-        val generateThumbs = !lightMetadataOnly
-        suspend fun flushIndexUpserts() {
-            if (pendingUpserts.isEmpty()) return
-            upsertMetadataRows(pendingUpserts.toList())
-            pendingUpserts.clear()
-            mutated = true
-            scheduleGalleryDisplayRefreshCoalesced()
-        }
-        suspend fun flushIndexThumbnails() {
-            if (!generateThumbs || pendingThumbs.isEmpty()) {
-                pendingThumbs.clear()
-                return
-            }
-            flushIndexUpserts()
-            val batch = pendingThumbs.toList()
-            pendingThumbs.clear()
-            generateThumbnailsAlongsideIndex(
-                paths = batch,
-                localSourcesOnly = true,
-                cloudSourcesOnly = false,
-            )
-            if (publishQueue) {
-                batch.forEach { path ->
-                    removeActiveSyncItem(path)
-                    removeFromRunQueue(path)
-                }
-            }
-        }
         try {
-            items.forEachIndexed { index, item ->
-                if (index % 64 == 0) {
-                    ensureNotCancelled()
-                    coroutineContext.ensureActive()
-                    yield()
+            if (lightMetadataOnly) {
+                val pendingUpserts = ArrayList<SyncMetadataEntity>(ROOM_UPSERT_CHUNK)
+                suspend fun flushLightUpserts() {
+                    if (pendingUpserts.isEmpty()) return
+                    upsertMetadataRows(pendingUpserts.toList())
+                    pendingUpserts.clear()
+                    mutated.set(true)
+                    scheduleGalleryDisplayRefreshCoalesced()
                 }
-                val canonical = SyncPaths.canonicalFromLocal(item)
-                if (publishQueue) {
-                    markSyncProcessingPath(
-                        canonical,
-                        item.displayName,
-                        "Indexando e gerando miniatura…",
-                    )
-                }
-                var holdForThumbnail = false
-                try {
-                    if (!lightMetadataOnly &&
-                        _state.value.isRunning &&
-                        (index == 0 || index % 16 == 0 || index == items.lastIndex)
-                    ) {
-                        setSyncProgress(
-                            SyncProgressPhase.INDEXING_LOCAL,
-                            "Indexando e gerando miniaturas…",
-                            "${index + 1}/${items.size} arquivos do aparelho.",
-                            alsoUpdateLastMessage = false,
-                            done = index + 1,
-                            total = items.size,
-                        )
+                items.forEachIndexed { index, item ->
+                    if (index % 64 == 0) {
+                        ensureNotCancelled()
+                        coroutineContext.ensureActive()
+                        yield()
                     }
-                    if (canonical in userDeletedPaths) {
+                    val canonical = SyncPaths.canonicalFromLocal(item)
+                    try {
+                        if (canonical in userDeletedPaths) {
+                            seenPaths.add(canonical)
+                            return@forEachIndexed
+                        }
                         seenPaths.add(canonical)
-                        return@forEachIndexed
-                    }
-                    seenPaths.add(canonical)
-                    val existingByPath = existingByCanonical[canonical]
-                    val existingByLocal = existingByLocalId[item.id]
-                    val existing = existingByPath ?: existingByLocal
-                    if (existingByLocal != null && existingByLocal.canonicalPath != canonical) {
-                        seenPaths.add(existingByLocal.canonicalPath)
-                        pathsToDelete.add(existingByLocal.canonicalPath)
-                    } else if (isLocalIndexRowUnchanged(existing, item, canonical)) {
-                        if (generateThumbs) {
-                            pendingThumbs.add(canonical)
-                            holdForThumbnail = true
+                        val existing = existingByCanonical[canonical] ?: existingByLocalId[item.id]
+                        val existingByLocal = existingByLocalId[item.id]
+                        if (existingByLocal != null && existingByLocal.canonicalPath != canonical) {
+                            seenPaths.add(existingByLocal.canonicalPath)
+                            pathsToDelete.add(existingByLocal.canonicalPath)
+                        } else if (!isLocalIndexRowUnchanged(existing, item, canonical)) {
+                            pendingUpserts.add(
+                                mergeLocalIntoEntity(
+                                    item = item,
+                                    canonical = canonical,
+                                    existing = existing,
+                                    lightMetadataOnly = true,
+                                ),
+                            )
                         }
-                        if (pendingThumbs.size >= ROOM_UPSERT_CHUNK) {
-                            flushIndexThumbnails()
-                            holdForThumbnail = false
+                        if (pendingUpserts.size >= ROOM_UPSERT_CHUNK) flushLightUpserts()
+                    } finally {
+                        if (publishQueue) {
+                            removeActiveSyncItem(canonical)
+                            removeFromRunQueue(canonical)
                         }
-                        return@forEachIndexed
                     }
-                    pendingUpserts.add(
-                        mergeLocalIntoEntity(
-                            item = item,
-                            canonical = canonical,
-                            existing = existing,
-                            lightMetadataOnly = lightMetadataOnly,
-                        ),
-                    )
-                    if (generateThumbs) {
-                        pendingThumbs.add(canonical)
-                        holdForThumbnail = true
-                    }
-                    if (pendingUpserts.size >= ROOM_UPSERT_CHUNK ||
-                        pendingThumbs.size >= ROOM_UPSERT_CHUNK
-                    ) {
-                        flushIndexThumbnails()
-                        holdForThumbnail = false
-                    }
-                } finally {
-                    if (publishQueue && !holdForThumbnail) {
-                        removeActiveSyncItem(canonical)
-                        removeFromRunQueue(canonical)
+                }
+                flushLightUpserts()
+            } else {
+                val slots = syncPreferences.thumbnailParallelism.coerceIn(1, PARALLEL_THUMBNAILS)
+                val semaphore = Semaphore(slots)
+                val finished = AtomicInteger(0)
+                withContext(Dispatchers.IO) {
+                    supervisorScope {
+                        items.map { item ->
+                            async {
+                                semaphore.withPermit {
+                                    ensureNotCancelled()
+                                    coroutineContext.ensureActive()
+                                    val canonical = SyncPaths.canonicalFromLocal(item)
+                                    if (publishQueue) {
+                                        markSyncProcessingPath(
+                                            canonical,
+                                            item.displayName,
+                                            "Indexando o arquivo…",
+                                        )
+                                    }
+                                    try {
+                                        if (canonical in userDeletedPaths) {
+                                            seenPaths.add(canonical)
+                                            return@withPermit
+                                        }
+                                        seenPaths.add(canonical)
+                                        val existingByLocal = existingByLocalId[item.id]
+                                        val existing = existingByCanonical[canonical] ?: existingByLocal
+                                        if (existingByLocal != null &&
+                                            existingByLocal.canonicalPath != canonical
+                                        ) {
+                                            seenPaths.add(existingByLocal.canonicalPath)
+                                            pathsToDelete.add(existingByLocal.canonicalPath)
+                                        }
+                                        val indexed = if (isLocalIndexRowUnchanged(existing, item, canonical)) {
+                                            fillMissingLocalItemMetadata(existing!!, item)
+                                        } else {
+                                            mergeLocalIntoEntity(
+                                                item = item,
+                                                canonical = canonical,
+                                                existing = existing,
+                                                lightMetadataOnly = false,
+                                            )
+                                        }
+                                        if (indexed != existing) {
+                                            upsertMetadataRows(listOf(indexed))
+                                            mutated.set(true)
+                                        }
+                                        generateThumbnailsAlongsideIndex(
+                                            paths = listOf(canonical),
+                                            localSourcesOnly = true,
+                                            cloudSourcesOnly = false,
+                                        )
+                                        scheduleGalleryDisplayRefreshCoalesced()
+                                    } finally {
+                                        val done = finished.incrementAndGet()
+                                        if (_state.value.isRunning &&
+                                            (done == 1 || done % 8 == 0 || done == items.size)
+                                        ) {
+                                            setSyncProgress(
+                                                SyncProgressPhase.INDEXING_LOCAL,
+                                                "Indexando e gerando miniaturas…",
+                                                "$done/${items.size} arquivos do aparelho.",
+                                                alsoUpdateLastMessage = false,
+                                                done = done,
+                                                total = items.size,
+                                            )
+                                        }
+                                        if (publishQueue) {
+                                            removeActiveSyncItem(canonical)
+                                            removeFromRunQueue(canonical)
+                                        }
+                                    }
+                                }
+                            }
+                        }.awaitAll()
                     }
                 }
             }
-            flushIndexThumbnails()
             pathsToDelete.forEach { syncMetadataDao.deleteByCanonicalPath(it) }
             if (pathsToDelete.isNotEmpty()) {
-                mutated = true
+                mutated.set(true)
                 scheduleGalleryDisplayRefreshCoalesced()
             }
         } finally {
@@ -2130,7 +2147,7 @@ class SyncCoordinator(
         }
         return LocalIndexPassResult(
             seenPaths = seenPaths,
-            libraryMutated = mutated || pathsToDelete.isNotEmpty(),
+            libraryMutated = mutated.get() || pathsToDelete.isNotEmpty(),
         )
     }
 
@@ -2595,6 +2612,8 @@ class SyncCoordinator(
                     val cloudOnlyProcessed = AtomicInteger(0)
                     val semaphoreCloudOnly = Semaphore(PARALLEL_CLOUD_ONLY_REGISTER)
                     val cloudOnlyDone = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
+                    val cloudOnlyCounted = AtomicInteger(0)
+                    val cloudOnlyQueueMutex = Mutex()
                     val cloudOnlyQueueLabel = "Aguardando indexação e miniatura…"
                     var cloudOnlyQueueCursor = 0
                     if (cloudOnlyCandidates > 0) {
@@ -2618,32 +2637,32 @@ class SyncCoordinator(
                             total = cloudOnlyCandidates.coerceAtLeast(1),
                         )
                     }
-                    fun topUpCloudOnlyQueue() {
-                        if (cloudOnlyQueueCursor >= cloudOnlyWork.size) return
-                        val queued = _state.value.runQueue.size
-                        if (queued >= 80) return
-                        val room = CLOUD_ONLY_RUN_QUEUE_UI_CAP - queued
-                        if (room <= 0) return
-                        val more = ArrayList<SyncQueueDisplayRow>(room)
-                        while (more.size < room && cloudOnlyQueueCursor < cloudOnlyWork.size) {
-                            val (path, remote) = cloudOnlyWork[cloudOnlyQueueCursor]
-                            cloudOnlyQueueCursor++
-                            if (path in cloudOnlyDone) continue
-                            more.add(
-                                SyncQueueDisplayRow(
-                                    canonicalPath = path,
-                                    displayName = remote.name,
-                                    statusLabel = cloudOnlyQueueLabel,
-                                ),
-                            )
+                    suspend fun topUpCloudOnlyQueue() {
+                        cloudOnlyQueueMutex.withLock {
+                            if (cloudOnlyQueueCursor >= cloudOnlyWork.size) return
+                            val queued = _state.value.runQueue.size
+                            if (queued >= 80) return
+                            val room = CLOUD_ONLY_RUN_QUEUE_UI_CAP - queued
+                            if (room <= 0) return
+                            val more = ArrayList<SyncQueueDisplayRow>(room)
+                            while (more.size < room && cloudOnlyQueueCursor < cloudOnlyWork.size) {
+                                val (path, remote) = cloudOnlyWork[cloudOnlyQueueCursor]
+                                cloudOnlyQueueCursor++
+                                if (path in cloudOnlyDone) continue
+                                more.add(
+                                    SyncQueueDisplayRow(
+                                        canonicalPath = path,
+                                        displayName = remote.name,
+                                        statusLabel = cloudOnlyQueueLabel,
+                                    ),
+                                )
+                            }
+                            appendRunQueueDisplayRows(more, cloudOnlyDone)
                         }
-                        appendRunQueueDisplayRows(more, cloudOnlyDone)
                     }
-                    cloudOnlyWork.chunked(ROOM_UPSERT_CHUNK).forEach { chunk ->
-                        ensureSyncMayContinue()
-                        val rows = withContext(Dispatchers.IO) {
-                            supervisorScope {
-                            chunk.map { (path, remote) ->
+                    withContext(Dispatchers.IO) {
+                        supervisorScope {
+                            cloudOnlyWork.map { (path, remote) ->
                                 async {
                                     semaphoreCloudOnly.withPermit {
                                         ensureSyncMayContinue()
@@ -2653,54 +2672,44 @@ class SyncCoordinator(
                                                 ActiveSyncItem(
                                                     canonicalPath = path,
                                                     displayName = remote.name,
-                                                    operationLabel = "Indexando e gerando miniatura…",
+                                                    operationLabel = "Indexando o arquivo…",
                                                 ),
                                                 force = true,
                                             )
                                         }
                                         try {
+                                            if (completeCloudOnlyItem(path, remote, existingByPath)) {
+                                                cloudOnlyCounted.incrementAndGet()
+                                            }
+                                            scheduleGalleryDisplayRefreshCoalesced()
+                                        } finally {
+                                            cloudOnlyDone.add(path)
                                             val index = cloudOnlyProcessed.incrementAndGet()
                                             if (index == 1 ||
-                                                index % 32 == 0 ||
+                                                index % 8 == 0 ||
                                                 index == cloudOnlyCandidates
                                             ) {
                                                 setSyncProgress(
                                                     SyncProgressPhase.REGISTERING_CLOUD_ONLY,
                                                     "Indexando e gerando miniaturas…",
                                                     "$index / $cloudOnlyCandidates na nuvem · " +
-                                                        "$cloudOnly já gravados nesta passagem · " +
+                                                        "${cloudOnlyCounted.get()} já gravados nesta passagem · " +
                                                         "até $PARALLEL_CLOUD_ONLY_REGISTER em paralelo.",
                                                     alsoUpdateLastMessage = false,
                                                     done = index,
                                                     total = cloudOnlyCandidates,
                                                 )
                                             }
-                                            registerOneCloudOnlyItem(path, remote, existingByPath)
-                                        } finally {
-                                            cloudOnlyDone.add(path)
+                                            removeFromRunQueue(path)
+                                            removeActiveSyncItem(path)
+                                            topUpCloudOnlyQueue()
                                         }
                                     }
                                 }
                             }.awaitAll()
-                            }
                         }
-                        val toSave = ArrayList<SyncMetadataEntity>(rows.size)
-                        for (outcome in rows) {
-                            outcome.row?.let { toSave.add(it) }
-                            if (outcome.counted) cloudOnly++
-                        }
-                        if (toSave.isNotEmpty()) upsertMetadataRows(toSave)
-                        generateThumbnailsAlongsideIndex(
-                            paths = chunk.map { it.key },
-                            localSourcesOnly = false,
-                            cloudSourcesOnly = true,
-                        )
-                        chunk.forEach { (path, _) ->
-                            removeFromRunQueue(path)
-                            removeActiveSyncItem(path)
-                        }
-                        topUpCloudOnlyQueue()
                     }
+                    cloudOnly += cloudOnlyCounted.get()
                     if (cloudOnlyCandidates > 0) clearRunQueueOnly()
                     }
 
@@ -4467,6 +4476,46 @@ class SyncCoordinator(
         return CloudOnlyRegistration(row = base, counted = true)
     }
 
+    /** Grava o item da nuvem, lê data e GPS dele e gera a miniatura antes de liberar a fila. */
+    private suspend fun completeCloudOnlyItem(
+        path: String,
+        remote: RemoteDriveFile,
+        existingByPath: Map<String, SyncMetadataEntity>,
+    ): Boolean {
+        val registration = registerOneCloudOnlyItem(path, remote, existingByPath)
+        val current = registration.row
+            ?: existingByPath[path]
+            ?: syncMetadataDao.getByCanonicalPath(path)
+        if (current != null) {
+            val completed = rowWithGps(rowWithCaptureTime(current), probeCloud = true)
+            if (registration.row != null || completed != current) {
+                upsertMetadataRows(listOf(completed))
+            }
+        }
+        generateThumbnailsAlongsideIndex(
+            paths = listOf(path),
+            localSourcesOnly = false,
+            cloudSourcesOnly = true,
+        )
+        return registration.counted
+    }
+
+    private suspend fun rowWithCaptureTime(row: SyncMetadataEntity): SyncMetadataEntity {
+        if ((row.capturedAtSeconds ?: 0L) > 0L) return row
+        val resolved = try {
+            resolveCaptureTimeFromSources(
+                uri = localContentUri(row),
+                cachedFilePath = row.cachedFilePath,
+                oneDriveItemId = row.oneDriveItemId,
+            )
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Throwable) {
+            null
+        } ?: return row
+        return row.copy(capturedAtSeconds = resolved)
+    }
+
     /** GPS local do arquivo que o envio já abriu. A nuvem fica para a ação de indexar GPS. */
     private suspend fun rowWithGps(
         row: SyncMetadataEntity,
@@ -5013,6 +5062,30 @@ class SyncCoordinator(
         )
     }
 
+    /** Completa data e GPS que a linha inalterada ainda não tem, antes de liberar o item. */
+    private fun fillMissingLocalItemMetadata(
+        row: SyncMetadataEntity,
+        item: LocalMediaItem,
+    ): SyncMetadataEntity {
+        var next = row
+        if ((next.capturedAtSeconds ?: 0L) <= 0L) {
+            resolveCaptureTimeForItem(item, next)?.let { captured ->
+                next = next.copy(capturedAtSeconds = captured)
+            }
+        }
+        if (next.latitude == null || next.longitude == null) {
+            val location = resolveLocationForItem(item, next)
+            if (location.second != null && location.third != null) {
+                next = next.copy(
+                    locationLabel = location.first,
+                    latitude = location.second,
+                    longitude = location.third,
+                )
+            }
+        }
+        return next
+    }
+
     private fun resolveCaptureTimeForItem(
         item: LocalMediaItem,
         existing: SyncMetadataEntity?,
@@ -5104,7 +5177,10 @@ class SyncCoordinator(
         return null
     }
 
-    private suspend fun resolveLocationForBackfill(row: SyncMetadataEntity): MediaLocation? {
+    private suspend fun resolveLocationForBackfill(
+        row: SyncMetadataEntity,
+        allowCloud: Boolean = true,
+    ): MediaLocation? {
         val video = GalleryMapper.isVideoFileName(row.displayName)
         if (video) {
             return localContentUri(row)?.let { mediaLocationResolver.resolveStoredCoordinates(it) }
@@ -5126,6 +5202,7 @@ class SyncCoordinator(
                 }
             }
         }
+        if (!allowCloud) return null
         return row.oneDriveItemId?.let { itemId ->
             probeCloudExifLocation(itemId, row.displayName)
         }
@@ -5800,7 +5877,10 @@ class SyncCoordinator(
                                 )
                             }
                             val resolved = when (item.probeKind) {
-                                GpsBackfillProbeKind.LOCAL -> resolveLocationForBackfill(item.row)
+                                GpsBackfillProbeKind.LOCAL -> resolveLocationForBackfill(
+                                    item.row,
+                                    allowCloud = !localOnly,
+                                )
                                 GpsBackfillProbeKind.CLOUD -> probeCloudExifLocation(
                                     item.row.oneDriveItemId!!,
                                     item.row.displayName,

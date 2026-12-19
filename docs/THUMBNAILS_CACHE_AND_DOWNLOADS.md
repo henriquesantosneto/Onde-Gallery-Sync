@@ -18,7 +18,7 @@ Parâmetros de qualidade local:
 
 ## Miniaturas locais antes da validação
 
-No sync bidirecional, a indexação do aparelho e a miniatura local andam juntas, no passo **Indexando e gerando miniaturas…**, antes de validar conta, rede, Wi‑Fi e bateria. Cada arquivo indexado gera a miniatura nesse mesmo passo, e a grade mostra o item assim que o JPEG entra no cache. Depois disso o app completa data de captura e GPS no aparelho. Na nuvem, o registro do item só na nuvem também se chama **Indexando e gerando miniaturas…** e gera a miniatura assim que o item entra no índice. O que ainda faltar segue depois.
+No sync bidirecional, cada arquivo do aparelho é fechado por vez, no passo **Indexando e gerando miniaturas…**, antes de validar conta, rede, Wi‑Fi e bateria. O mesmo item lê a data de captura e o GPS, gera a miniatura e só então sai da fila. A grade mostra o item assim que o JPEG entra no cache. Na nuvem, cada item só na nuvem também é fechado por vez: registro, data de captura, GPS e miniatura. O que ainda faltar segue depois.
 
 ## Prefetch pós-sync
 
