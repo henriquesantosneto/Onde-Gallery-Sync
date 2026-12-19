@@ -21,7 +21,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import kotlin.math.min
 import kotlin.math.roundToInt
 
-private const val GRID_EXPAND_MS = 120
+private const val GRID_EXPAND_MS = 240
 
 /**
  * O quadrado visível cresce até o lugar da foto aberta.
@@ -116,18 +116,35 @@ private class CellExpandView(context: android.content.Context) : View(context) {
         val veil = (fraction.coerceIn(0f, 1f) * 140f).roundToInt()
         canvas.drawARGB(veil, 0, 0, 0)
         if (bmp == null || bmp.isRecycled || widthPx <= 0f || heightPx <= 0f) return
-        val left = originLeft + (0f - originLeft) * fraction
-        val top = originTop + (0f - originTop) * fraction
-        val right = originRight + (widthPx - originRight) * fraction
-        val bottom = originBottom + (heightPx - originBottom) * fraction
-        dst.set(left, top, right, bottom)
+        val t = fraction.coerceIn(0f, 1f)
+        val fitted = fittedExpandRect(
+            contentWidth = bmp.width.toFloat(),
+            contentHeight = bmp.height.toFloat(),
+            boundsWidth = widthPx,
+            boundsHeight = heightPx,
+        )
+        dst.set(
+            originLeft + (fitted.left - originLeft) * t,
+            originTop + (fitted.top - originTop) * t,
+            originRight + (fitted.right - originRight) * t,
+            originBottom + (fitted.bottom - originBottom) * t,
+        )
         val (offset, size) = centerCropSourceOffsetSize(
             contentWidth = bmp.width,
             contentHeight = bmp.height,
-            dstWidth = dst.width().roundToInt().coerceAtLeast(1),
-            dstHeight = dst.height().roundToInt().coerceAtLeast(1),
+            dstWidth = (originRight - originLeft).roundToInt().coerceAtLeast(1),
+            dstHeight = (originBottom - originTop).roundToInt().coerceAtLeast(1),
         )
-        src.set(offset.x, offset.y, offset.x + size.width, offset.y + size.height)
+        val srcLeft = offset.x + (0 - offset.x) * t
+        val srcTop = offset.y + (0 - offset.y) * t
+        val srcRight = offset.x + size.width + (bmp.width - (offset.x + size.width)) * t
+        val srcBottom = offset.y + size.height + (bmp.height - (offset.y + size.height)) * t
+        src.set(
+            srcLeft.roundToInt().coerceIn(0, bmp.width - 1),
+            srcTop.roundToInt().coerceIn(0, bmp.height - 1),
+            srcRight.roundToInt().coerceIn(1, bmp.width),
+            srcBottom.roundToInt().coerceIn(1, bmp.height),
+        )
         canvas.drawBitmap(bmp, src, dst, paint)
     }
 }

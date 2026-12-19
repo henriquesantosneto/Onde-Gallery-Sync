@@ -343,9 +343,16 @@ fun OneGalleryApp(
         val path = runCatching {
             URLDecoder.decode(encoded, StandardCharsets.UTF_8.name())
         }.getOrDefault(encoded)
-        releaseGridExpandBitmap(galleryViewModel.takeGridExpand(path))
-        gridExpand = null
-        gridExpandVisible = false
+        val staged = galleryViewModel.takeGridExpand(path)
+        if (gridExpand?.bitmap !== staged?.bitmap) {
+            releaseGridExpandBitmap(gridExpand)
+        }
+        gridExpand = staged
+        val preview = staged?.bitmap
+        gridExpandVisible = preview != null &&
+            !preview.isRecycled &&
+            staged.width > 0 &&
+            staged.height > 0
         openMediaPath = path
     }
 

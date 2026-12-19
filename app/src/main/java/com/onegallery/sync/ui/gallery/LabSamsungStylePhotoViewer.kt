@@ -4,7 +4,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,12 +46,21 @@ fun LabSamsungStylePhotoViewer(
     val useThumbnailPipeline = remember(fullModel) {
         item.detailImageUsesThumbnailPipeline(fullModel)
     }
+    val opening = openingPreview?.takeUnless { it.isRecycled }
+    var fullImageReady by remember(item.canonicalPath) { mutableStateOf(false) }
     Box(
         modifier = modifier.then(immersiveModifier),
         contentAlignment = Alignment.Center,
     ) {
+        if (opening != null && !fullImageReady) {
+            OpeningBitmapPreview(
+                bitmap = opening,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         when {
-            fullModel == null -> Text("Prévia indisponível.", color = Color.White.copy(alpha = 0.85f))
+            fullModel == null && opening == null -> Text("Prévia indisponível.", color = Color.White.copy(alpha = 0.85f))
+            fullModel == null -> Unit
             !useThumbnailPipeline -> {
                 val context = LocalContext.current
                 val decodeMaxPx = remember(context) {
@@ -77,6 +89,7 @@ fun LabSamsungStylePhotoViewer(
                         contentDescription = item.displayName,
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize(),
+                        onSuccess = { fullImageReady = true },
                     )
                 }
             }

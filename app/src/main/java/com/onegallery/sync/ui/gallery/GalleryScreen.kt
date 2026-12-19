@@ -422,6 +422,7 @@ fun GalleryScreen(
                             )
                         }
                         viewModel.beginDetailSession(origin.canonicalPath, carousel)
+                        viewModel.stageGridExpand(origin)
                         onOpenItem(URLEncoder.encode(origin.canonicalPath, StandardCharsets.UTF_8.name()))
                     },
                     onToggle = { path -> viewModel.toggleSelection(path) },
