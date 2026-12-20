@@ -90,9 +90,10 @@ class SyncForegroundService : Service() {
 
     private fun ensureSyncRunning(app: OneGalleryApplication) {
         if (syncJob?.isActive == true) {
-            // Zerar pede um sync novo. Se o job anterior ainda está saindo, espera e começa pelo aparelho.
+            // Zerar pede um sync novo. O job da nuvem sai, e o próximo começa pelo aparelho.
             if (!app.syncPreferences.forceDevicePassAfterIndexReset) return
             val previous = syncJob
+            previous?.cancel()
             serviceScope.launch {
                 previous?.join()
                 if (syncJob?.isActive != true) ensureSyncRunning(app)
@@ -225,6 +226,12 @@ class SyncForegroundService : Service() {
          * Pede ao serviço para executar o sync. A flag fica gravada antes do start,
          * para o Android retomar se recriar o serviço.
          */
+        fun cancelRunningSync() {
+            liveService?.syncJob?.cancel()
+        }
+
+        fun isSyncJobActive(): Boolean = liveService?.syncJob?.isActive == true
+
         fun requestSync(
             context: Context,
             userInitiated: Boolean,

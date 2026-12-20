@@ -779,6 +779,7 @@ class SyncCoordinator(
         syncCancelReason.set(reason)
         syncCancelRequested.set(true)
         syncPreferences.syncServiceRunActive = false
+        SyncForegroundService.cancelRunningSync()
         oneDriveRepository.cancelInFlightCalls()
         dropboxRepository.cancelInFlightCalls()
         if (applyUserCooldown) {
@@ -1061,7 +1062,8 @@ class SyncCoordinator(
     suspend fun resetSyncIndexForFreshStart(userInitiated: Boolean = true): Result<Unit> {
         if (_state.value.isRunning ||
             longTaskMutex.isLocked ||
-            activeLongTaskJob.get()?.isActive == true
+            activeLongTaskJob.get()?.isActive == true ||
+            SyncForegroundService.isSyncJobActive()
         ) {
             return Result.failure(IllegalStateException("Aguarde o sync atual terminar."))
         }
@@ -1123,6 +1125,15 @@ class SyncCoordinator(
                             }
                             indexPassLocalItemsById = emptyMap()
                             notifyGalleryDisplayRefresh()
+                            // O índice novo ainda não tem os arquivos do aparelho. A nuvem espera essa passagem.
+                            setSyncProgress(
+                                SyncProgressPhase.INDEXING_LOCAL,
+                                "Indexando arquivos do aparelho…",
+                                "Lendo MediaStore (fotos, vídeos, pastas).",
+                            )
+                            prepareDeviceLibraryBeforeCloudValidation()
+                            syncPreferences.forceDevicePassAfterIndexReset = false
+                            syncPreferences.resumeCloudAfterLocalPrep = false
                         }.onFailure { error ->
                             syncPreferences.forceDevicePassAfterIndexReset = false
                             val cancelled = error is CancellationException || isComposeScopeCancellation(error)
@@ -1272,7 +1283,11 @@ class SyncCoordinator(
 
     /** Espera o job anterior soltar, inclusive depois de Parar, antes de zerar o índice. */
     suspend fun awaitStoppedSyncJob() {
-        while (activeLongTaskJob.get()?.isActive == true || longTaskMutex.isLocked) {
+        while (
+            activeLongTaskJob.get()?.isActive == true ||
+            longTaskMutex.isLocked ||
+            SyncForegroundService.isSyncJobActive()
+        ) {
             kotlinx.coroutines.delay(50)
         }
     }
@@ -2532,7 +2547,7 @@ class SyncCoordinator(
                     var resumeCloud = shouldResumeCloudStage(
                         resumeFlag = syncPreferences.resumeCloudAfterLocalPrep,
                         indexRowCount = indexRows,
-                        forceDevicePass = syncPreferences.forceDevicePassAfterIndexReset,
+                        forceDevicePass = syncPreferences.forceDevicePassAfterIndexReset || indexRows == 0,
                     )
                     if (!resumeCloud) {
                         syncPreferences.resumeCloudAfterLocalPrep = false
