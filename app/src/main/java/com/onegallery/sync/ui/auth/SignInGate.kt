@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onegallery.sync.BuildConfig
 import com.onegallery.sync.R
 import com.onegallery.sync.auth.AzureClientIdValidator
@@ -53,6 +54,7 @@ fun SignInGate(
     onClientConfigured: () -> Unit,
     onBack: () -> Unit,
     onSignedIn: () -> Unit,
+    renewSavedSession: Boolean = true,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -69,10 +71,16 @@ fun SignInGate(
     }
     val packageName = remember { context.packageName }
     val embedded = MsalBuiltInConfig.isEmbeddedClientConfigured()
+    val authState by authManager.state.collectAsStateWithLifecycle()
 
-    LaunchedEffect(embedded) {
+    LaunchedEffect(embedded, renewSavedSession) {
         if (embedded) {
             authManager.initialize()
+            if (renewSavedSession) {
+                authManager.ensureGraphSession().onFailure { failure ->
+                    localError = failure.message
+                }
+            }
         }
     }
 
@@ -199,7 +207,7 @@ fun SignInGate(
                 Text("Salvar Client ID")
             }
         }
-        val error = localError ?: msalConfigurationError
+        val error = localError ?: authState.lastError ?: msalConfigurationError
         if (error != null) {
             Text(
                 text = error,
@@ -234,7 +242,7 @@ fun SignInGate(
                         }
                     authManager.signInInteractive(hostActivity)
                         .onFailure { localError = it.message }
-                        .onSuccess { /* navegação via authState + LaunchedEffect no app */ }
+                        .onSuccess { onSignedIn() }
                     busy = false
                 }
             },

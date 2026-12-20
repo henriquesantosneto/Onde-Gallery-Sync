@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.575**, `versionCode` **602**.
+Em `app/build.gradle.kts`: `versionName` **0.8.576**, `versionCode` **603**.
 
 ## SyncCoordinator
 
@@ -81,6 +81,7 @@ Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncB
 | `EXIF_PROBE_BYTES` | 512 KiB |
 | `STREAM_BUFFER_BYTES` | 64 KiB |
 | OkHttp connect / read / call | 30 s / 90 s / 120 s |
+| `MSAL_CALLBACK_TIMEOUT_MS` | 45 s. Preparação, leitura da conta, renovação e saída da sessão Microsoft. Sem resposta, o login permanece para entrar de novo |
 | `SIMPLE_UPLOAD_MAX_BYTES` | 4 MiB |
 | Fragmento da sessão de upload | 3,125 MiB (`320 KiB × 10`) |
 

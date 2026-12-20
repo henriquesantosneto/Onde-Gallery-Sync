@@ -18,6 +18,7 @@
 - **MSAL** (`auth/MsalAuthManager.kt`), scopes Graph para arquivos.
 - Client ID em build: `msal.properties` → `BuildConfig` (ver [BUILTIN_MSAL.md](BUILTIN_MSAL.md)).
 - Redirect: `msauth://…` + `BrowserTabActivity` no manifest.
+- A conta salva é reaproveitada e o token silencioso roda fora da tela principal. Sem token, o login abre na hora. Se a Microsoft não responder em 45 s, o login permanece para entrar de novo.
 
 ### Pasta de sync
 
@@ -73,9 +74,9 @@ Implementação em `OneDriveRepository`:
 ```mermaid
 flowchart TD
     W[WelcomeScreen] --> C[CloudConnectionScreen]
-    C -->|OneDrive, sem conta| S[SignInGate]
-    C -->|OneDrive, conta salva| B[OneDriveCloudBrowserScreen]
-    S --> B
+    C -->|OneDrive, sem token| S[SignInGate]
+    C -->|OneDrive, sessão renovada| B[OneDriveCloudBrowserScreen]
+    S -->|token pronto| B
     B --> G[connectGraphSyncFolder + sync]
     C -->|Dropbox| D[DropboxSignInGate]
     D --> DB[DropboxCloudBrowserScreen]

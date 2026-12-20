@@ -4,7 +4,7 @@ Quem **usa** o APK **não** cria Azure. Quem **compila** o APK registra o app **
 
 ## Para quem usa o app
 
-1. Toque **Conectar nuvem**, escolha **OneDrive** e entre com a conta Microsoft. Se a conta já estiver salva, a lista de pastas abre direto.
+1. Toque **Conectar nuvem**, escolha **OneDrive** e entre com a conta Microsoft. Se a sessão já estiver renovada, a lista de pastas abre direto. Sem token, o login abre na hora. Se a conta salva renovar, as pastas seguem. Se a Microsoft não renovar a sessão, o login permanece para entrar de novo.
 2. Entre com sua conta pessoal Microsoft.
 3. Navegue nas pastas na nuvem e escolha onde sincronizar.
 

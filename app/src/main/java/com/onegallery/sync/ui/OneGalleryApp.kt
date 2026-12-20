@@ -190,6 +190,7 @@ fun OneGalleryApp(
         mutableStateOf(CloudSetupStep.Browse.ordinal)
     }
     var cloudSetupReturnsToChooser by rememberSaveable { mutableStateOf(false) }
+    var forceMicrosoftSignIn by rememberSaveable { mutableStateOf(false) }
     val cloudSetupStep = CloudSetupStep.entries[
         cloudSetupStepOrdinal.coerceIn(CloudSetupStep.entries.indices)
     ]
@@ -225,8 +226,10 @@ fun OneGalleryApp(
         }
     }
 
-    LaunchedEffect(authState.isSignedIn, cloudSetupStep, setupDone) {
-        if (cloudSetupStep != CloudSetupStep.SignIn || !authState.isSignedIn) return@LaunchedEffect
+    LaunchedEffect(authState.accessToken, cloudSetupStep, setupDone, forceMicrosoftSignIn) {
+        if (cloudSetupStep != CloudSetupStep.SignIn || authState.accessToken.isNullOrBlank() || forceMicrosoftSignIn) {
+            return@LaunchedEffect
+        }
         val next = CloudSetupStep.entries[
             postSignInStepOrdinal.coerceIn(CloudSetupStep.entries.indices)
         ]
@@ -253,8 +256,9 @@ fun OneGalleryApp(
 
     fun openCloudFolderPicker() {
         postSignInStepOrdinal = CloudSetupStep.Browse.ordinal
+        forceMicrosoftSignIn = false
         setCloudSetupStep(
-            if (authState.isSignedIn) {
+            if (!authState.accessToken.isNullOrBlank()) {
                 CloudSetupStep.Browse
             } else {
                 CloudSetupStep.SignIn
@@ -341,6 +345,7 @@ fun OneGalleryApp(
                 syncTasks.connectGraphSyncFolderAndSync(itemId, path, label, userInitiated = true)
             },
             onNeedSignIn = {
+                forceMicrosoftSignIn = true
                 postSignInStepOrdinal = CloudSetupStep.Browse.ordinal
                 setCloudSetupStep(CloudSetupStep.SignIn)
             },
@@ -354,17 +359,22 @@ fun OneGalleryApp(
         SignInGate(
             authManager = authManager,
             msalConfigurationError = null,
+            renewSavedSession = !forceMicrosoftSignIn,
             onClientConfigured = {
                 scope.launch {
                     authManager.initialize().onSuccess {
-                        if (authState.isSignedIn) {
+                        if (!authManager.state.value.accessToken.isNullOrBlank()) {
+                            forceMicrosoftSignIn = false
                             setCloudSetupStep(CloudSetupStep.Browse)
                         }
                     }
                 }
             },
             onBack = { leaveProviderSetup() },
-            onSignedIn = { setCloudSetupStep(CloudSetupStep.Browse) },
+            onSignedIn = {
+                forceMicrosoftSignIn = false
+                setCloudSetupStep(CloudSetupStep.Browse)
+            },
         )
         return
     }
