@@ -1109,6 +1109,8 @@ class SyncCoordinator(
                                 percentOverride = 8,
                             )
                             syncPreferences.resetIndexMaintenanceState()
+                            // O índice foi apagado. O próximo sync começa pelo aparelho.
+                            syncPreferences.resumeCloudAfterLocalPrep = false
                             if (syncPreferences.syncMode == SyncMode.ONEDRIVE_GRAPH) {
                                 oneDriveRepository.resetRemoteListingState()
                             } else if (usesDropbox()) {
@@ -2508,7 +2510,14 @@ class SyncCoordinator(
                 )
                 refreshSyncNotification()
                 runCatching {
-                    var resumeCloud = syncPreferences.resumeCloudAfterLocalPrep
+                    val indexRows = syncMetadataDao.countAll()
+                    var resumeCloud = shouldResumeCloudStage(
+                        resumeFlag = syncPreferences.resumeCloudAfterLocalPrep,
+                        indexRowCount = indexRows,
+                    )
+                    if (!resumeCloud) {
+                        syncPreferences.resumeCloudAfterLocalPrep = false
+                    }
                     var summary: SyncSummary? = null
                     while (summary == null) {
                     ensureNotCancelled()
@@ -7250,3 +7259,7 @@ data class SyncSummary(
     val pendingDownloadPlaceholders: Int,
     val cloudOnly: Int,
 )
+
+/** Índice vazio, como depois de zerar, começa pelo aparelho mesmo se a nuvem tinha ficado pendente. */
+internal fun shouldResumeCloudStage(resumeFlag: Boolean, indexRowCount: Int): Boolean =
+    resumeFlag && indexRowCount > 0
