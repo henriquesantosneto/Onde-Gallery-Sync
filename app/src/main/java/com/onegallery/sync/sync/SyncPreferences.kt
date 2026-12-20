@@ -15,6 +15,9 @@ class SyncPreferences(context: Context) {
             if (last in 1 until 362) {
                 editor.putBoolean(KEY_FORCE_REMOTE_FULL_LISTING, true)
             }
+            // Atualizar o app recomeça pelo aparelho. A nuvem só retoma depois da listagem.
+            editor.putBoolean(KEY_RESUME_CLOUD_AFTER_LOCAL, false)
+            editor.putBoolean(KEY_FORCE_DEVICE_PASS_AFTER_RESET, true)
             editor.apply()
         }
     }
@@ -149,7 +152,7 @@ class SyncPreferences(context: Context) {
         get() = prefs.getLong(KEY_LAST_BIDIR_SYNC_DONE_MS, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_BIDIR_SYNC_DONE_MS, value).apply()
 
-    /** O aparelho já foi conferido e o sync parou numa etapa da nuvem. */
+    /** A listagem da nuvem já tinha começado e o sync parou nessa etapa. */
     var resumeCloudAfterLocalPrep: Boolean
         get() = prefs.getBoolean(KEY_RESUME_CLOUD_AFTER_LOCAL, false)
         set(value) = prefs.edit().putBoolean(KEY_RESUME_CLOUD_AFTER_LOCAL, value).apply()

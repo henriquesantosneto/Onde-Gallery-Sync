@@ -2617,7 +2617,9 @@ class SyncCoordinator(
                         syncPreferences.resumeCloudAfterLocalPrep = false
                         val mutated = prepareDeviceLibraryBeforeCloudValidation()
                         syncPreferences.forceDevicePassAfterIndexReset = false
-                        syncPreferences.resumeCloudAfterLocalPrep = true
+                        // A retomada da nuvem só vale depois que a listagem começou.
+                        // Parar em Preparando sincronismo volta a começar pelo aparelho.
+                        syncPreferences.resumeCloudAfterLocalPrep = false
                         syncPreferences.resumeLocalLibraryMutated = mutated
                         mutated
                     }
@@ -2630,7 +2632,7 @@ class SyncCoordinator(
                         syncPreferences.resumeCloudAfterLocalPrep = false
                         val mutated = prepareDeviceLibraryBeforeCloudValidation()
                         syncPreferences.forceDevicePassAfterIndexReset = false
-                        syncPreferences.resumeCloudAfterLocalPrep = true
+                        syncPreferences.resumeCloudAfterLocalPrep = false
                         syncPreferences.resumeLocalLibraryMutated = mutated
                         localLibraryMutated = mutated
                     }
@@ -2665,6 +2667,7 @@ class SyncCoordinator(
                         done = 0,
                         total = indexBeforeRemote.coerceAtLeast(1),
                     )
+                    syncPreferences.resumeCloudAfterLocalPrep = true
                     ensureNotCancelled()
                     val remoteListing = listRemoteFiles(
                         userInitiated = userInitiated,
