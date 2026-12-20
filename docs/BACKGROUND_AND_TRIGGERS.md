@@ -9,7 +9,7 @@ Manter o índice `sync_metadata` alinhado com o MediaStore e com a nuvem ativa (
 | Componente | Arquivo | Função |
 |------------|---------|--------|
 | WorkManager periódico | `worker/SyncWorker.kt` | Chama `runBidirectionalSync(userInitiated = false)` |
-| Agendador | `worker/BackgroundSyncScheduler.kt` | Periodic 15 min + one-shot com delay |
+| Agendador | `worker/BackgroundSyncScheduler.kt` | Periodic no intervalo dos Ajustes + one-shot com delay |
 | Boot | `sync/BootCompletedReceiver.kt` | Após boot/update, sync ~90 s depois |
 | MediaStore | `sync/MediaLibraryChangeWatcher.kt` | ContentObserver imagens/vídeos |
 | Rede | `OneGalleryApplication.registerWifiSyncNetworkGuard` | Callback de rede padrão |
@@ -21,14 +21,14 @@ Manter o índice `sync_metadata` alinhado com o MediaStore e com a nuvem ativa (
 ### Trabalho periódico
 
 - **Nome único:** `onegallery_bidirectional_sync` (`SyncWorker.UNIQUE_NAME`).
-- **Intervalo:** 15 minutos (`PeriodicWorkRequestBuilder`).
+- **Intervalo:** o escolhido em Ajustes, de 15 min a 12 h, padrão 15 min (`PeriodicWorkRequestBuilder`).
 - **Rede:** `UNMETERED` se “só Wi‑Fi” ligado; senão `CONNECTED`.
 
 ### Trabalho imediato (debounced)
 
 - **Nome único:** `onegallery_bidirectional_sync_now` (`IMMEDIATE_UNIQUE`).
 - **Delay padrão:** 30 s (`enqueueSyncSoon`); **REPLACE** reinicia o timer se houver rajada de eventos.
-- **Cooldown:** se cair no intervalo mínimo (12 min, ou **3 min** com envios/downloads pendentes), agenda `onegallery_bidirectional_sync_deferred` (KEEP) em vez de descartar o gatilho.
+- **Cooldown:** se cair no intervalo dos Ajustes (ou **3 min** com envios/downloads pendentes), agenda `onegallery_bidirectional_sync_deferred` (KEEP) em vez de descartar o gatilho.
 - Usado por: watcher de biblioteca, callback de rede (~25 s), boot.
 
 ### Pré-condições (não enfileira se)

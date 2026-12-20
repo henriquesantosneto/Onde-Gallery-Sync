@@ -98,7 +98,7 @@ Referência: [GALLERY_AND_ALBUMS.md](GALLERY_AND_ALBUMS.md).
 
 ## Background
 
-WorkManager 15 min + one-shot debounced; boot; MediaStore observer; callback de rede.
+WorkManager no intervalo dos Ajustes (padrão 15 min) + one-shot debounced; boot; MediaStore observer; callback de rede.
 
 Referência: [BACKGROUND_AND_TRIGGERS.md](BACKGROUND_AND_TRIGGERS.md).
 

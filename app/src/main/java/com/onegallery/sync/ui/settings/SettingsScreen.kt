@@ -113,6 +113,9 @@ fun SettingsScreen(
         mutableStateOf(syncPreferences.pauseSyncBatteryPercent.toFloat())
     }
     var backgroundAlways by remember { mutableStateOf(syncPreferences.backgroundSyncAlwaysEnabled) }
+    var backgroundSyncIntervalMinutes by remember {
+        mutableStateOf(syncPreferences.backgroundSyncIntervalMinutes.toFloat())
+    }
     var autoDeleteRemote by remember { mutableStateOf(syncPreferences.autoDeleteRemoteWhenLocalRemoved) }
     var mediaReadGranted by remember { mutableStateOf(AppStartupPermissions.hasMediaReadAccess(context)) }
     var mediaLocationGranted by remember {
@@ -554,12 +557,12 @@ fun SettingsScreen(
             item {
                 SettingsSwitchRow(
                     title = "Sync em segundo plano",
-                    summary = "Boot, rede, ~15 min e mudanças na galeria",
+                    summary = "Boot, rede, a cada ${formatSyncIntervalMinutes(backgroundSyncIntervalMinutes.toInt())} e mudanças na galeria",
                     info = SettingsInfoDialog(
                         title = "Sync em segundo plano",
-                        body = "Após reiniciar o aparelho, a cada ~15 min, ao voltar a internet e quando " +
-                            "fotos/vídeos mudam na galeria. Durante o sync aparece a notificação em " +
-                            "primeiro plano.",
+                        body = "Após reiniciar o aparelho, no intervalo escolhido, ao voltar a internet e quando " +
+                            "fotos/vídeos mudam na galeria. O intervalo vai de 15 min a 12 h. O padrão é 15 min. " +
+                            "Durante o sync aparece a notificação em primeiro plano.",
                     ),
                     checked = backgroundAlways,
                     onInfoClick = { settingsInfo = it },
@@ -569,6 +572,46 @@ fun SettingsScreen(
                         app.rescheduleBackgroundSync()
                     },
                 )
+            }
+            if (backgroundAlways) {
+                item {
+                    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        Text(
+                            "Intervalo do sincronismo: ${formatSyncIntervalMinutes(backgroundSyncIntervalMinutes.toInt())}",
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Text(
+                            "De 15 min a 12 h. O padrão é 15 min.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        Slider(
+                            value = backgroundSyncIntervalMinutes,
+                            onValueChange = { raw ->
+                                val stepped = (
+                                    (raw / SyncPreferences.BACKGROUND_SYNC_INTERVAL_STEP_MINUTES).roundToInt() *
+                                        SyncPreferences.BACKGROUND_SYNC_INTERVAL_STEP_MINUTES
+                                    ).coerceIn(
+                                    SyncPreferences.MIN_BACKGROUND_SYNC_INTERVAL_MINUTES,
+                                    SyncPreferences.MAX_BACKGROUND_SYNC_INTERVAL_MINUTES,
+                                )
+                                backgroundSyncIntervalMinutes = stepped.toFloat()
+                            },
+                            onValueChangeFinished = {
+                                syncPreferences.backgroundSyncIntervalMinutes =
+                                    backgroundSyncIntervalMinutes.toInt()
+                                app.rescheduleBackgroundSync()
+                            },
+                            valueRange = SyncPreferences.MIN_BACKGROUND_SYNC_INTERVAL_MINUTES.toFloat()..
+                                SyncPreferences.MAX_BACKGROUND_SYNC_INTERVAL_MINUTES.toFloat(),
+                            steps = (
+                                (SyncPreferences.MAX_BACKGROUND_SYNC_INTERVAL_MINUTES -
+                                    SyncPreferences.MIN_BACKGROUND_SYNC_INTERVAL_MINUTES) /
+                                    SyncPreferences.BACKGROUND_SYNC_INTERVAL_STEP_MINUTES
+                                ) - 1,
+                        )
+                    }
+                }
             }
             item {
                 ListItem(
@@ -1050,6 +1093,13 @@ private fun SettingsSwitchRow(
             Switch(checked = checked, onCheckedChange = onCheckedChange)
         },
     )
+}
+
+private fun formatSyncIntervalMinutes(minutes: Int): String {
+    if (minutes < 60) return "$minutes min"
+    val hours = minutes / 60
+    val rest = minutes % 60
+    return if (rest == 0) "$hours h" else "$hours h $rest min"
 }
 
 @Composable

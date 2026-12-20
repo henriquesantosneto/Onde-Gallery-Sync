@@ -54,7 +54,10 @@ object BackgroundSyncScheduler {
     fun enqueuePeriodic(app: OneGalleryApplication) {
         val prefs = app.syncPreferences
         if (!prefs.backgroundSyncAlwaysEnabled || !prefs.hasCompletedSetup) return
-        val request = PeriodicWorkRequestBuilder<SyncWorker>(15, TimeUnit.MINUTES)
+        val request = PeriodicWorkRequestBuilder<SyncWorker>(
+            prefs.backgroundSyncIntervalMinutes.toLong(),
+            TimeUnit.MINUTES,
+        )
             .setConstraints(syncConstraints(prefs))
             .build()
         WorkManager.getInstance(app).enqueueUniquePeriodicWork(
@@ -194,7 +197,7 @@ object BackgroundSyncScheduler {
         workManager.cancelUniqueWork(ThumbnailContinuationPolicy.FOLLOW_UP_UNIQUE)
     }
 
-    /** Interrompe sync one-shot (inclui worker em andamento). Não cancela o periódico de 15 min. */
+    /** Interrompe sync one-shot (inclui worker em andamento). Não cancela o periódico. */
     fun cancelPendingSyncWork(context: Context) {
         val workManager = WorkManager.getInstance(context.applicationContext)
         workManager.cancelUniqueWork(IMMEDIATE_UNIQUE)

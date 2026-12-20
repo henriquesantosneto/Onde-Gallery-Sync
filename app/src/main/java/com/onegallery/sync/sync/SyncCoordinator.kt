@@ -1996,7 +1996,7 @@ class SyncCoordinator(
         val publishQueue = shouldPublishSyncActivityUi() &&
             items.isNotEmpty() &&
             _state.value.progressPhase != SyncProgressPhase.PREFETCH_THUMBNAILS
-        if (publishQueue) {
+        if (publishQueue && lightMetadataOnly) {
             publishProcessingQueue(
                 items.map { item ->
                     SyncQueueDisplayRow(
@@ -2059,6 +2059,27 @@ class SyncCoordinator(
                 val slots = syncPreferences.thumbnailParallelism.coerceIn(1, PARALLEL_THUMBNAILS)
                 val semaphore = Semaphore(slots)
                 val finished = AtomicInteger(0)
+                if (publishQueue) {
+                    val pendingWork = items.filter { item ->
+                        localDeviceItemNeedsIndexWork(
+                            item = item,
+                            existingByCanonical = existingByCanonical,
+                            existingByLocalId = existingByLocalId,
+                        )
+                    }
+                    if (pendingWork.isNotEmpty()) {
+                        publishProcessingQueue(
+                            pendingWork.map { item ->
+                                SyncQueueDisplayRow(
+                                    canonicalPath = SyncPaths.canonicalFromLocal(item),
+                                    displayName = item.displayName,
+                                    statusLabel = "No aparelho…",
+                                )
+                            },
+                            pendingWork.size,
+                        )
+                    }
+                }
                 withContext(Dispatchers.IO) {
                     supervisorScope {
                         items.map { item ->
@@ -2067,13 +2088,6 @@ class SyncCoordinator(
                                     ensureNotCancelled()
                                     coroutineContext.ensureActive()
                                     val canonical = SyncPaths.canonicalFromLocal(item)
-                                    if (publishQueue) {
-                                        markSyncProcessingPath(
-                                            canonical,
-                                            item.displayName,
-                                            "No aparelho…",
-                                        )
-                                    }
                                     try {
                                         if (canonical in userDeletedPaths) {
                                             seenPaths.add(canonical)
@@ -2088,7 +2102,39 @@ class SyncCoordinator(
                                             seenPaths.add(existingByLocal.canonicalPath)
                                             pathsToDelete.add(existingByLocal.canonicalPath)
                                         }
-                                        val base = if (isLocalIndexRowUnchanged(existing, item, canonical)) {
+                                        val unchanged = isLocalIndexRowUnchanged(existing, item, canonical)
+                                        val metadataPrepared = existing != null && localMetadataAlreadyPrepared(
+                                            capturedAtSeconds = existing.capturedAtSeconds,
+                                            localCaptureTimeProbed = existing.localCaptureTimeProbed,
+                                            latitude = existing.latitude,
+                                            longitude = existing.longitude,
+                                            localGpsProbed = existing.localGpsProbed,
+                                        )
+                                        val needsThumbnail = existing != null &&
+                                            rowNeedsThumbnailPrefetch(existing) &&
+                                            rowCanBuildThumbnail(existing) &&
+                                            hasLocalThumbnailSource(existing)
+                                        if (canSkipPreparedLocalDeviceItem(
+                                                unchanged = unchanged,
+                                                metadataPrepared = metadataPrepared,
+                                                needsThumbnail = needsThumbnail,
+                                            )
+                                        ) {
+                                            return@withPermit
+                                        }
+                                        if (publishQueue) {
+                                            markSyncProcessingPath(
+                                                canonical,
+                                                item.displayName,
+                                                "No aparelho…",
+                                            )
+                                        }
+                                        if (unchanged && metadataPrepared && existing != null) {
+                                            generateLocalThumbnailForItem(canonical)
+                                            scheduleGalleryDisplayRefreshCoalesced()
+                                            return@withPermit
+                                        }
+                                        val base = if (unchanged) {
                                             existing!!
                                         } else {
                                             mergeLocalIntoEntity(
@@ -5150,7 +5196,40 @@ class SyncCoordinator(
             } else {
                 null
             },
+            localCaptureTimeProbed = sameLocalFile(existing, item) && existing?.localCaptureTimeProbed == true,
+            localGpsProbed = sameLocalFile(existing, item) && existing?.localGpsProbed == true,
         )
+    }
+
+    private fun sameLocalFile(existing: SyncMetadataEntity?, item: LocalMediaItem): Boolean {
+        if (existing == null) return false
+        return existing.localMediaId == item.id &&
+            existing.localModifiedAt == item.dateModifiedSeconds &&
+            existing.localSizeBytes == item.sizeBytes
+    }
+
+    private fun localDeviceItemNeedsIndexWork(
+        item: LocalMediaItem,
+        existingByCanonical: Map<String, SyncMetadataEntity>,
+        existingByLocalId: Map<Long, SyncMetadataEntity>,
+    ): Boolean {
+        val canonical = SyncPaths.canonicalFromLocal(item)
+        if (canonical in userDeletedPaths) return false
+        val existingByLocal = existingByLocalId[item.id]
+        if (existingByLocal != null && existingByLocal.canonicalPath != canonical) return true
+        val existing = existingByCanonical[canonical] ?: existingByLocal ?: return true
+        val unchanged = isLocalIndexRowUnchanged(existing, item, canonical)
+        val metadataPrepared = localMetadataAlreadyPrepared(
+            capturedAtSeconds = existing.capturedAtSeconds,
+            localCaptureTimeProbed = existing.localCaptureTimeProbed,
+            latitude = existing.latitude,
+            longitude = existing.longitude,
+            localGpsProbed = existing.localGpsProbed,
+        )
+        val needsThumbnail = rowNeedsThumbnailPrefetch(existing) &&
+            rowCanBuildThumbnail(existing) &&
+            hasLocalThumbnailSource(existing)
+        return !canSkipPreparedLocalDeviceItem(unchanged, metadataPrepared, needsThumbnail)
     }
 
     /** Lê data e GPS deste arquivo agora, antes da miniatura e antes de liberar o item. */
@@ -5159,31 +5238,40 @@ class SyncCoordinator(
         item: LocalMediaItem,
     ): SyncMetadataEntity {
         var next = row
-        if ((next.capturedAtSeconds ?: 0L) <= 0L) {
+        if ((next.capturedAtSeconds ?: 0L) <= 0L && !next.localCaptureTimeProbed) {
             val captured = resolveCaptureTimeForBackfill(next)
                 ?: resolveCaptureTimeForItem(item, next)
-            if (captured != null && captured > 0L) {
-                next = next.copy(capturedAtSeconds = captured)
-            }
+            next = next.copy(
+                capturedAtSeconds = captured?.takeIf { it > 0L } ?: next.capturedAtSeconds,
+                localCaptureTimeProbed = true,
+            )
+        } else if ((next.capturedAtSeconds ?: 0L) > 0L && !next.localCaptureTimeProbed) {
+            next = next.copy(localCaptureTimeProbed = true)
         }
-        if (next.latitude == null || next.longitude == null) {
+        if ((next.latitude == null || next.longitude == null) && !next.localGpsProbed) {
             val located = resolveLocationForBackfill(next, allowCloud = false)
             if (located != null) {
                 next = next.copy(
                     locationLabel = located.label,
                     latitude = located.latitude,
                     longitude = located.longitude,
+                    localGpsProbed = true,
                 )
             } else {
                 val location = resolveLocationForItem(item, next)
-                if (location.second != null && location.third != null) {
-                    next = next.copy(
+                next = if (location.second != null && location.third != null) {
+                    next.copy(
                         locationLabel = location.first,
                         latitude = location.second,
                         longitude = location.third,
+                        localGpsProbed = true,
                     )
+                } else {
+                    next.copy(localGpsProbed = true)
                 }
             }
+        } else if (next.latitude != null && next.longitude != null && !next.localGpsProbed) {
+            next = next.copy(localGpsProbed = true)
         }
         return next
     }

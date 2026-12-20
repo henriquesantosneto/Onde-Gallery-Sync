@@ -232,12 +232,25 @@ class SyncPreferences(context: Context) {
     fun isMediaLibraryWatchSuppressed(): Boolean =
         System.currentTimeMillis() < mediaLibraryWatchSuppressedUntilMs
 
+    /** Intervalo do sync automático em segundo plano. De 15 min a 12 h, padrão 15 min. */
+    var backgroundSyncIntervalMinutes: Int
+        get() = prefs.getInt(KEY_BACKGROUND_SYNC_INTERVAL_MINUTES, DEFAULT_BACKGROUND_SYNC_INTERVAL_MINUTES)
+            .coerceIn(MIN_BACKGROUND_SYNC_INTERVAL_MINUTES, MAX_BACKGROUND_SYNC_INTERVAL_MINUTES)
+        set(value) = prefs.edit()
+            .putInt(
+                KEY_BACKGROUND_SYNC_INTERVAL_MINUTES,
+                value.coerceIn(MIN_BACKGROUND_SYNC_INTERVAL_MINUTES, MAX_BACKGROUND_SYNC_INTERVAL_MINUTES),
+            )
+            .apply()
+
+    fun backgroundSyncIntervalMs(): Long = backgroundSyncIntervalMinutes * 60_000L
+
     /** Intervalo mínimo antes de outro sync automático (menor se ainda há transferências pendentes). */
     fun autoBidirectionalMinIntervalMs(): Long {
         return if (cachedPendingTransferCount > 0) {
             AUTO_BIDIRECTIONAL_UPLOAD_RETRY_MS
         } else {
-            AUTO_BIDIRECTIONAL_MIN_INTERVAL_MS
+            backgroundSyncIntervalMs()
         }
     }
 
@@ -348,8 +361,14 @@ class SyncPreferences(context: Context) {
         /** Tempo de respiro após cancelar antes de sync/index automáticos. */
         const val CANCEL_COOLDOWN_MS = 10 * 60 * 1000L
 
-        /** Intervalo mínimo entre syncs bidirecionais automáticos (sem pendências). */
-        const val AUTO_BIDIRECTIONAL_MIN_INTERVAL_MS = 12 * 60 * 1000L
+        /** Padrão do intervalo automático. O Android não agenda o periódico abaixo de 15 min. */
+        const val MIN_BACKGROUND_SYNC_INTERVAL_MINUTES = 15
+        const val MAX_BACKGROUND_SYNC_INTERVAL_MINUTES = 12 * 60
+        const val BACKGROUND_SYNC_INTERVAL_STEP_MINUTES = 15
+        const val DEFAULT_BACKGROUND_SYNC_INTERVAL_MINUTES = 15
+
+        /** Intervalo mínimo padrão entre syncs bidirecionais automáticos (sem pendências). */
+        const val AUTO_BIDIRECTIONAL_MIN_INTERVAL_MS = 15 * 60 * 1000L
 
         /** Re-tenta sync automático cedo só se ainda houver envios locais pendentes. */
         const val AUTO_BIDIRECTIONAL_UPLOAD_RETRY_MS = 3 * 60 * 1000L
@@ -360,6 +379,7 @@ class SyncPreferences(context: Context) {
         /** Após liberar espaço local, o MediaStore dispara muitos eventos — ignorar por um tempo. */
         const val MEDIA_LIBRARY_SUPPRESS_AFTER_LOCAL_RELEASE_MS = 10 * 60 * 1000L
 
+        private const val KEY_BACKGROUND_SYNC_INTERVAL_MINUTES = "background_sync_interval_minutes"
         private const val KEY_LAST_BIDIR_SYNC_DONE_MS = "last_bidir_sync_done_ms"
         private const val KEY_CACHED_PENDING_TRANSFER = "cached_pending_transfer_count"
         private const val KEY_MEDIA_WATCH_SUPPRESS_UNTIL_MS = "media_watch_suppress_until_ms"

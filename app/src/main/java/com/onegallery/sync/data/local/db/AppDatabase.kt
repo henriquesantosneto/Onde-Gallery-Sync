@@ -6,6 +6,8 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverter
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.onegallery.sync.sync.CloudSyncState
 import com.onegallery.sync.sync.PendingDeleteTarget
 
@@ -25,7 +27,7 @@ class SyncEnumConverters {
 
 @Database(
     entities = [SyncMetadataEntity::class, UserAlbumEntity::class],
-    version = 12,
+    version = 13,
     exportSchema = false,
 )
 @TypeConverters(SyncEnumConverters::class)
@@ -40,8 +42,28 @@ abstract class AppDatabase : RoomDatabase() {
                 context.applicationContext,
                 AppDatabase::class.java,
                 "onegallery_sync.db",
-            ).fallbackToDestructiveMigration()
+            ).addMigrations(MIGRATION_12_13)
+                .fallbackToDestructiveMigration()
                 .build()
+        }
+
+        private val MIGRATION_12_13 = object : Migration(12, 13) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "ALTER TABLE sync_metadata ADD COLUMN localCaptureTimeProbed INTEGER NOT NULL DEFAULT 0",
+                )
+                db.execSQL(
+                    "ALTER TABLE sync_metadata ADD COLUMN localGpsProbed INTEGER NOT NULL DEFAULT 0",
+                )
+                db.execSQL(
+                    "UPDATE sync_metadata SET localCaptureTimeProbed = 1 " +
+                        "WHERE capturedAtSeconds IS NOT NULL AND capturedAtSeconds > 0",
+                )
+                db.execSQL(
+                    "UPDATE sync_metadata SET localGpsProbed = 1 " +
+                        "WHERE latitude IS NOT NULL AND longitude IS NOT NULL",
+                )
+            }
         }
     }
 }

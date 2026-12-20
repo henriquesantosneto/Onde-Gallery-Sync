@@ -43,8 +43,9 @@ O sync começa pelo que já está no aparelho, antes da validação da nuvem.
 - Upsert em `sync_metadata` por **`canonicalPath`** (ver [DATA_AND_INDEX.md](DATA_AND_INDEX.md)).
 - Caminhos WhatsApp e pastas do usuário são normalizados em `SyncPaths`.
 - Cada arquivo do aparelho é fechado de uma vez: índice, data de captura, GPS e miniatura. Só então ele sai da fila e o seguinte sobe. A grade mostra o item assim que a miniatura entra no cache.
-- O passo se chama **Indexando arquivos do aparelho…**. O status e a notificação mostram o passo geral. A fila da tela Sync lista os arquivos do aparelho. A grade relê o índice a cada poucos décimos de segundo.
-- Se algum arquivo do aparelho ainda estiver sem miniatura, essa miniatura é gerada de novo no mesmo passo, item a item, antes da validação da nuvem. A mídia local não abre depois um passo geral de miniaturas, data ou locais. A leitura abre o arquivo original para o EXIF trazer o GPS, e o vídeo usa a localização gravada nele. Se o arquivo não tiver GPS, o índice segue sem coordenadas. Quando o GPS entra no índice, a aba Locais remonta. A nuvem entra só depois dessa passagem do aparelho.
+- Arquivo igual ao índice, com data e GPS já lidos e miniatura pronta, segue sem reabrir o original. A fila da tela Sync lista só os arquivos que ainda precisam desse trabalho.
+- O passo se chama **Indexando arquivos do aparelho…**. O status e a notificação mostram o passo geral. A grade relê o índice a cada poucos décimos de segundo.
+- Se algum arquivo do aparelho ainda estiver sem miniatura, essa miniatura é gerada de novo no mesmo passo, item a item, antes da validação da nuvem. A mídia local não abre depois um passo geral de miniaturas, data ou locais. A leitura abre o arquivo original para o EXIF trazer o GPS, e o vídeo usa a localização gravada nele. Se o arquivo não tiver GPS, o índice guarda essa leitura e segue sem coordenadas. Quando o GPS entra no índice, a aba Locais remonta. A nuvem entra só depois dessa passagem do aparelho.
 
 ### 2. Preparação (`PREPARING`)
 
@@ -110,7 +111,7 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 ## Cancelamento e limites automáticos
 
 - Cancelamento pelo usuário: o status mostra **Parando…** na hora, as chamadas HTTP em andamento são canceladas e os jobs filhos param. O próximo **Sincronizar agora** só começa depois que esse trabalho solta, e não herda o estado de parada. Cooldown (`CANCEL_COOLDOWN_MS`).
-- Sync automático: intervalo mínimo **12 min** entre bidirecionais (`AUTO_BIDIRECTIONAL_MIN_INTERVAL_MS`).
+- Sync automático: o intervalo dos Ajustes, de 15 min a 12 h, padrão 15 min. Com envio ou download pendente, a nova tentativa pode ocorrer em 3 min.
 - Durante sync: **MediaStore watcher suprimido** para evitar loop; idem após liberação de espaço local (janelas em [CONFIGURATION_REFERENCE.md](CONFIGURATION_REFERENCE.md)).
 
 ## Mutex e concorrência

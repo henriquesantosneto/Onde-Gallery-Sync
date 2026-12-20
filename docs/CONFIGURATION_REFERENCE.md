@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.579**, `versionCode` **606**.
+Em `app/build.gradle.kts`: `versionName` **0.8.580**, `versionCode` **607**.
 
 ## SyncCoordinator
 
@@ -50,7 +50,8 @@ Tolerância de timestamp na reconciliação: **2 s**. As datas do índice ficam 
 | Constante | Valor | Descrição |
 |-----------|-------|-----------|
 | `CANCEL_COOLDOWN_MS` | 10 min | Depois de cancelar um sync manual |
-| `AUTO_BIDIRECTIONAL_MIN_INTERVAL_MS` | 12 min | Entre syncs automáticos |
+| `backgroundSyncIntervalMinutes` | 15 min | Intervalo do sync automático, de 15 min a 12 h |
+| `AUTO_BIDIRECTIONAL_MIN_INTERVAL_MS` | 15 min | Padrão desse intervalo |
 | `AUTO_BIDIRECTIONAL_UPLOAD_RETRY_MS` | 3 min | Intervalo menor quando ainda há envio ou download pendente |
 | `MEDIA_LIBRARY_SUPPRESS_DURING_SYNC_MS` | 15 min | Watcher desligado durante o sync |
 | `MEDIA_LIBRARY_SUPPRESS_AFTER_LOCAL_RELEASE_MS` | 10 min | Watcher desligado depois de liberar espaço |
@@ -64,7 +65,7 @@ Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncB
 
 | Origem | Valor |
 |--------|-------|
-| WorkManager periódico | 15 min |
+| WorkManager periódico | intervalo dos Ajustes, padrão 15 min |
 | `enqueueSyncSoon` delay padrão | 30 s |
 | Rede (Application) | ~25 s |
 | Boot | 90 s |

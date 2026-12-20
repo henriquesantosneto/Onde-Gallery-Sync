@@ -4,8 +4,8 @@ A **fonte da verdade da UI** é a tabela Room `sync_metadata`, não o MediaStore
 
 ## Room
 
-- **Database:** `onegallery_sync.db`, versão **12** (`AppDatabase.kt`).
-- **Migração:** destructive fallback (reinstalação limpa em upgrade de schema).
+- **Database:** `onegallery_sync.db`, versão **13** (`AppDatabase.kt`).
+- **Migração:** da 12 para a 13 acrescenta as leituras já feitas de data e GPS. Outro upgrade de schema ainda usa o fallback destrutivo.
 
 ### `SyncMetadataEntity`
 
@@ -28,6 +28,7 @@ Chave primária: **`canonicalPath`** — caminho lógico estável que espelha a 
 | `pendingDeleteTarget` | Exclusão aguardando confirmação |
 | `lastError` | Última falha de sync |
 | `locationLabel`, `latitude`, `longitude` | Lugar / mapa |
+| `localCaptureTimeProbed` / `localGpsProbed` | A data e o GPS deste arquivo já foram lidos. Sem coordenada, o sync não reabre o original |
 | `videoDurationMs` | Duração de vídeo |
 | `localReleasedForSpace` | Usuário/sistema removeu cópia local de propósito |
 | `localLastAccessedAtMs` | Para liberação automática por inatividade |

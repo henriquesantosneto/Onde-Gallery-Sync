@@ -23,7 +23,7 @@ Graph / Dropbox / SAF ├──► SyncCoordinator ──► sync_metadata (Room
 |------------|----------------|
 | Um pipeline longo principal | `SyncCoordinator.longTaskMutex` |
 | Auto-sync não compete | `shouldDeferAutomaticBidirectionalSync()` — usado por `SyncWorker` e `runBidirectionalSync`. Miniaturas em andamento não fazem o worker desistir; o sync espera o mutex. |
-| Intervalo mínimo auto bidirecional | `SyncPreferences.AUTO_BIDIRECTIONAL_MIN_INTERVAL_MS` (12 min) |
+| Intervalo mínimo auto bidirecional | `SyncPreferences.backgroundSyncIntervalMinutes` (15 min a 12 h, padrão 15 min) |
 | Cooldown pós-cancelamento | `CANCEL_COOLDOWN_MS` |
 | Fim do sync | Envio, download e índice encerram `isRunning`. Preview e data de captura seguem no mesmo processo (`groupedSyncProcess`). Enquanto as miniaturas baixam, `thumbnailWorkActive` também mantém `isSyncBusy`. A tela fica em rodando, a notificação mostra o percentual do processo inteiro e **Sincronizar agora** espera. |
 
@@ -97,7 +97,7 @@ Ordem em `ensureThumbnailCachedOnIo`: cache → local URI → cached original �
 
 | Componente | Constante / nome |
 |------------|------------------|
-| Periodic work | `SyncWorker.UNIQUE_NAME`, 15 min |
+| Periodic work | `SyncWorker.UNIQUE_NAME`, intervalo dos Ajustes (15 min a 12 h, padrão 15 min) |
 | One-shot | `IMMEDIATE_UNIQUE`, delay típico 30 s |
 | Boot delay | ~90 s |
 | Watcher debounce | 8 s; delay sync 30 s |
@@ -106,7 +106,7 @@ Work só se `backgroundSyncAlwaysEnabled && hasCompletedSetup && !isAutoSyncPaus
 
 Bateria: a regra `pauseSyncOnLowBattery` vem ligada, com limite padrão **30%** (`pauseSyncBatteryPercent`, de 5 a 80). Ligada, sem carregar e no limite ou abaixo: não iniciar sync nem miniaturas; se já estiver rodando, parar. Com carregador, ou com a regra desligada, o sync segue.
 
-Foreground: a notificação acompanha o sync, zerar o índice, limpar órfãos, indexar o aparelho, GPS, download de preview e data de captura. O serviço sobe uma vez; depois disso a notificação é atualizada no lugar, sem novo `startForegroundService`. O texto traz o passo geral em curso, como listar a pasta da nuvem, e o percentual do processo inteiro. Operações de cada arquivo ficam na fila e não trocam o status nem a notificação. Miniaturas mostram o total que faltava, sem falar em leva. Na tela Sync, só a validação inicial de **Preparando sincronismo** fica sem percentual; as outras etapas mostram a barra do processo e a da operação. Cada arquivo do aparelho é fechado de uma vez, no passo **Indexando arquivos do aparelho…**, antes dessa validação: índice, data de captura, GPS e miniatura. Miniatura local que ainda faltar é gerada de novo nesse passo, antes da checagem da conta. Na nuvem, o passo se chama **Indexando arquivos da nuvem…**. O item sai da fila só quando esse trabalho dele termina. A mídia local não abre depois um passo geral de miniaturas, data ou locais. O GPS do arquivo original entra no índice, e a aba Locais remonta quando latitude, longitude ou o rótulo mudam. A nuvem continua um passo depois do aparelho. Nesse passo, cada item só na nuvem também é fechado por vez, com registro, data de captura, GPS e miniatura. A leitura de GPS passa uma vez por arquivo e a contagem não ultrapassa o total. A nuvem só entra depois dessa geração local. A validação da conta roda fora da tela principal, para o preparando não travar a interface. A conta Microsoft é lida fora da tela principal e o token silencioso continua na thread própria da renovação. **Entrar com Microsoft** abre a entrada da conta na hora. Com a sessão pronta, a lista de pastas abre mesmo se a escolha da nuvem estiver na tela. A renovação da sessão em segundo plano espera a configuração da nuvem terminar, para não segurar esse login. A tela de login mostra o card do Azure só quando falta configuração.
+Foreground: a notificação acompanha o sync, zerar o índice, limpar órfãos, indexar o aparelho, GPS, download de preview e data de captura. O serviço sobe uma vez; depois disso a notificação é atualizada no lugar, sem novo `startForegroundService`. O texto traz o passo geral em curso, como listar a pasta da nuvem, e o percentual do processo inteiro. Operações de cada arquivo ficam na fila e não trocam o status nem a notificação. Miniaturas mostram o total que faltava, sem falar em leva. Na tela Sync, só a validação inicial de **Preparando sincronismo** fica sem percentual; as outras etapas mostram a barra do processo e a da operação. Cada arquivo do aparelho é fechado de uma vez, no passo **Indexando arquivos do aparelho…**, antes dessa validação: índice, data de captura, GPS e miniatura. Arquivo igual ao índice, com data e GPS já lidos e miniatura pronta, segue sem reabrir o original. Miniatura local que ainda faltar é gerada de novo nesse passo, antes da checagem da conta. Na nuvem, o passo se chama **Indexando arquivos da nuvem…**. O item sai da fila só quando esse trabalho dele termina. A mídia local não abre depois um passo geral de miniaturas, data ou locais. O GPS do arquivo original entra no índice, e a aba Locais remonta quando latitude, longitude ou o rótulo mudam. A nuvem continua um passo depois do aparelho. Nesse passo, cada item só na nuvem também é fechado por vez, com registro, data de captura, GPS e miniatura. A leitura de GPS passa uma vez por arquivo e a contagem não ultrapassa o total. A nuvem só entra depois dessa geração local. A validação da conta roda fora da tela principal, para o preparando não travar a interface. A conta Microsoft é lida fora da tela principal e o token silencioso continua na thread própria da renovação. **Entrar com Microsoft** abre a entrada da conta na hora. Com a sessão pronta, a lista de pastas abre mesmo se a escolha da nuvem estiver na tela. A renovação da sessão em segundo plano espera a configuração da nuvem terminar, para não segurar esse login. A tela de login mostra o card do Azure só quando falta configuração.
 
 ## 6. Roteiro: onde implementar X
 
@@ -149,7 +149,7 @@ Mapa expandido: [CODE_MAP.md](CODE_MAP.md).
 1. Sync manual completo — fases na tela Sync.
 2. Pós-sync miniaturas — o paralelismo segue o ajuste de 1 a 8, padrão 4; a fila da tela Sync mostra no máximo 48 linhas; o contador não cresce infinito.
 3. Álbum da nuvem enche durante o prefetch, com refresh agrupado.
-4. Background: boot/rede não entram em loop (12 min / supressão).
+4. Background: boot/rede não entram em loop (intervalo dos Ajustes / supressão).
 5. Item cloud-only aparece após thumb; original só no detalhe.
 
 ## 10. Documentos irmãos

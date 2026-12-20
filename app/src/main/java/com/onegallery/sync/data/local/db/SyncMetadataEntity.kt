@@ -41,6 +41,10 @@ data class SyncMetadataEntity(
     val locationLabel: String? = null,
     val latitude: Double? = null,
     val longitude: Double? = null,
+    /** A data de captura deste arquivo já foi lida, mesmo que o arquivo não tenha data. */
+    val localCaptureTimeProbed: Boolean = false,
+    /** O GPS deste arquivo já foi lido, mesmo que o arquivo não tenha coordenada. */
+    val localGpsProbed: Boolean = false,
     /** Duração do vídeo (MediaStore), em milissegundos. */
     val videoDurationMs: Long? = null,
     /**
