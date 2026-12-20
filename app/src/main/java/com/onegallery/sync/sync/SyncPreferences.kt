@@ -154,6 +154,11 @@ class SyncPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_RESUME_CLOUD_AFTER_LOCAL, false)
         set(value) = prefs.edit().putBoolean(KEY_RESUME_CLOUD_AFTER_LOCAL, value).apply()
 
+    /** Depois de zerar, o próximo sync faz o aparelho antes de qualquer listagem da nuvem. */
+    var forceDevicePassAfterIndexReset: Boolean
+        get() = prefs.getBoolean(KEY_FORCE_DEVICE_PASS_AFTER_RESET, false)
+        set(value) = prefs.edit().putBoolean(KEY_FORCE_DEVICE_PASS_AFTER_RESET, value).apply()
+
     var resumeLocalLibraryMutated: Boolean
         get() = prefs.getBoolean(KEY_RESUME_LOCAL_MUTATED, true)
         set(value) = prefs.edit().putBoolean(KEY_RESUME_LOCAL_MUTATED, value).apply()
@@ -404,6 +409,7 @@ class SyncPreferences(context: Context) {
         private const val KEY_BACKGROUND_SYNC_INTERVAL_MINUTES = "background_sync_interval_minutes"
         private const val KEY_LAST_BIDIR_SYNC_DONE_MS = "last_bidir_sync_done_ms"
         private const val KEY_RESUME_CLOUD_AFTER_LOCAL = "resume_cloud_after_local"
+        private const val KEY_FORCE_DEVICE_PASS_AFTER_RESET = "force_device_pass_after_reset"
         private const val KEY_RESUME_LOCAL_MUTATED = "resume_local_library_mutated"
         private const val KEY_SYNC_SERVICE_RUN_ACTIVE = "sync_service_run_active"
         private const val KEY_SYNC_SERVICE_USER_INITIATED = "sync_service_user_initiated"

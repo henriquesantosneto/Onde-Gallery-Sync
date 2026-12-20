@@ -17,4 +17,15 @@ class ResumeCloudStageTest {
         assertTrue(shouldResumeCloudStage(resumeFlag = true, indexRowCount = 12))
         assertFalse(shouldResumeCloudStage(resumeFlag = false, indexRowCount = 12))
     }
+
+    @Test
+    fun afterIndexReset_devicePassComesBeforeCloudListing() {
+        assertFalse(
+            shouldResumeCloudStage(
+                resumeFlag = true,
+                indexRowCount = 12,
+                forceDevicePass = true,
+            ),
+        )
+    }
 }

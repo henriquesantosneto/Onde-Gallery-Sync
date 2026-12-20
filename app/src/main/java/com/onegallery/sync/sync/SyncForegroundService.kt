@@ -89,7 +89,16 @@ class SyncForegroundService : Service() {
     }
 
     private fun ensureSyncRunning(app: OneGalleryApplication) {
-        if (syncJob?.isActive == true) return
+        if (syncJob?.isActive == true) {
+            // Zerar pede um sync novo. Se o job anterior ainda está saindo, espera e começa pelo aparelho.
+            if (!app.syncPreferences.forceDevicePassAfterIndexReset) return
+            val previous = syncJob
+            serviceScope.launch {
+                previous?.join()
+                if (syncJob?.isActive != true) ensureSyncRunning(app)
+            }
+            return
+        }
         val userInitiated = app.syncPreferences.syncServiceUserInitiated
         val restartAfterStop = app.syncPreferences.syncServiceRestartAfterStop
         app.syncPreferences.syncServiceRunActive = true

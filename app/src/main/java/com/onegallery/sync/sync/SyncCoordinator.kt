@@ -323,8 +323,6 @@ class SyncCoordinator(
     private val managedSyncJobs = ConcurrentHashMap.newKeySet<Job>()
     private val userStopHooks = CopyOnWriteArrayList<() -> Unit>()
     private val pendingIndexRebuild = AtomicBoolean(false)
-    /** Depois de zerar, o sync visível faz a passagem do aparelho. A galeria não reindexa por baixo. */
-    private val forceDevicePassAfterIndexReset = AtomicBoolean(false)
     /** Cache da passagem atual de indexação (evita re-varrer MediaStore no backfill). */
     private var indexPassLocalItemsById: Map<Long, LocalMediaItem> = emptyMap()
     /**
@@ -1061,13 +1059,17 @@ class SyncCoordinator(
      * O próximo sync reconstrói a partir do aparelho e da pasta na nuvem.
      */
     suspend fun resetSyncIndexForFreshStart(userInitiated: Boolean = true): Result<Unit> {
-        if (_state.value.isRunning) {
+        if (_state.value.isRunning ||
+            longTaskMutex.isLocked ||
+            activeLongTaskJob.get()?.isActive == true
+        ) {
             return Result.failure(IllegalStateException("Aguarde o sync atual terminar."))
         }
         ensureAutoSyncAllowed(userInitiated)?.let { denied ->
             return Result.failure(denied.exceptionOrNull() ?: IllegalStateException("Sync pausado"))
         }
-        forceDevicePassAfterIndexReset.set(true)
+        syncPreferences.forceDevicePassAfterIndexReset = true
+        syncPreferences.resumeCloudAfterLocalPrep = false
         _state.value = _state.value.copy(
             isRunning = true,
             progressPhase = SyncProgressPhase.PREPARING,
@@ -1079,7 +1081,7 @@ class SyncCoordinator(
             activeItems = emptyList(),
         )
         foregroundGuard.enter(syncNotificationStatusText())
-        return try {
+        val outcome = try {
             longTaskMutex.withLock {
                 withSyncForeground {
                     withContext(Dispatchers.IO) {
@@ -1121,19 +1123,8 @@ class SyncCoordinator(
                             }
                             indexPassLocalItemsById = emptyMap()
                             notifyGalleryDisplayRefresh()
-                            _state.value = _state.value.copy(
-                                isRunning = false,
-                                runQueue = emptyList(),
-                                activeItems = emptyList(),
-                                progressPhase = SyncProgressPhase.IDLE,
-                                activityHeadline = "",
-                                activityDetail = "",
-                                syncProgressPercent = null,
-                                operationProgressPercent = null,
-                                lastMessage = "Índice zerado. O sync começa pelos arquivos do aparelho.",
-                            )
                         }.onFailure { error ->
-                            forceDevicePassAfterIndexReset.set(false)
+                            syncPreferences.forceDevicePassAfterIndexReset = false
                             val cancelled = error is CancellationException || isComposeScopeCancellation(error)
                             _state.value = _state.value.copy(
                                 isRunning = false,
@@ -1153,8 +1144,22 @@ class SyncCoordinator(
             }
         } finally {
             foregroundGuard.leave()
-            releaseForegroundIfIdle()
         }
+        if (outcome.isSuccess) {
+            _state.value = _state.value.copy(
+                isRunning = false,
+                runQueue = emptyList(),
+                activeItems = emptyList(),
+                progressPhase = SyncProgressPhase.IDLE,
+                activityHeadline = "",
+                activityDetail = "",
+                syncProgressPercent = null,
+                operationProgressPercent = null,
+                lastMessage = "Índice zerado. O sync começa pelos arquivos do aparelho.",
+            )
+        }
+        releaseForegroundIfIdle()
+        return outcome
     }
 
     /** Remove mensagens de erro gravadas por item (lista Atenção). Não apaga fotos nem fila de sync. */
@@ -1262,7 +1267,15 @@ class SyncCoordinator(
         _state.value.isRunning ||
             longTaskMutex.isLocked ||
             uiSyncHandoff.isActive() ||
-            syncPreferences.syncServiceRunActive
+            syncPreferences.syncServiceRunActive ||
+            activeLongTaskJob.get()?.isActive == true
+
+    /** Espera o job anterior soltar, inclusive depois de Parar, antes de zerar o índice. */
+    suspend fun awaitStoppedSyncJob() {
+        while (activeLongTaskJob.get()?.isActive == true || longTaskMutex.isLocked) {
+            kotlinx.coroutines.delay(50)
+        }
+    }
 
     suspend fun awaitLongSyncIdle() {
         while (isLongSyncActive()) {
@@ -1528,7 +1541,7 @@ class SyncCoordinator(
         val scope = backgroundScope ?: return
         scope.launch(Dispatchers.IO) {
             if (!syncPreferences.hasCompletedSetup) return@launch
-            if (forceDevicePassAfterIndexReset.get()) return@launch
+            if (syncPreferences.forceDevicePassAfterIndexReset) return@launch
             if (_state.value.isRunning) return@launch
             if (syncMetadataDao.countAll() > 0) return@launch
             if (!longTaskMutex.tryLock()) return@launch
@@ -2452,22 +2465,16 @@ class SyncCoordinator(
         } else if (syncCancelReason.get() == SyncCancelReason.BATTERY_POLICY && !violatesBatteryPolicy()) {
             resetSyncCancel()
         } else if (syncCancelRequested.get()) {
-            forceDevicePassAfterIndexReset.set(false)
             return Result.failure(CancellationException("Sincronismo cancelado."))
         }
         val epoch = syncEpoch.get()
         uiEpoch.set(epoch)
-        ensureAutoSyncAllowed(userInitiated)?.let {
-            forceDevicePassAfterIndexReset.set(false)
-            return Result.failure(it.exceptionOrNull()!!)
-        }
+        ensureAutoSyncAllowed(userInitiated)?.let { return Result.failure(it.exceptionOrNull()!!) }
         if (!userInitiated && shouldDeferAutomaticBidirectionalSync()) {
-            forceDevicePassAfterIndexReset.set(false)
             BackgroundSyncScheduler.enqueueDeferredAutoSync(appContext, syncPreferences)
             return Result.success(SyncSummary(0, 0, 0))
         }
         if (!SyncCapability.bidirectionalSyncEnabled) {
-            forceDevicePassAfterIndexReset.set(false)
             return Result.failure(UnsupportedOperationException(SyncCapability.NOT_ENABLED_MESSAGE))
         }
 
@@ -2475,7 +2482,6 @@ class SyncCoordinator(
             if (syncEpoch.get() != epoch || syncCancelRequested.get() || _state.value.isRunning) {
                 // Outro sync, ou um Parar, ainda segura o mutex. Esperar sem recomeçar.
                 longTaskMutex.withLock { }
-                forceDevicePassAfterIndexReset.set(false)
                 return Result.success(SyncSummary(0, 0, 0))
             }
             // Miniaturas ou data de captura ainda seguram o mutex. O sync começa quando soltar.
@@ -2485,12 +2491,10 @@ class SyncCoordinator(
             )
             longTaskMutex.lock()
             if (syncEpoch.get() != epoch || syncCancelRequested.get()) {
-                forceDevicePassAfterIndexReset.set(false)
                 longTaskMutex.unlock()
                 return Result.failure(CancellationException("Sincronismo cancelado."))
             }
             if (!userInitiated && shouldDeferAutomaticBidirectionalSync()) {
-                forceDevicePassAfterIndexReset.set(false)
                 longTaskMutex.unlock()
                 clearSyncStartingStatus(_state.value.lastMessage)
                 BackgroundSyncScheduler.enqueueDeferredAutoSync(appContext, syncPreferences)
@@ -2525,11 +2529,11 @@ class SyncCoordinator(
                 refreshSyncNotification()
                 runCatching {
                     val indexRows = syncMetadataDao.countAll()
-                    var resumeCloud = !forceDevicePassAfterIndexReset.get() &&
-                        shouldResumeCloudStage(
-                            resumeFlag = syncPreferences.resumeCloudAfterLocalPrep,
-                            indexRowCount = indexRows,
-                        )
+                    var resumeCloud = shouldResumeCloudStage(
+                        resumeFlag = syncPreferences.resumeCloudAfterLocalPrep,
+                        indexRowCount = indexRows,
+                        forceDevicePass = syncPreferences.forceDevicePassAfterIndexReset,
+                    )
                     if (!resumeCloud) {
                         syncPreferences.resumeCloudAfterLocalPrep = false
                     }
@@ -2548,7 +2552,7 @@ class SyncCoordinator(
                     } else {
                         syncPreferences.resumeCloudAfterLocalPrep = false
                         val mutated = prepareDeviceLibraryBeforeCloudValidation()
-                        forceDevicePassAfterIndexReset.set(false)
+                        syncPreferences.forceDevicePassAfterIndexReset = false
                         syncPreferences.resumeCloudAfterLocalPrep = true
                         syncPreferences.resumeLocalLibraryMutated = mutated
                         mutated
@@ -3040,8 +3044,6 @@ class SyncCoordinator(
             }
             throw cancelled
         } finally {
-            // Se o sync parou antes da passagem do aparelho, a galeria pode voltar a preencher o índice.
-            forceDevicePassAfterIndexReset.set(false)
             longTaskMutex.unlock()
         }
     }
@@ -7279,5 +7281,8 @@ data class SyncSummary(
 )
 
 /** Índice vazio, como depois de zerar, começa pelo aparelho mesmo se a nuvem tinha ficado pendente. */
-internal fun shouldResumeCloudStage(resumeFlag: Boolean, indexRowCount: Int): Boolean =
-    resumeFlag && indexRowCount > 0
+internal fun shouldResumeCloudStage(
+    resumeFlag: Boolean,
+    indexRowCount: Int,
+    forceDevicePass: Boolean = false,
+): Boolean = !forceDevicePass && resumeFlag && indexRowCount > 0

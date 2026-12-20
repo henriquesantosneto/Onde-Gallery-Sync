@@ -3,6 +3,8 @@ package com.onegallery.sync.data.onedrive
 import android.content.Context
 import com.onegallery.sync.auth.MsalAuthManager
 import com.onegallery.sync.data.cloud.InFlightHttpCalls
+import com.onegallery.sync.data.cloud.SyncCallCanceled
+import com.onegallery.sync.data.cloud.syncCancellationOrNull
 import com.onegallery.sync.data.local.MediaLocation
 import com.onegallery.sync.data.local.MediaCaptureTimeResolver
 import com.onegallery.sync.data.local.MediaLocationResolver
@@ -91,7 +93,7 @@ class OneDriveRepository(
                     chain.proceed(chain.request())
                 } catch (error: IOException) {
                     if (call.isCanceled()) {
-                        throw CancellationException("Sincronismo cancelado.")
+                        throw SyncCallCanceled()
                     }
                     throw error
                 } finally {
@@ -109,12 +111,12 @@ class OneDriveRepository(
                     val deadline = System.currentTimeMillis() + waitSeconds * 1000L
                     while (System.currentTimeMillis() < deadline) {
                         if (call.isCanceled()) {
-                            throw CancellationException("Sincronismo cancelado.")
+                            throw SyncCallCanceled()
                         }
                         Thread.sleep(200L)
                     }
                     if (call.isCanceled()) {
-                        throw CancellationException("Sincronismo cancelado.")
+                        throw SyncCallCanceled()
                     }
                     response = chain.proceed(chain.request())
                 }
@@ -1197,9 +1199,8 @@ class OneDriveRepository(
     private suspend fun <T> graphCallResult(block: suspend () -> T): Result<T> {
         return try {
             Result.success(block())
-        } catch (cancelled: CancellationException) {
-            throw cancelled
         } catch (error: Throwable) {
+            error.syncCancellationOrNull()?.let { throw it }
             Result.failure(GraphRateLimit.friendlyError(error))
         }
     }
