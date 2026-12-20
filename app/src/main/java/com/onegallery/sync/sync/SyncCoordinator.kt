@@ -1301,6 +1301,34 @@ class SyncCoordinator(
         uiSyncHandoff.begin()
     }
 
+    /** A tela mostra o aparelho antes do serviço chegar na nuvem. */
+    fun showDevicePassStarting() {
+        if (_state.value.isRunning || indexResetHold.get()) return
+        _state.value = _state.value.copy(
+            groupedSyncProcess = true,
+            progressPhase = SyncProgressPhase.INDEXING_LOCAL,
+            activityHeadline = "Indexando arquivos do aparelho…",
+            activityDetail = "Lendo MediaStore (fotos, vídeos, pastas).",
+            lastMessage = "Indexando arquivos do aparelho…",
+            syncProgressPercent = 0,
+            operationProgressPercent = 0,
+        )
+    }
+
+    fun clearDevicePassStartingIfIdle() {
+        if (SyncForegroundService.isSyncJobActive() || longTaskMutex.isLocked) return
+        if (_state.value.isRunning) return
+        if (_state.value.progressPhase != SyncProgressPhase.INDEXING_LOCAL) return
+        _state.value = _state.value.copy(
+            groupedSyncProcess = false,
+            progressPhase = SyncProgressPhase.IDLE,
+            activityHeadline = "",
+            activityDetail = "",
+            syncProgressPercent = null,
+            operationProgressPercent = null,
+        )
+    }
+
     fun endUiSyncHandoff() {
         uiSyncHandoff.end()
     }
@@ -2284,6 +2312,7 @@ class SyncCoordinator(
                                     ensureNotCancelled()
                                     coroutineContext.ensureActive()
                                     val canonical = SyncPaths.canonicalFromLocal(item)
+                                    var skipPrepared = false
                                     try {
                                         if (canonical in userDeletedPaths) {
                                             seenPaths.add(canonical)
@@ -2310,12 +2339,12 @@ class SyncCoordinator(
                                             rowNeedsThumbnailPrefetch(existing) &&
                                             rowCanBuildThumbnail(existing) &&
                                             hasLocalThumbnailSource(existing)
-                                        if (canSkipPreparedLocalDeviceItem(
-                                                unchanged = unchanged,
-                                                metadataPrepared = metadataPrepared,
-                                                needsThumbnail = needsThumbnail,
-                                            )
-                                        ) {
+                                        skipPrepared = canSkipPreparedLocalDeviceItem(
+                                            unchanged = unchanged,
+                                            metadataPrepared = metadataPrepared,
+                                            needsThumbnail = needsThumbnail,
+                                        )
+                                        if (skipPrepared) {
                                             return@withPermit
                                         }
                                         if (publishQueue) {
@@ -2351,9 +2380,7 @@ class SyncCoordinator(
                                         scheduleGalleryDisplayRefreshCoalesced()
                                     } finally {
                                         val done = finished.incrementAndGet()
-                                        if (_state.value.isRunning &&
-                                            (done == 1 || done % 8 == 0 || done == items.size)
-                                        ) {
+                                        if (_state.value.isRunning) {
                                             setSyncProgress(
                                                 SyncProgressPhase.INDEXING_LOCAL,
                                                 "Indexando arquivos do aparelho…",
@@ -2363,7 +2390,7 @@ class SyncCoordinator(
                                                 total = items.size,
                                             )
                                         }
-                                        if (publishQueue) {
+                                        if (publishQueue && !skipPrepared) {
                                             removeActiveSyncItem(canonical)
                                             removeFromRunQueue(canonical)
                                         }
@@ -2580,31 +2607,16 @@ class SyncCoordinator(
                 )
                 refreshSyncNotification()
                 runCatching {
-                    var resumeCloud = shouldResumeCloudStage(
-                        resumeFlag = syncPreferences.resumeCloudAfterLocalPrep,
-                        indexRowCount = syncMetadataDao.countAll(),
-                        forceDevicePass = syncPreferences.forceDevicePassAfterIndexReset,
-                        userInitiated = userInitiated,
-                    )
+                    // Todo sync começa pelos arquivos do aparelho. A listagem do OneDrive só entra depois.
+                    syncPreferences.resumeCloudAfterLocalPrep = false
+                    var resumeCloud = false
                     var summary: SyncSummary? = null
                     while (summary == null) {
                     ensureNotCancelled()
-                    val localLibraryMutated = if (resumeCloud) {
-                        setSyncProgress(
-                            SyncProgressPhase.LISTING_REMOTE,
-                            "Continuando a etapa da nuvem…",
-                            "O aparelho já foi conferido. A nuvem segue de onde parou.",
-                            percentOverride = 14,
-                        )
-                        warmLocalItemsForThumbnailPass()
-                        syncPreferences.resumeLocalLibraryMutated
-                    } else {
-                        syncPreferences.resumeCloudAfterLocalPrep = false
-                        val mutated = prepareDeviceLibraryBeforeCloudValidation()
-                        syncPreferences.forceDevicePassAfterIndexReset = false
-                        syncPreferences.resumeLocalLibraryMutated = mutated
-                        mutated
-                    }
+                    syncPreferences.resumeCloudAfterLocalPrep = false
+                    val localLibraryMutated = prepareDeviceLibraryBeforeCloudValidation()
+                    syncPreferences.forceDevicePassAfterIndexReset = false
+                    syncPreferences.resumeLocalLibraryMutated = localLibraryMutated
                     clearRunQueueAndActiveTransfers()
                     setSyncProgress(
                         SyncProgressPhase.PREPARING,

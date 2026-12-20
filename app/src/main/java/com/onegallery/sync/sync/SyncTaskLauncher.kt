@@ -37,6 +37,7 @@ class SyncTaskLauncher(
         )
         if (!started) {
             if (userInitiated) coordinator.endUiSyncHandoff()
+            coordinator.clearDevicePassStartingIfIdle()
             if (userInitiated) {
                 BackgroundSyncScheduler.enqueueUserRequestedSync(app, prefs)
             } else {

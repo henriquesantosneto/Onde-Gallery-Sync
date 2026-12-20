@@ -258,6 +258,9 @@ class SyncForegroundService : Service() {
         ): Boolean {
             val app = context.applicationContext as? OneGalleryApplication ?: return false
             if (!app.isSyncCoordinatorReady()) return false
+            if (liveService?.syncJob?.isActive != true && !app.syncCoordinator.isIndexResetHold()) {
+                app.syncCoordinator.showDevicePassStarting()
+            }
             app.syncPreferences.syncServiceUserInitiated = userInitiated
             app.syncPreferences.syncServiceRestartAfterStop = restartAfterStop
             app.syncPreferences.syncServiceRunActive = true
@@ -276,6 +279,7 @@ class SyncForegroundService : Service() {
                 Log.w(TAG, "serviço de sync recusado", error)
                 if (liveService?.syncJob?.isActive != true) {
                     app.syncPreferences.syncServiceRunActive = false
+                    app.syncCoordinator.clearDevicePassStartingIfIdle()
                 }
                 false
             }
