@@ -3,8 +3,10 @@ package com.onegallery.sync.worker
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.Data
+import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.onegallery.sync.OneGalleryApplication
+import com.onegallery.sync.sync.SyncForegroundNotifications
 import com.onegallery.sync.sync.syncingMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -25,9 +27,6 @@ class SyncWorker(
         }
         val userInitiated = inputData.getBoolean(KEY_USER_INITIATED, false)
         val handoff = inputData.getBoolean(KEY_HANDOFF, false)
-        if (!userInitiated && app.syncCoordinator.state.value.isRunning) {
-            return Result.success()
-        }
         app.syncCoordinator.setWorkerForegroundSession(true)
         app.syncCoordinator.setSyncWorkerSession(true)
         app.syncCoordinator.noteWorkerForegroundJob(coroutineContext[Job])
@@ -37,12 +36,30 @@ class SyncWorker(
         return try {
             doWorkBody(app, userInitiated, handoff)
         } catch (cancelled: CancellationException) {
-            Result.success()
+            // Parar do usuário encerra. Se o sistema soltar o worker e o sync seguir
+            // no processo, o WorkManager agenda de novo e este worker volta a esperar.
+            if (app.syncCoordinator.syncInterruptedByUser()) {
+                Result.success()
+            } else if (app.syncCoordinator.isLongSyncActive()) {
+                Result.retry()
+            } else {
+                Result.success()
+            }
         } finally {
             app.syncCoordinator.setSyncWorkerSession(false)
             app.syncCoordinator.setWorkerForegroundSession(false)
             app.syncCoordinator.releaseForegroundIfIdle()
         }
+    }
+
+    override suspend fun getForegroundInfo(): ForegroundInfo {
+        val app = applicationContext as OneGalleryApplication
+        val message = if (app.isSyncCoordinatorReady()) {
+            app.syncCoordinator.syncNotificationStatusText()
+        } else {
+            applicationContext.getString(com.onegallery.sync.R.string.sync_notification_message)
+        }
+        return SyncForegroundNotifications.foregroundInfo(applicationContext, message)
     }
 
     private suspend fun doWorkBody(
@@ -51,8 +68,14 @@ class SyncWorker(
         handoff: Boolean,
     ): Result {
         val prefs = app.syncPreferences
-        if (!userInitiated && app.syncCoordinator.state.value.isRunning) {
-            runAutoReleaseOnly(app)
+        if (handoff && app.syncCoordinator.shouldWaitForUiSyncHandoff()) {
+            app.syncCoordinator.awaitUiSyncHandoff()
+            return Result.success()
+        }
+        if (app.syncCoordinator.isLongSyncActive()) {
+            // Outra execução já está no processo. Esperar evita um segundo sync
+            // e mantém o worker vivo se o anterior tiver sido solto pelo sistema.
+            app.syncCoordinator.awaitLongSyncIdle()
             return Result.success()
         }
         if (!userInitiated && !prefs.backgroundSyncAlwaysEnabled) {
@@ -70,26 +93,19 @@ class SyncWorker(
         app.syncCoordinator.refreshPendingTransferCache()
         var syncResult: Result = Result.success()
         if (userInitiated || !app.syncCoordinator.shouldDeferAutomaticBidirectionalSync()) {
-            syncResult = app.syncCoordinator.runBidirectionalSync(
+            // O serviço em primeiro plano executa o sync. O worker só espera.
+            // Se o sistema soltar o worker, o serviço continua.
+            val started = com.onegallery.sync.sync.SyncForegroundService.requestSync(
+                context = app,
                 userInitiated = userInitiated,
                 restartAfterStop = userInitiated && !handoff,
             )
-                .fold(
-                    onSuccess = { Result.success() },
-                    onFailure = {
-                        when {
-                            it is CancellationException -> Result.success()
-                            it.message?.contains("Offline", ignoreCase = true) == true ||
-                                it.message?.contains("Wi‑Fi", ignoreCase = true) == true ||
-                                it.message?.contains("Bateria", ignoreCase = true) == true ||
-                                it.message?.contains("bateria", ignoreCase = true) == true ||
-                                it.message?.contains("pausa", ignoreCase = true) == true ||
-                                it.message?.contains("cancel", ignoreCase = true) == true ->
-                                Result.success()
-                            else -> Result.retry()
-                        }
-                    },
-                )
+            if (!started) {
+                syncResult = Result.retry()
+            } else {
+                com.onegallery.sync.sync.SyncForegroundService.awaitSyncFinished(app)
+                syncResult = Result.success()
+            }
             // O laço em processo já agenda a continuação durável. Não esperar o laço
             // inteiro aqui: o sistema mata o worker e o processo junto.
             if (app.syncCoordinator.shouldPersistThumbnailContinuation()) {

@@ -336,6 +336,7 @@ class SyncCoordinator(
     private val workerForegroundSession = AtomicBoolean(false)
     /** Worker de sync bidirecional. Miniatura em segundo plano não entra aqui. */
     private val syncWorkerSession = AtomicBoolean(false)
+    private val uiSyncHandoff = UiSyncHandoffGate()
     private val foregroundWorkerJob = AtomicReference<Job?>(null)
     private var albumCoverRevisionJob: Job? = null
     private var bulkGalleryDisplayRefreshJob: Job? = null
@@ -777,6 +778,7 @@ class SyncCoordinator(
         syncEpoch.incrementAndGet()
         syncCancelReason.set(reason)
         syncCancelRequested.set(true)
+        syncPreferences.syncServiceRunActive = false
         oneDriveRepository.cancelInFlightCalls()
         dropboxRepository.cancelInFlightCalls()
         if (applyUserCooldown) {
@@ -1236,6 +1238,35 @@ class SyncCoordinator(
         syncWorkerSession.set(active)
     }
 
+    fun beginUiSyncHandoff() {
+        uiSyncHandoff.begin()
+    }
+
+    fun endUiSyncHandoff() {
+        uiSyncHandoff.end()
+    }
+
+    fun shouldWaitForUiSyncHandoff(): Boolean = uiSyncHandoff.shouldWaitOrSkipRestart()
+
+    suspend fun awaitUiSyncHandoff() {
+        uiSyncHandoff.awaitIdle()
+    }
+
+    fun isLongSyncActive(): Boolean =
+        _state.value.isRunning ||
+            longTaskMutex.isLocked ||
+            uiSyncHandoff.isActive() ||
+            syncPreferences.syncServiceRunActive
+
+    suspend fun awaitLongSyncIdle() {
+        while (isLongSyncActive()) {
+            kotlinx.coroutines.delay(300)
+        }
+    }
+
+    fun syncInterruptedByUser(): Boolean =
+        syncCancelReason.get() == SyncCancelReason.USER
+
     fun holdsForegroundNotification(): Boolean = foregroundGuard.holdsForeground()
 
     /** Status da notificação: o passo geral em curso e o percentual. */
@@ -1270,9 +1301,15 @@ class SyncCoordinator(
         ) {
             return
         }
+        if (uiBackgroundKeepAlive.get()) {
+            if (!appForegroundState.isInForeground()) {
+                SyncForegroundService.start(appContext, message ?: syncNotificationStatusText())
+            }
+            return
+        }
         if (!shouldStartForegroundKeepAlive(
                 appInForeground = appForegroundState.isInForeground(),
-                alreadyTracked = uiBackgroundKeepAlive.get(),
+                alreadyTracked = false,
             )
         ) {
             return
@@ -1461,7 +1498,7 @@ class SyncCoordinator(
             dismissIdleSyncNotification()
             kickThumbnailPrefetchIfIdle()
         } else {
-            if (_state.value.isRunning || foregroundGuard.holdsForeground()) {
+            if (_state.value.isRunning || foregroundGuard.holdsForeground() || uiSyncHandoff.isActive()) {
                 BackgroundSyncScheduler.enqueueRunningSyncHandoff(appContext, syncPreferences)
             }
             resumeBackgroundThumbnailPrefetchIfNeeded()

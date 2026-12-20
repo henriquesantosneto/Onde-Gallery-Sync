@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.585**, `versionCode` **612**.
+Em `app/build.gradle.kts`: `versionName` **0.8.586**, `versionCode` **613**.
 
 ## SyncCoordinator
 
@@ -72,6 +72,7 @@ Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncB
 | MediaStore debounce | 8 s |
 | MediaStore → sync delay | 30 s |
 | Bateria liberada de novo | sync em 5 s |
+| Serviço de sync | `SyncForegroundService` executa o sync; `syncServiceRunActive` retoma se o Android recriar o serviço |
 
 ## OneDrive Graph
 

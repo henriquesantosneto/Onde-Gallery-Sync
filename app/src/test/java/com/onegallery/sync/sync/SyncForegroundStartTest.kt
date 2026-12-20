@@ -107,6 +107,31 @@ class SyncForegroundStartTest {
     }
 
     @Test
+    fun pendingStop_doesNotReuseTheRunningService() {
+        assertTrue(
+            shouldReuseRunningForegroundService(
+                foregroundReady = true,
+                latestGeneration = 4,
+                stopAtGeneration = 3,
+            ),
+        )
+        assertFalse(
+            shouldReuseRunningForegroundService(
+                foregroundReady = true,
+                latestGeneration = 4,
+                stopAtGeneration = 4,
+            ),
+        )
+        assertFalse(
+            shouldReuseRunningForegroundService(
+                foregroundReady = false,
+                latestGeneration = 4,
+                stopAtGeneration = 0,
+            ),
+        )
+    }
+
+    @Test
     fun currentStop_shutsDown() {
         assertTrue(
             shouldShutdownForegroundService(

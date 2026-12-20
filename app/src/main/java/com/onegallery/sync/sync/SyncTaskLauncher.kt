@@ -6,8 +6,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * A UI só agenda trabalho (WorkManager) ou ações pontuais de índice;
- * sync bidirecional e liberação automática rodam no [com.onegallery.sync.worker.SyncWorker].
+ * A UI pede o sync ao [SyncForegroundService]. O WorkManager só espera ou retoma
+ * se o processo morrer. Indexação pontual continua no processo.
  */
 class SyncTaskLauncher(
     private val app: OneGalleryApplication,
@@ -22,19 +22,53 @@ class SyncTaskLauncher(
 
     fun runBidirectionalSync(userInitiated: Boolean = false) {
         if (coordinator.state.value.isSyncBusy) return
+        // A tela sempre pede o mesmo serviço, com o app aberto ou já em segundo plano.
+        startSyncOnService(userInitiated)
+    }
+
+    /** Sobe o serviço de sync. Se o Android recusar o start, o WorkManager pede o mesmo serviço. */
+    private fun startSyncOnService(userInitiated: Boolean) {
         val prefs = app.syncPreferences
-        if (userInitiated && app.appForegroundState.isInForeground()) {
-            // WorkManager segura a notificação quando a activity para. O processo
-            // começa na hora para a tela Sync não esperar a fila do sistema.
-            BackgroundSyncScheduler.enqueueRunningSyncHandoff(app, prefs)
-            launchManaged { coordinator.runBidirectionalSync(userInitiated = true) }
+        if (userInitiated) coordinator.beginUiSyncHandoff()
+        val started = SyncForegroundService.requestSync(
+            context = app,
+            userInitiated = userInitiated,
+            restartAfterStop = userInitiated,
+        )
+        if (!started) {
+            if (userInitiated) coordinator.endUiSyncHandoff()
+            if (userInitiated) {
+                BackgroundSyncScheduler.enqueueUserRequestedSync(app, prefs)
+            } else {
+                BackgroundSyncScheduler.enqueueSyncSoon(app, prefs, delaySeconds = 0L)
+            }
             return
         }
         if (userInitiated) {
-            BackgroundSyncScheduler.enqueueUserRequestedSync(app, prefs)
-        } else {
-            BackgroundSyncScheduler.enqueueSyncSoon(app, prefs, delaySeconds = 0L)
+            BackgroundSyncScheduler.enqueueRunningSyncHandoff(app, prefs)
         }
+    }
+
+    private suspend fun awaitSyncOnService(userInitiated: Boolean) {
+        if (userInitiated) coordinator.beginUiSyncHandoff()
+        val started = SyncForegroundService.requestSync(
+            context = app,
+            userInitiated = userInitiated,
+            restartAfterStop = userInitiated,
+        )
+        if (!started) {
+            if (userInitiated) coordinator.endUiSyncHandoff()
+            if (userInitiated) {
+                BackgroundSyncScheduler.enqueueUserRequestedSync(app, app.syncPreferences)
+            } else {
+                BackgroundSyncScheduler.enqueueSyncSoon(app, app.syncPreferences, delaySeconds = 0L)
+            }
+            return
+        }
+        if (userInitiated) {
+            BackgroundSyncScheduler.enqueueRunningSyncHandoff(app, app.syncPreferences)
+        }
+        SyncForegroundService.awaitSyncFinished(app)
     }
 
     fun connectGraphSyncFolderAndSync(
@@ -61,14 +95,7 @@ class SyncTaskLauncher(
     }
 
     private suspend fun startSyncAfterFolderChoice(userInitiated: Boolean) {
-        if (userInitiated && app.appForegroundState.isInForeground()) {
-            BackgroundSyncScheduler.enqueueRunningSyncHandoff(app, app.syncPreferences)
-            coordinator.runBidirectionalSync(userInitiated = true)
-        } else if (userInitiated) {
-            BackgroundSyncScheduler.enqueueUserRequestedSync(app, app.syncPreferences)
-        } else {
-            BackgroundSyncScheduler.enqueueSyncSoon(app, app.syncPreferences, delaySeconds = 0L)
-        }
+        awaitSyncOnService(userInitiated)
     }
 
     fun indexLocalLibrary(userInitiated: Boolean = false) {
@@ -93,14 +120,7 @@ class SyncTaskLauncher(
             coordinator.resetSyncIndexForFreshStart(userInitiated = userInitiated).getOrElse {
                 return@launchManaged
             }
-            if (userInitiated && app.appForegroundState.isInForeground()) {
-                BackgroundSyncScheduler.enqueueRunningSyncHandoff(app, app.syncPreferences)
-                coordinator.runBidirectionalSync(userInitiated = true)
-            } else if (userInitiated) {
-                BackgroundSyncScheduler.enqueueUserRequestedSync(app, app.syncPreferences)
-            } else {
-                BackgroundSyncScheduler.enqueueSyncSoon(app, app.syncPreferences, delaySeconds = 0L)
-            }
+            awaitSyncOnService(userInitiated)
         }
     }
 

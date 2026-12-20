@@ -6,9 +6,7 @@ import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
-import android.os.Build
 import androidx.work.OneTimeWorkRequestBuilder
-import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -181,9 +179,8 @@ object BackgroundSyncScheduler {
         val builder = OneTimeWorkRequestBuilder<SyncWorker>()
             .setInputData(SyncWorker.input(userInitiated = true, handoff = true))
             .setConstraints(syncConstraints(prefs))
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-        }
+        // Sem setExpedited: no Android 12+ o trabalho expedido exige getForegroundInfo
+        // antes de doWork. Sem isso o worker falha e o sync da tela fica sem retomada.
         WorkManager.getInstance(context.applicationContext).enqueueUniqueWork(
             HANDOFF_UNIQUE,
             ExistingWorkPolicy.KEEP,
@@ -228,9 +225,6 @@ object BackgroundSyncScheduler {
         val builder = OneTimeWorkRequestBuilder<SyncWorker>()
             .setInputData(SyncWorker.input(userInitiated))
             .setConstraints(syncConstraints(prefs))
-        if (userInitiated && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
-        }
         if (delaySeconds > 0L) {
             builder.setInitialDelay(delaySeconds, TimeUnit.SECONDS)
         }

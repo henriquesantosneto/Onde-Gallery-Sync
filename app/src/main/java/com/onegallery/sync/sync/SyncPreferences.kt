@@ -158,6 +158,19 @@ class SyncPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_RESUME_LOCAL_MUTATED, true)
         set(value) = prefs.edit().putBoolean(KEY_RESUME_LOCAL_MUTATED, value).apply()
 
+    /** O serviço em primeiro plano ainda deve estar executando o sync. */
+    var syncServiceRunActive: Boolean
+        get() = prefs.getBoolean(KEY_SYNC_SERVICE_RUN_ACTIVE, false)
+        set(value) = prefs.edit().putBoolean(KEY_SYNC_SERVICE_RUN_ACTIVE, value).apply()
+
+    var syncServiceUserInitiated: Boolean
+        get() = prefs.getBoolean(KEY_SYNC_SERVICE_USER_INITIATED, false)
+        set(value) = prefs.edit().putBoolean(KEY_SYNC_SERVICE_USER_INITIATED, value).apply()
+
+    var syncServiceRestartAfterStop: Boolean
+        get() = prefs.getBoolean(KEY_SYNC_SERVICE_RESTART_AFTER_STOP, false)
+        set(value) = prefs.edit().putBoolean(KEY_SYNC_SERVICE_RESTART_AFTER_STOP, value).apply()
+
     /**
      * Atualizado ao fim do sync (e no [SyncWorker]) para gatilhos em background
      * respeitarem retry curto quando ainda há envios/downloads na fila.
@@ -392,6 +405,9 @@ class SyncPreferences(context: Context) {
         private const val KEY_LAST_BIDIR_SYNC_DONE_MS = "last_bidir_sync_done_ms"
         private const val KEY_RESUME_CLOUD_AFTER_LOCAL = "resume_cloud_after_local"
         private const val KEY_RESUME_LOCAL_MUTATED = "resume_local_library_mutated"
+        private const val KEY_SYNC_SERVICE_RUN_ACTIVE = "sync_service_run_active"
+        private const val KEY_SYNC_SERVICE_USER_INITIATED = "sync_service_user_initiated"
+        private const val KEY_SYNC_SERVICE_RESTART_AFTER_STOP = "sync_service_restart_after_stop"
         private const val KEY_CACHED_PENDING_TRANSFER = "cached_pending_transfer_count"
         private const val KEY_MEDIA_WATCH_SUPPRESS_UNTIL_MS = "media_watch_suppress_until_ms"
         private const val KEY_GPS_BACKFILL_CURSOR = "gps_backfill_cursor"

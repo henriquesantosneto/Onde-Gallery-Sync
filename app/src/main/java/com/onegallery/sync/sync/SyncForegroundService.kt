@@ -11,11 +11,19 @@ import androidx.core.content.ContextCompat
 import com.onegallery.sync.OneGalleryApplication
 import com.onegallery.sync.R
 import com.onegallery.sync.worker.BackgroundSyncScheduler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Mantém indexação/sync ativos com o app minimizado (Android não mata o processo tão cedo).
+ * Executa o sync bidirecional. A notificação só acompanha; o trabalho fica neste serviço,
+ * então minimizar a tela não interrompe a sincronização.
  * Diálogos do MediaStore para excluir arquivos só funcionam com a UI em primeiro plano.
  *
  * startForeground() acontece antes de qualquer parada. Parar o serviço no meio do
@@ -23,10 +31,16 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 class SyncForegroundService : Service() {
 
+    private val serviceJob = SupervisorJob()
+    private val serviceScope = CoroutineScope(serviceJob + Dispatchers.Default)
+    private var syncJob: Job? = null
+    private var destroying = false
+
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
+        liveService = this
         promote(syncNotificationMessage(null))
     }
 
@@ -35,25 +49,64 @@ class SyncForegroundService : Service() {
         if (!foregroundReady.get()) {
             return START_NOT_STICKY
         }
-        val commandGeneration = intent?.getIntExtra(EXTRA_GENERATION, 0) ?: 0
         val app = applicationContext as? OneGalleryApplication
+        val commandGeneration = intent?.getIntExtra(EXTRA_GENERATION, 0) ?: 0
+        val stopRequested = shouldShutdownForegroundService(
+            commandGeneration = commandGeneration,
+            latestGeneration = generation.get(),
+            stopAtGeneration = stopAtGeneration.get(),
+            actionStop = intent?.action == ACTION_STOP,
+        )
+        if (intent?.action == ACTION_STOP && stopRequested) {
+            val notificationNeeded = app != null &&
+                app.isSyncCoordinatorReady() &&
+                app.syncCoordinator.holdsForegroundNotification()
+            val detach = intent.getBooleanExtra(EXTRA_DETACH, false) && notificationNeeded
+            shutdown(removeNotification = !detach)
+            return START_NOT_STICKY
+        }
+        val resumeAfterKill = intent == null &&
+            app != null &&
+            app.isSyncCoordinatorReady() &&
+            app.syncPreferences.syncServiceRunActive
+        val runRequested = intent?.action == ACTION_RUN_SYNC || resumeAfterKill
+        if (runRequested && app != null && app.isSyncCoordinatorReady()) {
+            ensureSyncRunning(app)
+            return START_STICKY
+        }
+        if (syncJob?.isActive == true || app?.syncPreferences?.syncServiceRunActive == true) {
+            return START_STICKY
+        }
         val notificationNeeded = app != null &&
             app.isSyncCoordinatorReady() &&
             app.syncCoordinator.holdsForegroundNotification()
-        if (
-            !notificationNeeded ||
-            shouldShutdownForegroundService(
-                commandGeneration = commandGeneration,
-                latestGeneration = generation.get(),
-                stopAtGeneration = stopAtGeneration.get(),
-                actionStop = intent?.action == ACTION_STOP,
-            )
-        ) {
+        if (!notificationNeeded || stopRequested) {
             val detach = intent?.getBooleanExtra(EXTRA_DETACH, false) == true && notificationNeeded
             shutdown(removeNotification = !detach)
             return START_NOT_STICKY
         }
         return START_NOT_STICKY
+    }
+
+    private fun ensureSyncRunning(app: OneGalleryApplication) {
+        if (syncJob?.isActive == true) return
+        val userInitiated = app.syncPreferences.syncServiceUserInitiated
+        val restartAfterStop = app.syncPreferences.syncServiceRestartAfterStop
+        app.syncPreferences.syncServiceRunActive = true
+        syncJob = serviceScope.launch {
+            try {
+                app.syncCoordinator.runBidirectionalSync(
+                    userInitiated = userInitiated,
+                    restartAfterStop = restartAfterStop,
+                )
+            } finally {
+                if (!destroying) {
+                    app.syncPreferences.syncServiceRunActive = false
+                    app.syncCoordinator.endUiSyncHandoff()
+                    app.syncCoordinator.releaseForegroundIfIdle()
+                }
+            }
+        }
     }
 
     override fun onTimeout(startId: Int) {
@@ -62,13 +115,18 @@ class SyncForegroundService : Service() {
         val running = ui?.isRunning == true ||
             ui?.prefetchingThumbnails == true ||
             ui?.indexingCaptureDate == true
-        if (app != null && ui?.isRunning == true) {
+        if (app != null && (ui?.isRunning == true || app.syncPreferences.syncServiceRunActive)) {
             BackgroundSyncScheduler.enqueueRunningSyncHandoff(app, app.syncPreferences)
         }
+        // O sync continua marcado para o serviço retomar se o sistema recriá-lo.
+        destroying = true
         shutdown(removeNotification = !running)
     }
 
     override fun onDestroy() {
+        destroying = true
+        serviceScope.cancel()
+        if (liveService === this) liveService = null
         if (foregroundReady.getAndSet(false)) {
             runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         }
@@ -145,14 +203,79 @@ class SyncForegroundService : Service() {
         private const val EXTRA_MESSAGE = "message"
         private const val EXTRA_GENERATION = "generation"
         private const val ACTION_STOP = "com.onegallery.sync.sync.STOP_FOREGROUND"
+        private const val ACTION_RUN_SYNC = "com.onegallery.sync.sync.RUN_SYNC"
         private const val EXTRA_DETACH = "detach_notification"
 
         private val generation = AtomicInteger(0)
         private val stopAtGeneration = AtomicInteger(0)
         private val foregroundReady = AtomicBoolean(false)
+        @Volatile
+        private var liveService: SyncForegroundService? = null
+
+        /**
+         * Pede ao serviço para executar o sync. A flag fica gravada antes do start,
+         * para o Android retomar se recriar o serviço.
+         */
+        fun requestSync(
+            context: Context,
+            userInitiated: Boolean,
+            restartAfterStop: Boolean = userInitiated,
+        ): Boolean {
+            val app = context.applicationContext as? OneGalleryApplication ?: return false
+            if (!app.isSyncCoordinatorReady()) return false
+            app.syncPreferences.syncServiceUserInitiated = userInitiated
+            app.syncPreferences.syncServiceRestartAfterStop = restartAfterStop
+            app.syncPreferences.syncServiceRunActive = true
+            val gen = generation.incrementAndGet()
+            val intent = Intent(context, SyncForegroundService::class.java).apply {
+                action = ACTION_RUN_SYNC
+                putExtra(EXTRA_GENERATION, gen)
+                putExtra(EXTRA_MESSAGE, app.syncPreferences.syncMode.syncingMessage())
+            }
+            return try {
+                ContextCompat.startForegroundService(context, intent)
+                true
+            } catch (error: RuntimeException) {
+                Log.w(TAG, "serviço de sync recusado", error)
+                if (liveService?.syncJob?.isActive != true) {
+                    app.syncPreferences.syncServiceRunActive = false
+                }
+                false
+            }
+        }
+
+        suspend fun awaitSyncFinished(context: Context) {
+            val app = context.applicationContext as? OneGalleryApplication ?: return
+            val startedAt = System.currentTimeMillis()
+            while (
+                app.syncPreferences.syncServiceRunActive &&
+                liveService?.syncJob?.isActive != true &&
+                !app.syncCoordinator.state.value.isRunning &&
+                System.currentTimeMillis() - startedAt < 15_000L
+            ) {
+                delay(200)
+            }
+            if (
+                liveService?.syncJob?.isActive != true &&
+                !app.syncCoordinator.state.value.isRunning
+            ) {
+                return
+            }
+            while (
+                liveService?.syncJob?.isActive == true ||
+                app.syncCoordinator.state.value.isRunning
+            ) {
+                delay(300)
+            }
+        }
 
         fun start(context: Context, message: String? = null) {
-            if (foregroundReady.get()) {
+            if (shouldReuseRunningForegroundService(
+                    foregroundReady = foregroundReady.get(),
+                    latestGeneration = generation.get(),
+                    stopAtGeneration = stopAtGeneration.get(),
+                )
+            ) {
                 publishRunningNotification(context, message)
                 return
             }
@@ -245,6 +368,13 @@ internal fun shouldStartForegroundKeepAlive(
     appInForeground: Boolean,
     alreadyTracked: Boolean,
 ): Boolean = !appInForeground && !alreadyTracked
+
+/** Serviço vivo e sem parada pendente: só atualiza a notificação. */
+internal fun shouldReuseRunningForegroundService(
+    foregroundReady: Boolean,
+    latestGeneration: Int,
+    stopAtGeneration: Int,
+): Boolean = foregroundReady && latestGeneration > stopAtGeneration
 
 /**
  * A geração nova (um enter que chegou depois) mantém o serviço.

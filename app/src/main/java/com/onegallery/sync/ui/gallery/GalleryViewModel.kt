@@ -29,7 +29,6 @@ import com.onegallery.sync.OneGalleryApplication
 import com.onegallery.sync.sync.GalleryThumbnailCache
 import com.onegallery.sync.sync.SyncCoordinator
 import com.onegallery.sync.sync.SyncPaths
-import com.onegallery.sync.worker.BackgroundSyncScheduler
 import com.onegallery.sync.ui.AppUserMessages
 import com.onegallery.sync.util.GalleryPerfLogger
 import kotlinx.coroutines.CancellationException
@@ -1749,7 +1748,7 @@ class GalleryViewModel(
 
     fun refresh() {
         val app = appContext.applicationContext as? OneGalleryApplication ?: return
-        BackgroundSyncScheduler.enqueueUserRequestedSync(app, app.syncPreferences)
+        app.syncTaskLauncher.runBidirectionalSync(userInitiated = true)
     }
 
     fun enterSelectionMode(initialPath: String? = null) {
