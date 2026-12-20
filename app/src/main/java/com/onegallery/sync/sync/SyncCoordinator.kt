@@ -323,6 +323,8 @@ class SyncCoordinator(
     private val managedSyncJobs = ConcurrentHashMap.newKeySet<Job>()
     private val userStopHooks = CopyOnWriteArrayList<() -> Unit>()
     private val pendingIndexRebuild = AtomicBoolean(false)
+    /** Zerar segura o sync da nuvem até o índice ser apagado e o aparelho ser indexado. */
+    private val indexResetHold = AtomicBoolean(false)
     /** Cache da passagem atual de indexação (evita re-varrer MediaStore no backfill). */
     private var indexPassLocalItemsById: Map<Long, LocalMediaItem> = emptyMap()
     /**
@@ -1071,12 +1073,30 @@ class SyncCoordinator(
         )
     }
 
-    suspend fun resetSyncIndexForFreshStart(userInitiated: Boolean = true): Result<Unit> {
-        if (_state.value.isRunning ||
+    /** Marca o aparelho como primeira etapa e impede a nuvem de recomeçar no meio do Zerar. */
+    fun beginIndexReset() {
+        indexResetHold.set(true)
+        syncPreferences.forceDevicePassAfterIndexReset = true
+        syncPreferences.resumeCloudAfterLocalPrep = false
+    }
+
+    fun endIndexResetHold() {
+        indexResetHold.set(false)
+    }
+
+    fun isIndexResetHold(): Boolean = indexResetHold.get()
+
+    private fun indexResetStillBusy(): Boolean =
+        _state.value.isRunning ||
             longTaskMutex.isLocked ||
             activeLongTaskJob.get()?.isActive == true ||
             SyncForegroundService.isSyncJobActive()
-        ) {
+
+    suspend fun resetSyncIndexForFreshStart(userInitiated: Boolean = true): Result<Unit> {
+        if (indexResetStillBusy()) {
+            awaitStoppedSyncJob()
+        }
+        if (indexResetStillBusy()) {
             return Result.failure(IllegalStateException("Aguarde o sync atual terminar."))
         }
         ensureAutoSyncAllowed(userInitiated)?.let { denied ->
@@ -1088,7 +1108,7 @@ class SyncCoordinator(
         syncPreferences.resumeCloudAfterLocalPrep = false
         _state.value = _state.value.copy(
             isRunning = true,
-            progressPhase = SyncProgressPhase.PREPARING,
+            progressPhase = SyncProgressPhase.INDEXING_LOCAL,
             activityHeadline = "Zerando índice…",
             activityDetail = "Preparando para apagar o índice e o cache.",
             lastMessage = "Zerando índice…",
@@ -1106,7 +1126,7 @@ class SyncCoordinator(
                             uiEpoch.set(syncEpoch.get())
                             bindActiveLongTaskJob()
                             setSyncProgress(
-                                SyncProgressPhase.PREPARING,
+                                SyncProgressPhase.INDEXING_LOCAL,
                                 "Zerando índice…",
                                 "Apagando o índice e o cache de miniaturas.",
                                 percentOverride = 2,
@@ -1116,7 +1136,7 @@ class SyncCoordinator(
                                 ensureNotCancelled()
                                 val percent = 2 + ((done * 5) / total.coerceAtLeast(1))
                                 setSyncProgress(
-                                    SyncProgressPhase.PREPARING,
+                                    SyncProgressPhase.INDEXING_LOCAL,
                                     "Zerando índice…",
                                     detail,
                                     percentOverride = percent,
@@ -1124,7 +1144,7 @@ class SyncCoordinator(
                             }
                             ensureNotCancelled()
                             setSyncProgress(
-                                SyncProgressPhase.PREPARING,
+                                SyncProgressPhase.INDEXING_LOCAL,
                                 "Zerando índice…",
                                 "Preparando a passagem dos arquivos do aparelho.",
                                 percentOverride = 8,
@@ -1309,7 +1329,7 @@ class SyncCoordinator(
             if (System.currentTimeMillis() - startedAt > 1_000L) {
                 SyncForegroundService.cancelRunningSync()
             }
-            if (System.currentTimeMillis() - startedAt > 20_000L) return
+            if (System.currentTimeMillis() - startedAt > 60_000L) return
             kotlinx.coroutines.delay(50)
         }
     }
@@ -2497,6 +2517,9 @@ class SyncCoordinator(
         userInitiated: Boolean = false,
         restartAfterStop: Boolean = userInitiated,
     ): Result<SyncSummary> {
+        if (indexResetHold.get()) {
+            return Result.success(SyncSummary(0, 0, 0))
+        }
         if (restartAfterStop && userInitiated) {
             resetSyncCancel()
         } else if (syncCancelReason.get() == SyncCancelReason.BATTERY_POLICY && !violatesBatteryPolicy()) {
@@ -2566,10 +2589,14 @@ class SyncCoordinator(
                 refreshSyncNotification()
                 runCatching {
                     val indexRows = syncMetadataDao.countAll()
+                    val forceDevicePass = mustFinishDevicePassBeforeCloud(
+                        forceDevicePass = syncPreferences.forceDevicePassAfterIndexReset,
+                        indexRowCount = indexRows,
+                    )
                     var resumeCloud = shouldResumeCloudStage(
                         resumeFlag = syncPreferences.resumeCloudAfterLocalPrep,
                         indexRowCount = indexRows,
-                        forceDevicePass = syncPreferences.forceDevicePassAfterIndexReset || indexRows == 0,
+                        forceDevicePass = forceDevicePass,
                     )
                     if (!resumeCloud) {
                         syncPreferences.resumeCloudAfterLocalPrep = false
@@ -2577,7 +2604,7 @@ class SyncCoordinator(
                     var summary: SyncSummary? = null
                     while (summary == null) {
                     ensureNotCancelled()
-                    val localLibraryMutated = if (resumeCloud) {
+                    var localLibraryMutated = if (resumeCloud) {
                         setSyncProgress(
                             SyncProgressPhase.LISTING_REMOTE,
                             "Continuando a etapa da nuvem…",
@@ -2593,6 +2620,19 @@ class SyncCoordinator(
                         syncPreferences.resumeCloudAfterLocalPrep = true
                         syncPreferences.resumeLocalLibraryMutated = mutated
                         mutated
+                    }
+                    if (
+                        mustFinishDevicePassBeforeCloud(
+                            forceDevicePass = syncPreferences.forceDevicePassAfterIndexReset,
+                            indexRowCount = syncMetadataDao.countAll(),
+                        )
+                    ) {
+                        syncPreferences.resumeCloudAfterLocalPrep = false
+                        val mutated = prepareDeviceLibraryBeforeCloudValidation()
+                        syncPreferences.forceDevicePassAfterIndexReset = false
+                        syncPreferences.resumeCloudAfterLocalPrep = true
+                        syncPreferences.resumeLocalLibraryMutated = mutated
+                        localLibraryMutated = mutated
                     }
                     clearRunQueueAndActiveTransfers()
                     setSyncProgress(
@@ -6093,6 +6133,16 @@ class SyncCoordinator(
         deviceLibraryPrepActive = true
         try {
             applyPendingIndexRebuildIfNeeded()
+            _state.value = _state.value.copy(
+                isRunning = true,
+                progressPhase = SyncProgressPhase.INDEXING_LOCAL,
+                activityHeadline = "Indexando arquivos do aparelho…",
+                activityDetail = "Lendo MediaStore (fotos, vídeos, pastas).",
+                lastMessage = "Indexando arquivos do aparelho…",
+                syncProgressPercent = 0,
+                operationProgressPercent = 0,
+            )
+            refreshSyncNotification()
             setSyncProgress(
                 SyncProgressPhase.INDEXING_LOCAL,
                 "Indexando arquivos do aparelho…",
@@ -7318,8 +7368,15 @@ data class SyncSummary(
 )
 
 /** Índice vazio, como depois de zerar, começa pelo aparelho mesmo se a nuvem tinha ficado pendente. */
+internal fun mustFinishDevicePassBeforeCloud(
+    forceDevicePass: Boolean,
+    indexRowCount: Int,
+): Boolean = forceDevicePass || indexRowCount <= 0
+
 internal fun shouldResumeCloudStage(
     resumeFlag: Boolean,
     indexRowCount: Int,
     forceDevicePass: Boolean = false,
-): Boolean = !forceDevicePass && resumeFlag && indexRowCount > 0
+): Boolean = !mustFinishDevicePassBeforeCloud(forceDevicePass, indexRowCount) &&
+    resumeFlag &&
+    indexRowCount > 0

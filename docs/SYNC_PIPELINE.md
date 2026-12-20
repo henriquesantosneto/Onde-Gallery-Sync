@@ -36,7 +36,7 @@ flowchart TD
 
 ### 1. Indexação local (`INDEXING_LOCAL`)
 
-O sync começa pelo que já está no aparelho, antes da validação da nuvem. Se o sync parou depois dessa passagem, a retomada conclui a etapa da nuvem e só então recomeça pelo aparelho. **Zerar índice e recomeçar** sempre para o sync, como o **Parar**, espera esse sync soltar, apaga a retomada da nuvem e indexa os arquivos do aparelho antes de **Preparando sincronismo** e antes de listar a nuvem. A listagem da nuvem continua bloqueada até essa passagem do aparelho terminar. Enquanto essa passagem não termina, a galeria não reindexa o aparelho por baixo. A tela mostra **Indexando arquivos do aparelho…**.
+O sync começa pelo que já está no aparelho, antes da validação da nuvem. Se o sync parou depois dessa passagem, a retomada conclui a etapa da nuvem e só então recomeça pelo aparelho. **Zerar índice e recomeçar** marca o aparelho como primeira etapa antes de parar o sync, como o **Parar**. Enquanto o índice é zerado, nenhum sync novo entra em **Preparando sincronismo** nem lista a nuvem. Depois o índice é apagado e os arquivos do aparelho são indexados. **Preparando sincronismo** só aparece depois dessa passagem. A listagem da nuvem continua bloqueada até ela terminar. Enquanto essa passagem não termina, a galeria não reindexa o aparelho por baixo. A tela mostra **Indexando arquivos do aparelho…**.
 
 - Se a pasta da nuvem mudou, o índice é recriado e em seguida a biblioteca local é indexada de novo.
 - `LocalMediaRepository` varre **imagens e vídeos** via MediaStore.

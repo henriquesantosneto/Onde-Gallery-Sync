@@ -27,5 +27,8 @@ class ResumeCloudStageTest {
                 forceDevicePass = true,
             ),
         )
+        assertTrue(mustFinishDevicePassBeforeCloud(forceDevicePass = true, indexRowCount = 12))
+        assertTrue(mustFinishDevicePassBeforeCloud(forceDevicePass = false, indexRowCount = 0))
+        assertFalse(mustFinishDevicePassBeforeCloud(forceDevicePass = false, indexRowCount = 12))
     }
 }

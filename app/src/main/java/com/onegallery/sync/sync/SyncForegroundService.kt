@@ -89,6 +89,10 @@ class SyncForegroundService : Service() {
     }
 
     private fun ensureSyncRunning(app: OneGalleryApplication) {
+        if (app.syncCoordinator.isIndexResetHold()) {
+            syncJob?.cancel()
+            return
+        }
         if (syncJob?.isActive == true) {
             // Zerar pede um sync novo. O job da nuvem sai, e o próximo começa pelo aparelho.
             if (!app.syncPreferences.forceDevicePassAfterIndexReset) return

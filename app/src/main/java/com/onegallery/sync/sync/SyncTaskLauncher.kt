@@ -116,15 +116,21 @@ class SyncTaskLauncher(
 
     /** Para o que estiver rodando, como o Parar, e só então zera o índice e recomeça pelo aparelho. */
     fun resetSyncIndexAndResync(userInitiated: Boolean = true) {
+        coordinator.beginIndexReset()
         coordinator.requestStop()
         launchManaged {
-            coordinator.awaitStoppedSyncJob()
-            val reset = coordinator.resetSyncIndexForFreshStart(userInitiated = userInitiated)
-            if (reset.isFailure) {
-                coordinator.showResetBlocked(reset.exceptionOrNull()?.message)
-                return@launchManaged
+            try {
+                coordinator.awaitStoppedSyncJob()
+                val reset = coordinator.resetSyncIndexForFreshStart(userInitiated = userInitiated)
+                if (reset.isFailure) {
+                    coordinator.showResetBlocked(reset.exceptionOrNull()?.message)
+                    return@launchManaged
+                }
+                coordinator.endIndexResetHold()
+                awaitSyncOnService(userInitiated)
+            } finally {
+                coordinator.endIndexResetHold()
             }
-            awaitSyncOnService(userInitiated)
         }
     }
 
