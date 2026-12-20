@@ -740,15 +740,15 @@ fun SettingsScreen(
                         modifier = Modifier.weight(1f),
                         enabled = !syncBusy,
                     ) {
-                        Text("Reprocessar toda a galeria")
+                        Text("Checagem completa da galeria")
                     }
                     IconButton(
                         onClick = {
                             settingsInfo = SettingsInfoDialog(
-                                title = "Reprocessar toda a galeria",
-                                body = "O sync normal pula o que já foi lido, inclusive foto sem GPS. " +
-                                    "Esta passada relê data e GPS de cada arquivo e tenta de novo as miniaturas " +
-                                    "que tinham desistido. Pode demorar. Não apaga fotos nem o índice de sincronismo.",
+                                title = "Checagem completa da galeria",
+                                body = "Percorre todos os arquivos e só completa o que ainda falta: data, GPS ou miniatura. " +
+                                    "Foto já conferida, inclusive sem GPS, não é reaberta. " +
+                                    "Não apaga fotos nem o índice de sincronismo.",
                             )
                         },
                     ) {
@@ -1032,12 +1032,12 @@ fun SettingsScreen(
     if (showReprocessConfirm) {
         AlertDialog(
             onDismissRequest = { showReprocessConfirm = false },
-            title = { Text("Reprocessar toda a galeria?") },
+            title = { Text("Checagem completa da galeria?") },
             text = {
                 Text(
-                    "O sync normal pula o que já foi lido, inclusive foto sem GPS. " +
-                        "Esta passada relê data e GPS de cada arquivo e tenta de novo as miniaturas que tinham desistido. " +
-                        "Pode demorar. Não apaga fotos nem o índice de sincronismo.",
+                    "Percorre todos os arquivos e só completa o que ainda falta: data, GPS ou miniatura. " +
+                        "Foto já conferida, inclusive sem GPS, não é reaberta. " +
+                        "Não apaga fotos nem o índice de sincronismo.",
                 )
             },
             confirmButton = {
@@ -1047,7 +1047,7 @@ fun SettingsScreen(
                         syncTasks.reprocessEntireGallery(userInitiated = true)
                     },
                 ) {
-                    Text("Reprocessar")
+                    Text("Conferir")
                 }
             },
             dismissButton = {

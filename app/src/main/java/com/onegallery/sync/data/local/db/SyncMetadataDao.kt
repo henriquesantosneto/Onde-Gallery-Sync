@@ -249,14 +249,6 @@ interface SyncMetadataDao {
     @Query("DELETE FROM sync_metadata")
     suspend fun deleteAll()
 
-    @Query(
-        """
-        UPDATE sync_metadata
-        SET localCaptureTimeProbed = 0, localGpsProbed = 0
-        """,
-    )
-    suspend fun clearMetadataProbeFlags()
-
     @Query("UPDATE sync_metadata SET pendingDeleteTarget = :target WHERE canonicalPath = :canonicalPath")
     suspend fun updatePendingDelete(canonicalPath: String, target: PendingDeleteTarget)
 

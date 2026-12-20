@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.581**, `versionCode` **608**.
+Em `app/build.gradle.kts`: `versionName` **0.8.582**, `versionCode` **609**.
 
 ## SyncCoordinator
 

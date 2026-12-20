@@ -9,7 +9,7 @@ O motor central é `SyncCoordinator` (`app/src/main/java/com/onegallery/sync/syn
 | `runBidirectionalSync(userInitiated)` | Sync completo aparelho ↔ nuvem |
 | `resetSyncIndexForFreshStart` | Zera o índice e o cache; a tela e a notificação mostram **Zerando índice…** com percentual |
 | `indexLocalLibrary()` | Só reindexar MediaStore → Room |
-| `reprocessEntireGallery()` | Passada manual: relê data e GPS de cada arquivo e tenta de novo miniaturas que tinham desistido |
+| `reprocessEntireGallery()` | Checagem manual da galeria inteira. Só completa o que ainda falta |
 | Miniaturas e data de captura | Preview e data de captura mantêm a tela em rodando e a notificação até terminarem |
 | `ensureThumbnailCached(path)` | Uma miniatura (grade, detalhe, prefetch) |
 | `downloadOriginalOnDemand` / `recallOriginalToDevice` | Original completo |

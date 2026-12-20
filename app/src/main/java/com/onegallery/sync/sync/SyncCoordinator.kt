@@ -1843,10 +1843,7 @@ class SyncCoordinator(
         return indexLocalLibraryBody(manageRunningState)
     }
 
-    private suspend fun indexLocalLibraryBody(
-        manageRunningState: Boolean,
-        forceFullMetadataReread: Boolean = false,
-    ): Result<Int> {
+    private suspend fun indexLocalLibraryBody(manageRunningState: Boolean): Result<Int> {
         if (manageRunningState) {
             bindActiveLongTaskJob()
             _state.value = _state.value.copy(
@@ -1880,11 +1877,7 @@ class SyncCoordinator(
             val seenLocalIds = items.map { it.id }.toSet()
             ensureNotCancelled()
             lastLocalLibraryMutated = true
-            val indexPass = applyLocalIndexPass(
-                items,
-                lightMetadataOnly = false,
-                forceFullMetadataReread = forceFullMetadataReread,
-            )
+            val indexPass = applyLocalIndexPass(items, lightMetadataOnly = false)
             val seenPaths = indexPass.seenPaths
             ensureNotCancelled()
             val removedLocal = reconcileMissingLocalItems(seenPaths)
@@ -1991,7 +1984,6 @@ class SyncCoordinator(
     private suspend fun applyLocalIndexPass(
         items: List<LocalMediaItem>,
         lightMetadataOnly: Boolean,
-        forceFullMetadataReread: Boolean = false,
     ): LocalIndexPassResult {
         val existingRows = syncMetadataDao.getAll()
         val existingByCanonical = existingRows.associateBy { it.canonicalPath }
@@ -2073,7 +2065,6 @@ class SyncCoordinator(
                             item = item,
                             existingByCanonical = existingByCanonical,
                             existingByLocalId = existingByLocalId,
-                            forceFullMetadataReread = forceFullMetadataReread,
                         )
                     }
                     if (pendingWork.isNotEmpty()) {
@@ -2123,8 +2114,7 @@ class SyncCoordinator(
                                             rowNeedsThumbnailPrefetch(existing) &&
                                             rowCanBuildThumbnail(existing) &&
                                             hasLocalThumbnailSource(existing)
-                                        if (!forceFullMetadataReread &&
-                                            canSkipPreparedLocalDeviceItem(
+                                        if (canSkipPreparedLocalDeviceItem(
                                                 unchanged = unchanged,
                                                 metadataPrepared = metadataPrepared,
                                                 needsThumbnail = needsThumbnail,
@@ -2139,11 +2129,7 @@ class SyncCoordinator(
                                                 "No aparelho…",
                                             )
                                         }
-                                        if (!forceFullMetadataReread &&
-                                            unchanged &&
-                                            metadataPrepared &&
-                                            existing != null
-                                        ) {
+                                        if (unchanged && metadataPrepared && existing != null) {
                                             generateLocalThumbnailForItem(canonical)
                                             scheduleGalleryDisplayRefreshCoalesced()
                                             return@withPermit
@@ -2158,11 +2144,7 @@ class SyncCoordinator(
                                                 lightMetadataOnly = false,
                                             )
                                         }
-                                        val indexed = completeLocalItemMetadata(
-                                            base,
-                                            item,
-                                            forceFullMetadataReread = forceFullMetadataReread,
-                                        )
+                                        val indexed = completeLocalItemMetadata(base, item)
                                         if (indexed != existing ||
                                             syncMetadataDao.getByCanonicalPath(canonical) == null
                                         ) {
@@ -2956,8 +2938,8 @@ class SyncCoordinator(
     }
 
     /**
-     * Passada manual completa: relê data e GPS de cada arquivo e tenta de novo
-     * as miniaturas que tinham desistido. O sync normal não faz essa volta.
+     * Checagem manual da galeria inteira. Percorre todos os arquivos e só completa
+     * o que ainda falta. Foto já conferida, inclusive sem GPS, não é reaberta.
      */
     suspend fun reprocessEntireGallery(userInitiated: Boolean = true): Result<Int> {
         ensureAutoSyncAllowed(userInitiated)?.let { denied ->
@@ -2974,9 +2956,9 @@ class SyncCoordinator(
                 _state.value = _state.value.copy(
                     isRunning = true,
                     progressPhase = SyncProgressPhase.INDEXING_LOCAL,
-                    activityHeadline = "Reprocessando a galeria…",
-                    activityDetail = "Relendo data, GPS e miniaturas.",
-                    lastMessage = "Reprocessando a galeria…",
+                    activityHeadline = "Conferindo a galeria…",
+                    activityDetail = "Checagem completa. Só o que ainda falta é lido.",
+                    lastMessage = "Conferindo a galeria…",
                     syncProgressPercent = 0,
                     operationProgressPercent = 0,
                     runQueue = emptyList(),
@@ -2984,14 +2966,9 @@ class SyncCoordinator(
                 )
                 val result = runCatching {
                     ensureNotCancelled()
-                    syncMetadataDao.clearMetadataProbeFlags()
-                    val localCount = indexLocalLibraryBody(
-                        manageRunningState = false,
-                        forceFullMetadataReread = true,
-                    ).getOrThrow()
-                    retryGiveUpThumbnailsForGallery()
+                    val localCount = indexLocalLibraryBody(manageRunningState = false).getOrThrow()
                     finishMissingLocalThumbnailsBeforeCloud()
-                    reprocessCloudOnlyMetadata()
+                    checkCloudOnlyGaps()
                     refreshThumbnailCacheStats(force = true)
                     indexPassLocalItemsById = emptyMap()
                     localCount
@@ -3006,7 +2983,7 @@ class SyncCoordinator(
                         activityDetail = "",
                         syncProgressPercent = null,
                         operationProgressPercent = null,
-                        lastMessage = "Galeria reprocessada: $localCount arquivo(s) do aparelho.",
+                        lastMessage = "Checagem concluída: $localCount arquivo(s) do aparelho conferidos.",
                     )
                 }.onFailure { error ->
                     val cancelled = error is CancellationException
@@ -3023,7 +3000,7 @@ class SyncCoordinator(
                         lastMessage = if (cancelled) {
                             cancellationResultMessage()
                         } else {
-                            error.message ?: "Erro ao reprocessar a galeria."
+                            error.message ?: "Erro na checagem da galeria."
                         },
                     )
                     if (cancelled && !userCancelled) {
@@ -3035,34 +3012,37 @@ class SyncCoordinator(
         }
     }
 
-    private suspend fun retryGiveUpThumbnailsForGallery() {
-        val giveUp = syncMetadataDao.getAll().filter { galleryThumbnailService.hasGiveUpThumbnail(it) }
-        if (giveUp.isEmpty()) return
-        giveUp.forEach { row ->
-            ensureNotCancelled()
-            galleryThumbnailService.retryGiveUpThumbnail(row.canonicalPath)
-        }
-    }
-
-    private suspend fun reprocessCloudOnlyMetadata() {
+    private suspend fun checkCloudOnlyGaps() {
         val cloudOnly = syncMetadataDao.getAll().filter { row ->
             row.localMediaId == null && !row.oneDriveItemId.isNullOrBlank()
         }
         if (cloudOnly.isEmpty()) return
         cloudOnly.forEach { row ->
             ensureNotCancelled()
-            val completed = rowWithGps(
-                rowWithCaptureTime(row.copy(localCaptureTimeProbed = false, localGpsProbed = false)),
-                probeCloud = true,
+            val metadataReady = localMetadataAlreadyPrepared(
+                capturedAtSeconds = row.capturedAtSeconds,
+                localCaptureTimeProbed = row.localCaptureTimeProbed,
+                latitude = row.latitude,
+                longitude = row.longitude,
+                localGpsProbed = row.localGpsProbed,
             )
+            val needsThumbnail = rowNeedsThumbnailPrefetch(row) && rowCanBuildThumbnail(row)
+            if (metadataReady && !needsThumbnail) return@forEach
+            val completed = if (metadataReady) {
+                row
+            } else {
+                rowWithGps(rowWithCaptureTime(row), probeCloud = true)
+            }
             if (completed != row) {
                 syncMetadataDao.upsert(completed)
             }
-            generateThumbnailsAlongsideIndex(
-                paths = listOf(row.canonicalPath),
-                localSourcesOnly = false,
-                cloudSourcesOnly = true,
-            )
+            if (needsThumbnail) {
+                generateThumbnailsAlongsideIndex(
+                    paths = listOf(row.canonicalPath),
+                    localSourcesOnly = false,
+                    cloudSourcesOnly = true,
+                )
+            }
         }
     }
 
@@ -5358,11 +5338,9 @@ class SyncCoordinator(
         item: LocalMediaItem,
         existingByCanonical: Map<String, SyncMetadataEntity>,
         existingByLocalId: Map<Long, SyncMetadataEntity>,
-        forceFullMetadataReread: Boolean = false,
     ): Boolean {
         val canonical = SyncPaths.canonicalFromLocal(item)
         if (canonical in userDeletedPaths) return false
-        if (forceFullMetadataReread) return true
         val existingByLocal = existingByLocalId[item.id]
         if (existingByLocal != null && existingByLocal.canonicalPath != canonical) return true
         val existing = existingByCanonical[canonical] ?: existingByLocal ?: return true
@@ -5384,15 +5362,9 @@ class SyncCoordinator(
     private suspend fun completeLocalItemMetadata(
         row: SyncMetadataEntity,
         item: LocalMediaItem,
-        forceFullMetadataReread: Boolean = false,
     ): SyncMetadataEntity {
-        var next = if (forceFullMetadataReread) {
-            row.copy(localCaptureTimeProbed = false, localGpsProbed = false)
-        } else {
-            row
-        }
-        val readCapture = forceFullMetadataReread ||
-            ((next.capturedAtSeconds ?: 0L) <= 0L && !next.localCaptureTimeProbed)
+        var next = row
+        val readCapture = (next.capturedAtSeconds ?: 0L) <= 0L && !next.localCaptureTimeProbed
         if (readCapture) {
             val captured = resolveCaptureTimeForBackfill(next)
                 ?: resolveCaptureTimeForItem(item, next)
@@ -5403,8 +5375,7 @@ class SyncCoordinator(
         } else if ((next.capturedAtSeconds ?: 0L) > 0L && !next.localCaptureTimeProbed) {
             next = next.copy(localCaptureTimeProbed = true)
         }
-        val readGps = forceFullMetadataReread ||
-            ((next.latitude == null || next.longitude == null) && !next.localGpsProbed)
+        val readGps = (next.latitude == null || next.longitude == null) && !next.localGpsProbed
         if (readGps) {
             val located = resolveLocationForBackfill(next, allowCloud = false)
             if (located != null) {

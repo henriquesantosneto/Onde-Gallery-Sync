@@ -377,7 +377,7 @@ fun SyncStatusScreen(
                     enabled = !syncBusy,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    Text("Reprocessar toda a galeria")
+                    Text("Checagem completa da galeria")
                 }
             }
 
@@ -460,12 +460,12 @@ fun SyncStatusScreen(
     if (showReprocessConfirm) {
         AlertDialog(
             onDismissRequest = { showReprocessConfirm = false },
-            title = { Text("Reprocessar toda a galeria?") },
+            title = { Text("Checagem completa da galeria?") },
             text = {
                 Text(
-                    "O sync normal pula o que já foi lido, inclusive foto sem GPS. " +
-                        "Esta passada relê data e GPS de cada arquivo e tenta de novo as miniaturas que tinham desistido. " +
-                        "Pode demorar. Não apaga fotos nem o índice de sincronismo.",
+                    "Percorre todos os arquivos e só completa o que ainda falta: data, GPS ou miniatura. " +
+                        "Foto já conferida, inclusive sem GPS, não é reaberta. " +
+                        "Não apaga fotos nem o índice de sincronismo.",
                 )
             },
             confirmButton = {
@@ -475,7 +475,7 @@ fun SyncStatusScreen(
                         syncTasks.reprocessEntireGallery(userInitiated = true)
                     },
                 ) {
-                    Text("Reprocessar")
+                    Text("Conferir")
                 }
             },
             dismissButton = {
