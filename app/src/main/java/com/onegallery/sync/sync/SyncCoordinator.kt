@@ -33,6 +33,7 @@ import com.onegallery.sync.data.local.db.UserAlbumDao
 import com.onegallery.sync.data.local.db.UserAlbumEntity
 import com.onegallery.sync.data.onedrive.CloudThumbnailStaging
 import com.onegallery.sync.data.onedrive.CloudVideoThumbnailLoader
+import com.onegallery.sync.data.onedrive.GraphRateLimit
 import com.onegallery.sync.data.onedrive.OneDriveRepository
 import com.onegallery.sync.data.onedrive.RemoteDriveFile
 import com.onegallery.sync.data.onedrive.LocalMirrorRepository
@@ -5218,20 +5219,28 @@ class SyncCoordinator(
             if (row.canonicalPath in queued) continue
             if (row.pendingDeleteTarget != PendingDeleteTarget.NONE) continue
             if (row.localMediaId == null) continue
-            if (!com.onegallery.sync.data.dropbox.DropboxApiError.isRateLimitMessage(row.lastError)) continue
+            if (!isCloudRateLimitMessage(row.lastError)) continue
             toUpload.add(row.copy(cloudState = CloudSyncState.PENDING_UPLOAD, lastError = null))
         }
         return runParallelUploads(toUpload)
     }
 
+    private fun isCloudRateLimitMessage(message: String?): Boolean {
+        return com.onegallery.sync.data.dropbox.DropboxApiError.isRateLimitMessage(message) ||
+            GraphRateLimit.isRateLimitMessage(message)
+    }
+
     private suspend fun rewriteDropboxRateLimitErrors() {
         syncMetadataDao.getRowsWithLastError().forEach { row ->
             val message = row.lastError ?: return@forEach
-            if (!com.onegallery.sync.data.dropbox.DropboxApiError.isRateLimitMessage(message)) return@forEach
-            if (message == com.onegallery.sync.data.dropbox.DropboxApiError.RATE_LIMIT_MESSAGE) return@forEach
-            syncMetadataDao.upsert(
-                row.copy(lastError = com.onegallery.sync.data.dropbox.DropboxApiError.RATE_LIMIT_MESSAGE),
-            )
+            val friendly = when {
+                com.onegallery.sync.data.dropbox.DropboxApiError.isRateLimitMessage(message) ->
+                    com.onegallery.sync.data.dropbox.DropboxApiError.RATE_LIMIT_MESSAGE
+                GraphRateLimit.isRateLimitMessage(message) -> GraphRateLimit.MESSAGE
+                else -> return@forEach
+            }
+            if (message == friendly) return@forEach
+            syncMetadataDao.upsert(row.copy(lastError = friendly))
         }
     }
 

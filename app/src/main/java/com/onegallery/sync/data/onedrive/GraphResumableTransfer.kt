@@ -111,6 +111,7 @@ class GraphResumableTransfer(
                             uploadUrl = session.uploadUrl
                             nextStart = 0L
                         }
+                        429 -> throw IOException(GraphRateLimit.MESSAGE)
                         else -> throw IOException("Upload falhou: HTTP ${response.code} ${response.message}")
                     }
                 }
@@ -139,7 +140,10 @@ class GraphResumableTransfer(
             .build()
         inFlightCalls.execute(httpClient, request).use { response ->
             if (!response.isSuccessful && response.code != 206) {
-                throw IOException("Download parcial falhou: HTTP ${response.code} ${response.message}")
+                throw IOException(
+                    if (response.code == 429) GraphRateLimit.MESSAGE
+                    else "Download parcial falhou: HTTP ${response.code} ${response.message}",
+                )
             }
             val body = response.body ?: throw IllegalStateException("Corpo vazio no download parcial")
             val totalFromHeader = parseTotalFromContentRange(response.header("Content-Range"))
@@ -201,7 +205,10 @@ class GraphResumableTransfer(
             val httpResponse = inFlightCalls.execute(httpClient, requestBuilder.get().build())
             httpResponse.use { response ->
                 if (!response.isSuccessful && response.code != 206) {
-                    throw IOException("Download falhou: HTTP ${response.code} ${response.message}")
+                    throw IOException(
+                        if (response.code == 429) GraphRateLimit.MESSAGE
+                        else "Download falhou: HTTP ${response.code} ${response.message}",
+                    )
                 }
                 val body = response.body ?: throw IllegalStateException("Corpo vazio no download")
                 FileOutputStream(partFile, downloaded > 0L).use { out ->

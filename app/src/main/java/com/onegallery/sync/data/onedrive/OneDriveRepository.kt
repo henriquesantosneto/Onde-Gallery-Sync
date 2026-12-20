@@ -98,6 +98,28 @@ class OneDriveRepository(
                     inFlightCalls.untrack(call)
                 }
             }
+            .addInterceptor { chain ->
+                var attempt = 0
+                var response = chain.proceed(chain.request())
+                while (response.code == 429 && attempt < GraphRateLimit.MAX_RETRIES) {
+                    val call = chain.call()
+                    val waitSeconds = GraphRateLimit.waitSeconds(response.header("Retry-After"), attempt)
+                    response.close()
+                    attempt++
+                    val deadline = System.currentTimeMillis() + waitSeconds * 1000L
+                    while (System.currentTimeMillis() < deadline) {
+                        if (call.isCanceled()) {
+                            throw CancellationException("Sincronismo cancelado.")
+                        }
+                        Thread.sleep(200L)
+                    }
+                    if (call.isCanceled()) {
+                        throw CancellationException("Sincronismo cancelado.")
+                    }
+                    response = chain.proceed(chain.request())
+                }
+                response
+            }
             .addInterceptor(logging)
             .build()
     }
@@ -1178,7 +1200,7 @@ class OneDriveRepository(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
-            Result.failure(error)
+            Result.failure(GraphRateLimit.friendlyError(error))
         }
     }
 

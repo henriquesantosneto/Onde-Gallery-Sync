@@ -51,6 +51,7 @@ Implementação em `OneDriveRepository`:
 ### HTTP
 
 - Cliente OkHttp dedicado com timeouts (connect 30 s, read/write 90 s, call 120 s) para não bloquear slots paralelos indefinidamente.
+- Se o OneDrive responder HTTP 429, o app espera o `Retry-After` (até 20 s) e tenta de novo, até 6 vezes. A tela mostra “O OneDrive pediu para esperar antes de continuar.” Um aviso antigo com HTTP 429 é reescrito no próximo sync e o arquivo volta para a fila de envio.
 
 ## Modo SAF (`ONEDRIVE_FOLDER`)
 
