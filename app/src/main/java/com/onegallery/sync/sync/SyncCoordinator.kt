@@ -1623,18 +1623,7 @@ class SyncCoordinator(
      * para a galeria montar spill/sessão antes do usuário tocar em Sincronizar.
      */
     fun warmLocalIndexIfEmpty() {
-        val scope = backgroundScope ?: return
-        scope.launch(Dispatchers.IO) {
-            if (!syncPreferences.hasCompletedSetup) return@launch
-            if (_state.value.isRunning) return@launch
-            if (syncMetadataDao.countAll() > 0) return@launch
-            if (!longTaskMutex.tryLock()) return@launch
-            try {
-                indexLocalLibrary(manageRunningState = false, userInitiated = false)
-            } finally {
-                longTaskMutex.unlock()
-            }
-        }
+        // A passagem visível do aparelho é a primeira etapa do sync.
     }
 
     /** Estilo galeria: só os álbuns afetados, após miniatura local gravada (lote curto). */
@@ -2407,7 +2396,7 @@ class SyncCoordinator(
                 scheduleGalleryDisplayRefreshCoalesced()
             }
         } finally {
-            if (publishQueue) clearRunQueueAndActiveTransfers()
+            if (publishQueue && !deviceLibraryPrepActive) clearRunQueueAndActiveTransfers()
         }
         return LocalIndexPassResult(
             seenPaths = seenPaths,
@@ -2617,6 +2606,9 @@ class SyncCoordinator(
                     val localLibraryMutated = prepareDeviceLibraryBeforeCloudValidation()
                     syncPreferences.forceDevicePassAfterIndexReset = false
                     syncPreferences.resumeLocalLibraryMutated = localLibraryMutated
+                    if (_state.value.progressPhase != SyncProgressPhase.INDEXING_LOCAL) {
+                        prepareDeviceLibraryBeforeCloudValidation()
+                    }
                     clearRunQueueAndActiveTransfers()
                     setSyncProgress(
                         SyncProgressPhase.PREPARING,
