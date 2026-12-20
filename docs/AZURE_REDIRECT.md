@@ -2,7 +2,7 @@
 
 ## Valores do APK GitHub (`OneGallerySync-debug.apk`)
 
-Cada build calcula hash e URI a partir do **keystore de debug** usado na compilação (Gradle → manifest + MSAL). Abra o app **0.5.4+** → **Conectar nuvem** → **OneDrive** e copie o card **“Registre no Azure”** — é a fonte da verdade do APK instalado.
+Cada build calcula hash e URI a partir do **keystore de debug** usado na compilação (Gradle → manifest + MSAL). O hash desta build de CI está abaixo. No app, o card **“Registre no Azure”** aparece em **Conectar nuvem** → **OneDrive** quando falta configuração ou a assinatura não confere.
 
 Build deste repositório (CI / keystore debug padrão do ambiente):
 

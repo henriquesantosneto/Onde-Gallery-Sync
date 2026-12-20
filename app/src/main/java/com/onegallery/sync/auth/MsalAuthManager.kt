@@ -30,6 +30,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 
 data class AuthState(
     val isSignedIn: Boolean = false,
@@ -276,14 +277,14 @@ class MsalAuthManager(
         if (activity.isFinishing || activity.isDestroyed) {
             return Result.failure(IllegalStateException("Tela indisponível — abra o login de novo."))
         }
-        signOut()
+        withTimeoutOrNull(MSAL_SIGNOUT_BEFORE_LOGIN_MS) { signOut() }
         var lastFailure: Result<Unit>? = null
         for (attemptScopes in signInScopeAttempts) {
             var result = acquireTokenInteractive(activity, msal, attemptScopes)
             if (result.isSuccess) return result
             val msg = result.exceptionOrNull()?.message?.lowercase().orEmpty()
             if (msg.contains("does not match")) {
-                signOut()
+                withTimeoutOrNull(MSAL_SIGNOUT_BEFORE_LOGIN_MS) { signOut() }
                 result = acquireTokenInteractive(activity, msal, attemptScopes)
                 if (result.isSuccess) return result
             }
@@ -536,6 +537,7 @@ class MsalAuthManager(
         const val TOKEN_RENEW_SKEW_MS = 120_000L
         const val TOKEN_REUSE_WITHOUT_EXP_MS = 10 * 60 * 1000L
         const val MSAL_CALLBACK_TIMEOUT_MS = 45_000L
+        const val MSAL_SIGNOUT_BEFORE_LOGIN_MS = 4_000L
     }
 }
 

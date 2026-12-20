@@ -54,7 +54,6 @@ fun SignInGate(
     onClientConfigured: () -> Unit,
     onBack: () -> Unit,
     onSignedIn: () -> Unit,
-    renewSavedSession: Boolean = true,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -73,14 +72,9 @@ fun SignInGate(
     val embedded = MsalBuiltInConfig.isEmbeddedClientConfigured()
     val authState by authManager.state.collectAsStateWithLifecycle()
 
-    LaunchedEffect(embedded, renewSavedSession) {
+    LaunchedEffect(embedded) {
         if (embedded) {
             authManager.initialize()
-            if (renewSavedSession) {
-                authManager.ensureGraphSession().onFailure { failure ->
-                    localError = failure.message
-                }
-            }
         }
     }
 
@@ -101,8 +95,7 @@ fun SignInGate(
             modifier = Modifier.padding(top = 4.dp, bottom = 12.dp),
         )
         Text(
-            "Igual ES File Explorer: entre com sua conta Microsoft. " +
-                "Em seguida você navega e escolhe a pasta do OneDrive para a galeria.",
+            "Entre com sua conta Microsoft. Em seguida você escolhe a pasta do OneDrive.",
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.padding(bottom = 16.dp),
         )
@@ -117,53 +110,55 @@ fun SignInGate(
                 Text("Informar Client ID")
             }
         }
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
-            colors = androidx.compose.material3.CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
-            ),
-        ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                Text("Registre no Azure (deste APK)", style = MaterialTheme.typography.labelLarge)
-                Text("Pacote: $packageName", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
-                Text(
-                    "Hash (tile Android): ${signatureHash ?: buildHash.ifBlank { "—" }}",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
-                Text(
-                    "URI (Mobile/desktop — cole exatamente):",
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(top = 8.dp),
-                )
-                Text(
-                    redirect,
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.padding(top = 2.dp),
-                )
-                if (signatureMismatch) {
+        if (needsClientId || signatureMismatch || msalConfigurationError != null) {
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+                colors = androidx.compose.material3.CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                ),
+            ) {
+                Column(modifier = Modifier.padding(12.dp)) {
+                    Text("Registre no Azure (deste APK)", style = MaterialTheme.typography.labelLarge)
+                    Text("Pacote: $packageName", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                     Text(
-                        "A assinatura deste aparelho não bate com a build esperada. " +
-                            "Use a URI acima no Azure (não a de outro APK ou versão antiga).",
-                        color = MaterialTheme.colorScheme.error,
+                        "Hash (tile Android): ${signatureHash ?: buildHash.ifBlank { "—" }}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                    Text(
+                        "URI (Mobile/desktop — cole exatamente):",
                         style = MaterialTheme.typography.labelSmall,
                         modifier = Modifier.padding(top = 8.dp),
                     )
+                    Text(
+                        redirect,
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(top = 2.dp),
+                    )
+                    if (signatureMismatch) {
+                        Text(
+                            "A assinatura deste aparelho não bate com a build esperada. " +
+                                "Use a URI acima no Azure (não a de outro APK ou versão antiga).",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(top = 8.dp),
+                        )
+                    }
+                    Text(
+                        "Escopos pedidos: ${authManager.requestedScopesLabel}",
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                    Text(
+                        "Azure: Graph delegadas User.Read + Files.ReadWrite; cliente público = Sim. " +
+                            "Files.ReadWrite ≠ Files.ReadWrite.All.",
+                        style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
-                Text(
-                    "Escopos pedidos: ${authManager.requestedScopesLabel}",
-                    style = MaterialTheme.typography.bodySmall,
-                    fontFamily = FontFamily.Monospace,
-                    modifier = Modifier.padding(top = 6.dp),
-                )
-                Text(
-                    "Azure: Graph delegadas User.Read + Files.ReadWrite; cliente público = Sim. " +
-                        "Files.ReadWrite ≠ Files.ReadWrite.All.",
-                    style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(top = 4.dp),
-                )
             }
         }
         if (needsClientId && showDevClientId) {
@@ -249,7 +244,10 @@ fun SignInGate(
             enabled = !busy && (!needsClientId || clientId.isNotBlank() || authManager.savedClientId().isNotBlank()),
             modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         ) {
-            Text(stringResource(R.string.auth_sign_in))
+            Text(
+                if (busy) "Abrindo a entrada da Microsoft…"
+                else stringResource(R.string.auth_sign_in),
+            )
         }
         TextButton(
             onClick = {

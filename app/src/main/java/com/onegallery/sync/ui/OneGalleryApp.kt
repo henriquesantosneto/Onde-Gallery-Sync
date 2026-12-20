@@ -214,8 +214,9 @@ fun OneGalleryApp(
         setupDone = syncPreferences.hasCompletedSetup
     }
 
-    LaunchedEffect(setupDone, syncPreferences.syncMode) {
+    LaunchedEffect(setupDone, syncPreferences.syncMode, cloudSetupStep) {
         if (!setupDone || syncPreferences.syncMode != SyncMode.ONEDRIVE_GRAPH) return@LaunchedEffect
+        if (cloudSetupStep != CloudSetupStep.Hidden) return@LaunchedEffect
         authManager.ensureGraphSession()
     }
 
@@ -359,7 +360,6 @@ fun OneGalleryApp(
         SignInGate(
             authManager = authManager,
             msalConfigurationError = null,
-            renewSavedSession = !forceMicrosoftSignIn,
             onClientConfigured = {
                 scope.launch {
                     authManager.initialize().onSuccess {

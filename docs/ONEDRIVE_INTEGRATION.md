@@ -18,7 +18,7 @@
 - **MSAL** (`auth/MsalAuthManager.kt`), scopes Graph para arquivos.
 - Client ID em build: `msal.properties` → `BuildConfig` (ver [BUILTIN_MSAL.md](BUILTIN_MSAL.md)).
 - Redirect: `msauth://…` + `BrowserTabActivity` no manifest.
-- A conta salva é reaproveitada e o token silencioso roda fora da tela principal. Sem token, o login abre na hora. Se a Microsoft não responder em 45 s, o login permanece para entrar de novo.
+- A conta salva é reaproveitada e o token silencioso roda fora da tela principal. Sem token, o login abre na hora. **Entrar com Microsoft** abre a entrada da conta.
 
 ### Pasta de sync
 
