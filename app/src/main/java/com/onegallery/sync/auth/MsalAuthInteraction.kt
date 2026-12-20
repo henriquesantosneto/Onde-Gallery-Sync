@@ -15,9 +15,6 @@ object MsalAuthInteraction {
             msg.contains("invalid_grant") ||
             msg.contains("no refresh token") ||
             msg.contains("nenhuma conta microsoft") ||
-            msg.contains("msal não inicializado") ||
-            msg.contains("não renovou a sessão") ||
-            msg.contains("não concluiu a preparação") ||
-            msg.contains("não concluiu a saída")
+            msg.contains("msal não inicializado")
     }
 }

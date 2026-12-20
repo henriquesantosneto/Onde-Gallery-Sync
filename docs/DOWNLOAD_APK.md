@@ -6,7 +6,7 @@ O agent roda `./scripts/ship-apk.sh` e publica no **GitHub Releases**. O link se
 
 `https://github.com/henriquesantosneto/Onde-Gallery-Sync/releases/download/v{VERSÃO}-debug/OneGallerySync-debug.apk`
 
-Versão atual em `app/build.gradle.kts`: **0.8.577**. O APK publicado é o **0.8.577**.
+Versão atual em `app/build.gradle.kts`: **0.8.578**. O APK publicado é o **0.8.577**.
 
 https://github.com/henriquesantosneto/Onde-Gallery-Sync/releases/download/v0.8.577-debug/OneGallerySync-debug.apk
 

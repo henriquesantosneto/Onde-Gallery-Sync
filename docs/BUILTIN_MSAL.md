@@ -4,7 +4,7 @@ Quem **usa** o APK **não** cria Azure. Quem **compila** o APK registra o app **
 
 ## Para quem usa o app
 
-1. Toque **Conectar nuvem**, escolha **OneDrive** e toque **Entrar com Microsoft**. A tela pede só a conta. O card do Azure aparece quando o APK precisa de configuração ou a assinatura não confere.
+1. Toque **Conectar nuvem**, escolha **OneDrive** e toque **Entrar com Microsoft**. Depois da conta, a lista de pastas abre. O card do Azure aparece quando o APK precisa de configuração ou a assinatura não confere.
 2. Entre com sua conta pessoal Microsoft.
 3. Navegue nas pastas na nuvem e escolha onde sincronizar.
 

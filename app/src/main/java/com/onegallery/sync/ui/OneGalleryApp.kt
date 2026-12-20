@@ -190,7 +190,6 @@ fun OneGalleryApp(
         mutableStateOf(CloudSetupStep.Browse.ordinal)
     }
     var cloudSetupReturnsToChooser by rememberSaveable { mutableStateOf(false) }
-    var forceMicrosoftSignIn by rememberSaveable { mutableStateOf(false) }
     val cloudSetupStep = CloudSetupStep.entries[
         cloudSetupStepOrdinal.coerceIn(CloudSetupStep.entries.indices)
     ]
@@ -214,9 +213,8 @@ fun OneGalleryApp(
         setupDone = syncPreferences.hasCompletedSetup
     }
 
-    LaunchedEffect(setupDone, syncPreferences.syncMode, cloudSetupStep) {
+    LaunchedEffect(setupDone, syncPreferences.syncMode) {
         if (!setupDone || syncPreferences.syncMode != SyncMode.ONEDRIVE_GRAPH) return@LaunchedEffect
-        if (cloudSetupStep != CloudSetupStep.Hidden) return@LaunchedEffect
         authManager.ensureGraphSession()
     }
 
@@ -227,8 +225,8 @@ fun OneGalleryApp(
         }
     }
 
-    LaunchedEffect(authState.accessToken, cloudSetupStep, setupDone, forceMicrosoftSignIn) {
-        if (cloudSetupStep != CloudSetupStep.SignIn || authState.accessToken.isNullOrBlank() || forceMicrosoftSignIn) {
+    LaunchedEffect(authState.isSignedIn, cloudSetupStep, setupDone) {
+        if (cloudSetupStep != CloudSetupStep.SignIn || !authState.isSignedIn) {
             return@LaunchedEffect
         }
         val next = CloudSetupStep.entries[
@@ -257,14 +255,7 @@ fun OneGalleryApp(
 
     fun openCloudFolderPicker() {
         postSignInStepOrdinal = CloudSetupStep.Browse.ordinal
-        forceMicrosoftSignIn = false
-        setCloudSetupStep(
-            if (!authState.accessToken.isNullOrBlank()) {
-                CloudSetupStep.Browse
-            } else {
-                CloudSetupStep.SignIn
-            },
-        )
+        setCloudSetupStep(CloudSetupStep.SignIn)
     }
 
     LaunchedEffect(Unit) {
@@ -346,7 +337,6 @@ fun OneGalleryApp(
                 syncTasks.connectGraphSyncFolderAndSync(itemId, path, label, userInitiated = true)
             },
             onNeedSignIn = {
-                forceMicrosoftSignIn = true
                 postSignInStepOrdinal = CloudSetupStep.Browse.ordinal
                 setCloudSetupStep(CloudSetupStep.SignIn)
             },
@@ -363,18 +353,14 @@ fun OneGalleryApp(
             onClientConfigured = {
                 scope.launch {
                     authManager.initialize().onSuccess {
-                        if (!authManager.state.value.accessToken.isNullOrBlank()) {
-                            forceMicrosoftSignIn = false
+                        if (authState.isSignedIn) {
                             setCloudSetupStep(CloudSetupStep.Browse)
                         }
                     }
                 }
             },
             onBack = { leaveProviderSetup() },
-            onSignedIn = {
-                forceMicrosoftSignIn = false
-                setCloudSetupStep(CloudSetupStep.Browse)
-            },
+            onSignedIn = { setCloudSetupStep(CloudSetupStep.Browse) },
         )
         return
     }
