@@ -2263,26 +2263,19 @@ class SyncCoordinator(
                 val slots = syncPreferences.thumbnailParallelism.coerceIn(1, PARALLEL_THUMBNAILS)
                 val semaphore = Semaphore(slots)
                 val finished = AtomicInteger(0)
-                if (publishQueue) {
-                    val pendingWork = items.filter { item ->
-                        localDeviceItemNeedsIndexWork(
-                            item = item,
-                            existingByCanonical = existingByCanonical,
-                            existingByLocalId = existingByLocalId,
-                        )
-                    }
-                    if (pendingWork.isNotEmpty()) {
-                        publishProcessingQueue(
-                            pendingWork.map { item ->
-                                SyncQueueDisplayRow(
-                                    canonicalPath = SyncPaths.canonicalFromLocal(item),
-                                    displayName = item.displayName,
-                                    statusLabel = "No aparelho…",
-                                )
-                            },
-                            pendingWork.size,
-                        )
-                    }
+                if (publishQueue && items.isNotEmpty()) {
+                    // A fila mostra os arquivos do aparelho mesmo quando o índice já está pronto.
+                    // Sem isso a passagem local some e a tela abre direto em Preparando sincronismo.
+                    publishProcessingQueue(
+                        items.map { item ->
+                            SyncQueueDisplayRow(
+                                canonicalPath = SyncPaths.canonicalFromLocal(item),
+                                displayName = item.displayName,
+                                statusLabel = "No aparelho…",
+                            )
+                        },
+                        items.size,
+                    )
                 }
                 withContext(Dispatchers.IO) {
                     supervisorScope {
@@ -2597,6 +2590,7 @@ class SyncCoordinator(
                         resumeFlag = syncPreferences.resumeCloudAfterLocalPrep,
                         indexRowCount = indexRows,
                         forceDevicePass = forceDevicePass,
+                        userInitiated = userInitiated,
                     )
                     if (!resumeCloud) {
                         syncPreferences.resumeCloudAfterLocalPrep = false
@@ -5634,30 +5628,6 @@ class SyncCoordinator(
             existing.localSizeBytes == item.sizeBytes
     }
 
-    private fun localDeviceItemNeedsIndexWork(
-        item: LocalMediaItem,
-        existingByCanonical: Map<String, SyncMetadataEntity>,
-        existingByLocalId: Map<Long, SyncMetadataEntity>,
-    ): Boolean {
-        val canonical = SyncPaths.canonicalFromLocal(item)
-        if (canonical in userDeletedPaths) return false
-        val existingByLocal = existingByLocalId[item.id]
-        if (existingByLocal != null && existingByLocal.canonicalPath != canonical) return true
-        val existing = existingByCanonical[canonical] ?: existingByLocal ?: return true
-        val unchanged = isLocalIndexRowUnchanged(existing, item, canonical)
-        val metadataPrepared = localMetadataAlreadyPrepared(
-            capturedAtSeconds = existing.capturedAtSeconds,
-            localCaptureTimeProbed = existing.localCaptureTimeProbed,
-            latitude = existing.latitude,
-            longitude = existing.longitude,
-            localGpsProbed = existing.localGpsProbed,
-        )
-        val needsThumbnail = rowNeedsThumbnailPrefetch(existing) &&
-            rowCanBuildThumbnail(existing) &&
-            hasLocalThumbnailSource(existing)
-        return !canSkipPreparedLocalDeviceItem(unchanged, metadataPrepared, needsThumbnail)
-    }
-
     /** Lê data e GPS deste arquivo agora, antes da miniatura e antes de liberar o item. */
     private suspend fun completeLocalItemMetadata(
         row: SyncMetadataEntity,
@@ -7380,6 +7350,8 @@ internal fun shouldResumeCloudStage(
     resumeFlag: Boolean,
     indexRowCount: Int,
     forceDevicePass: Boolean = false,
-): Boolean = !mustFinishDevicePassBeforeCloud(forceDevicePass, indexRowCount) &&
+    userInitiated: Boolean = false,
+): Boolean = !userInitiated &&
+    !mustFinishDevicePassBeforeCloud(forceDevicePass, indexRowCount) &&
     resumeFlag &&
     indexRowCount > 0

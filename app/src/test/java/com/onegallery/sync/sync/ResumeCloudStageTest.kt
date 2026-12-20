@@ -16,6 +16,13 @@ class ResumeCloudStageTest {
     fun interruptedCloudListing_resumesOnlyWhenTheIndexStillHasRows() {
         assertTrue(shouldResumeCloudStage(resumeFlag = true, indexRowCount = 12))
         assertFalse(shouldResumeCloudStage(resumeFlag = false, indexRowCount = 12))
+        assertFalse(
+            shouldResumeCloudStage(
+                resumeFlag = true,
+                indexRowCount = 12,
+                userInitiated = true,
+            ),
+        )
     }
 
     @Test
