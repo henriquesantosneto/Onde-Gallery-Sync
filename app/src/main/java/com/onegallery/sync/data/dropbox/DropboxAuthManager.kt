@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import java.util.concurrent.TimeUnit
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -28,7 +29,12 @@ class DropboxAuthManager(
     private val store: DropboxAuthStore,
 ) {
     private val appContext = context.applicationContext
-    private val http = OkHttpClient()
+    private val http = OkHttpClient.Builder()
+        .connectTimeout(30, TimeUnit.SECONDS)
+        .readTimeout(30, TimeUnit.SECONDS)
+        .writeTimeout(30, TimeUnit.SECONDS)
+        .callTimeout(45, TimeUnit.SECONDS)
+        .build()
     private val _state = MutableStateFlow(
         DropboxAuthState(
             signedIn = store.isSignedIn(),
@@ -56,7 +62,11 @@ class DropboxAuthManager(
             .appendQueryParameter("scope", DropboxAppConfig.SCOPES)
             .build()
         val intent = Intent(Intent.ACTION_VIEW, url).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return runCatching { appContext.startActivity(intent) }
+        return runCatching { appContext.startActivity(intent) }.onFailure { failure ->
+            _state.value = _state.value.copy(
+                lastError = failure.message ?: "Não foi possível abrir a entrada do Dropbox.",
+            )
+        }
     }
 
     suspend fun handleRedirect(uri: Uri?): Boolean {

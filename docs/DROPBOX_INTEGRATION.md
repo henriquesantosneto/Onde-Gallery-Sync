@@ -4,7 +4,7 @@ O Dropbox usa o mesmo motor da galeria: índice Room, miniaturas, recall do orig
 
 ## Conta e pasta
 
-- Login OAuth com PKCE. O redirect cadastrado no app Dropbox é `onegallery://dropbox-auth`.
+- Login OAuth com PKCE. O redirect cadastrado no app Dropbox é `onegallery://dropbox-auth`. A troca do código e a renovação do token têm limite de tempo. Se a sessão não abrir a lista de pastas, a tela mostra o erro e pede para entrar de novo.
 - A chave pública entra no APK por `DROPBOX_APP_KEY` (`dropbox.properties`, `local.properties` ou variável de ambiente). Sem a chave, a tela de entrada avisa e o login não abre.
 - No console do Dropbox: acesso com escopos, cliente público ligado, e as permissões `account_info.read`, `files.metadata.read`, `files.content.read` e `files.content.write`.
 - App novo começa em desenvolvimento. Enquanto isso, só a conta que criou o app entra. Em **Settings → Development users**, **Enable additional users** libera até 500 contas. Com 50 contas ligadas, o Dropbox dá duas semanas para aprovar produção; depois disso, contas novas param de entrar até a aprovação.

@@ -32,6 +32,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import com.onegallery.sync.auth.MsalAuthInteraction
 import com.onegallery.sync.data.onedrive.OneDriveBrowseEntry
 import com.onegallery.sync.data.onedrive.OneDriveRepository
 import com.onegallery.sync.ui.theme.ZeroScaffoldContentInsets
@@ -50,6 +51,7 @@ private data class FolderCrumb(
 fun OneDriveCloudBrowserScreen(
     oneDriveRepository: OneDriveRepository,
     onFolderSelected: (itemId: String, drivePath: String, label: String) -> Unit,
+    onNeedSignIn: () -> Unit,
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -72,6 +74,9 @@ fun OneDriveCloudBrowserScreen(
                 }
                 .onFailure {
                     error = it.message ?: "Faça login Microsoft primeiro"
+                    if (MsalAuthInteraction.needsInteractiveSignIn(it)) {
+                        onNeedSignIn()
+                    }
                 }
         }.onFailure {
             error = it.message ?: "Erro ao abrir OneDrive"
@@ -85,7 +90,12 @@ fun OneDriveCloudBrowserScreen(
         error = null
         oneDriveRepository.listBrowseChildren(folderId)
             .onSuccess { folders = it }
-            .onFailure { error = it.message ?: "Falha ao listar pastas" }
+            .onFailure {
+                error = it.message ?: "Falha ao listar pastas"
+                if (MsalAuthInteraction.needsInteractiveSignIn(it)) {
+                    onNeedSignIn()
+                }
+            }
         loading = false
     }
 

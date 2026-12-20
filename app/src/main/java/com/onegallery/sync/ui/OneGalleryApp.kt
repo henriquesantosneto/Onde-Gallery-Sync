@@ -253,7 +253,13 @@ fun OneGalleryApp(
 
     fun openCloudFolderPicker() {
         postSignInStepOrdinal = CloudSetupStep.Browse.ordinal
-        setCloudSetupStep(CloudSetupStep.SignIn)
+        setCloudSetupStep(
+            if (authState.isSignedIn) {
+                CloudSetupStep.Browse
+            } else {
+                CloudSetupStep.SignIn
+            },
+        )
     }
 
     LaunchedEffect(Unit) {
@@ -305,6 +311,7 @@ fun OneGalleryApp(
                 setupDone = true
                 syncTasks.connectDropboxSyncFolderAndSync(path, label, userInitiated = true)
             },
+            onNeedSignIn = { setCloudSetupStep(CloudSetupStep.DropboxSignIn) },
             onBack = { leaveProviderSetup() },
         )
         return
@@ -332,6 +339,10 @@ fun OneGalleryApp(
                 setCloudSetupStep(CloudSetupStep.Hidden)
                 setupDone = true
                 syncTasks.connectGraphSyncFolderAndSync(itemId, path, label, userInitiated = true)
+            },
+            onNeedSignIn = {
+                postSignInStepOrdinal = CloudSetupStep.Browse.ordinal
+                setCloudSetupStep(CloudSetupStep.SignIn)
             },
             onBack = { leaveProviderSetup() },
         )

@@ -73,8 +73,9 @@ Implementação em `OneDriveRepository`:
 ```mermaid
 flowchart TD
     W[WelcomeScreen] --> C[CloudConnectionScreen]
-    C -->|OneDrive| S[SignInGate]
-    S --> B[OneDriveCloudBrowserScreen]
+    C -->|OneDrive, sem conta| S[SignInGate]
+    C -->|OneDrive, conta salva| B[OneDriveCloudBrowserScreen]
+    S --> B
     B --> G[connectGraphSyncFolder + sync]
     C -->|Dropbox| D[DropboxSignInGate]
     D --> DB[DropboxCloudBrowserScreen]

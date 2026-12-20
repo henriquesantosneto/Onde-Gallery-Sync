@@ -50,6 +50,7 @@ private data class DropboxCrumb(val path: String, val name: String)
 fun DropboxCloudBrowserScreen(
     dropboxRepository: DropboxRepository,
     onFolderSelected: (path: String, label: String) -> Unit,
+    onNeedSignIn: () -> Unit,
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -76,7 +77,11 @@ fun DropboxCloudBrowserScreen(
                 }
                 .onFailure { failure ->
                     if (generation == loadGeneration) {
-                        error = failure.message ?: "Não foi possível abrir esta pasta."
+                        val message = failure.message ?: "Não foi possível abrir esta pasta."
+                        error = message
+                        if (message.contains("Entre no Dropbox", ignoreCase = true)) {
+                            onNeedSignIn()
+                        }
                     }
                 }
             if (generation == loadGeneration) loading = false
