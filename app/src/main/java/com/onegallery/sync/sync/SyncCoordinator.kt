@@ -2228,7 +2228,7 @@ class SyncCoordinator(
                 if (!oneDriveRepository.isSyncRootConfigured()) {
                     return Result.failure(IllegalStateException("Escolha uma pasta no OneDrive (explorador na nuvem) em Ajustes."))
                 }
-                ensureGraphSessionOnMain().getOrElse {
+                ensureCloudSession().getOrElse {
                     val message = if (com.onegallery.sync.auth.MsalAuthInteraction.needsInteractiveSignIn(it)) {
                         "Login Microsoft necessário — abrindo tela de entrada… " +
                             "Se não abrir, use Ajustes → Entrar com Microsoft."
@@ -2963,10 +2963,11 @@ class SyncCoordinator(
     }
 
 
-    private suspend fun ensureGraphSessionOnMain(): Result<Unit> {
+    /** Sessão da nuvem fora da thread principal, para o preparando não ficar preso. */
+    private suspend fun ensureCloudSession(): Result<Unit> {
         if (usesDropbox()) return dropboxRepository.ensureSession()
         if (syncPreferences.syncMode != SyncMode.ONEDRIVE_GRAPH) return Result.success(Unit)
-        return withContext(Dispatchers.Main.immediate) {
+        return withContext(Dispatchers.IO) {
             oneDriveRepository.ensureGraphSession()
         }
     }
@@ -3028,7 +3029,7 @@ class SyncCoordinator(
     /** Baixa da nuvem (se preciso); importação na galeria roda em segundo plano. */
     suspend fun recallOriginalToDevice(canonicalPath: String): Result<File> {
         return withContext(Dispatchers.IO) {
-            ensureGraphSessionOnMain().getOrElse { return@withContext Result.failure(it) }
+            ensureCloudSession().getOrElse { return@withContext Result.failure(it) }
             val mutex = onDemandOriginalMutexes.getOrPut(canonicalPath) { Mutex() }
             mutex.withLock {
                 try {

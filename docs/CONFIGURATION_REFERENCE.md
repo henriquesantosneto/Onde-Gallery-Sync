@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.570**, `versionCode` **597**.
+Em `app/build.gradle.kts`: `versionName` **0.8.571**, `versionCode` **598**.
 
 ## SyncCoordinator
 
@@ -22,6 +22,7 @@ Em `app/build.gradle.kts`: `versionName` **0.8.570**, `versionCode` **597**.
 | `RUN_QUEUE_UI_COALESCE_MS` | 250 | Janela fixa para tirar da fila os itens já concluídos. Um item seguinte não reinicia a espera |
 | `PARALLEL_UPLOADS` | 5 | Envios simultâneos |
 | `UPLOAD_SINGLE_FILE_TIMEOUT_MS` | 45 min | Tempo máximo de um envio |
+| `MSAL_CALLBACK_TIMEOUT_MS` | 90 s | Preparação e renovação da sessão Microsoft. Sem resposta, o preparando termina com erro. |
 | `PARALLEL_THUMBNAILS` | 8 | Teto da fila de miniaturas fora da galeria |
 | `PARALLEL_THUMBNAILS_FOREGROUND_IDLE` | 6 | Miniaturas com o app aberto, se o modo econômico estiver ativo |
 | `thumbnailParallelism` | 4 | Ajuste de 1 a 8. Quantas miniaturas locais geram ao mesmo tempo |

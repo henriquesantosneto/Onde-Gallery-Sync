@@ -25,9 +25,11 @@ import kotlin.coroutines.resume
 import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 
 data class AuthState(
     val isSignedIn: Boolean = false,
@@ -196,6 +198,8 @@ class MsalAuthManager(
             _state.value = _state.value.copy(isCheckingStoredAccount = false)
             return@withLock Result.failure(it)
         }
+        try {
+            withTimeout(MSAL_CALLBACK_TIMEOUT_MS) {
         suspendCancellableCoroutine { cont ->
             PublicClientApplication.createSingleAccountPublicClientApplication(
                 appContext,
@@ -250,6 +254,13 @@ class MsalAuthManager(
                         if (cont.isActive) cont.resume(Result.failure(exception))
                     }
                 },
+            )
+        }
+            }
+        } catch (_: TimeoutCancellationException) {
+            _state.value = _state.value.copy(isCheckingStoredAccount = false)
+            Result.failure(
+                IllegalStateException("A conta Microsoft não concluiu a preparação. Tente sincronizar de novo."),
             )
         }
     }
@@ -374,20 +385,27 @@ class MsalAuthManager(
 
     private suspend fun acquireTokenSilentFromMsal(): Result<String> {
         val msal = client ?: return Result.failure(IllegalStateException("MSAL não inicializado"))
-        val account = withContext(Dispatchers.IO) {
-            msal.currentAccount?.currentAccount
-        } ?: run {
-            _state.value = _state.value.copy(isSignedIn = false, isCheckingStoredAccount = false)
-            requestInteractiveSignIn()
-            return Result.failure(IllegalStateException("Nenhuma conta Microsoft ativa"))
-        }
-        return suspendCancellableCoroutine { cont ->
-            msalSilentHandler.post {
-                val params = AcquireTokenSilentParameters.Builder()
-                    .withScopes(scopes.toList())
-                    .forAccount(account)
-                    .fromAuthority(account.authority)
-                    .withCallback(object : AuthenticationCallback {
+        return try {
+            withTimeout(MSAL_CALLBACK_TIMEOUT_MS) {
+                suspendCancellableCoroutine { cont ->
+                    msalSilentHandler.post {
+                        val account = runCatching { msal.currentAccount?.currentAccount }.getOrNull()
+                        if (account == null) {
+                            _state.value = _state.value.copy(
+                                isSignedIn = false,
+                                isCheckingStoredAccount = false,
+                            )
+                            requestInteractiveSignIn()
+                            if (cont.isActive) {
+                                cont.resume(Result.failure(IllegalStateException("Nenhuma conta Microsoft ativa")))
+                            }
+                            return@post
+                        }
+                        val params = AcquireTokenSilentParameters.Builder()
+                            .withScopes(scopes.toList())
+                            .forAccount(account)
+                            .fromAuthority(account.authority)
+                            .withCallback(object : AuthenticationCallback {
                         override fun onSuccess(authenticationResult: IAuthenticationResult) {
                             _state.value = _state.value.copy(
                                 accessToken = authenticationResult.accessToken,
@@ -424,9 +442,28 @@ class MsalAuthManager(
                             }
                         }
                     })
-                    .build()
-                msal.acquireTokenSilentAsync(params)
+                            .build()
+                        try {
+                            msal.acquireTokenSilentAsync(params)
+                        } catch (t: Throwable) {
+                            if (cont.isActive) {
+                                cont.resume(
+                                    Result.failure(
+                                        IllegalStateException(
+                                            t.message ?: "Não foi possível renovar a sessão Microsoft.",
+                                            t,
+                                        ),
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
             }
+        } catch (_: TimeoutCancellationException) {
+            Result.failure(
+                IllegalStateException("A conta Microsoft não renovou a sessão. Tente sincronizar de novo."),
+            )
         }
     }
 
@@ -450,6 +487,7 @@ class MsalAuthManager(
     private companion object {
         const val TOKEN_RENEW_SKEW_MS = 120_000L
         const val TOKEN_REUSE_WITHOUT_EXP_MS = 10 * 60 * 1000L
+        const val MSAL_CALLBACK_TIMEOUT_MS = 90_000L
     }
 }
 
