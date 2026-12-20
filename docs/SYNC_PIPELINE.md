@@ -61,6 +61,7 @@ Depende de `SyncPreferences.syncMode` (ver [ONEDRIVE_INTEGRATION.md](ONEDRIVE_IN
 - **Graph:** delta quando há `deltaLink` válido. O caminho de cada id fica guardado, então a alteração se encaixa sem relistar a pasta. A listagem recursiva entra só na primeira vez, se o marcador cair, se a contagem não bater, ou se um item continuar sem caminho.
 - **Dropbox:** cursor de `files/list_folder`. A data vem em segundos. Trocar para o Dropbox ou mudar a pasta força uma listagem completa.
 - **SAF / espelho local:** listagem no backend correspondente.
+- Se a bateria cair no limite sem carregador, a listagem para na hora. A tela e a notificação saem do estado rodando. Com o carregador, **Sincronizar agora** volta e o sync automático é agendado.
 
 Resultado: snapshot de arquivos remotos com id, hash, tamanho e data de modificação em segundos. No Dropbox o hash é o `content_hash`.
 

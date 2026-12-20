@@ -84,7 +84,7 @@ Chamado em `OneGalleryApplication.rescheduleBackgroundSync()` quando preferênci
 
 ## Bateria
 
-A regra vem ligada, com limite padrão de **30%**. Nos Ajustes dá para desligar ou escolher outro percentual, de 5% a 80%. Com a regra ligada, bateria no limite ou abaixo e sem carregador, o app não inicia sync nem miniaturas. Se o sync já estiver rodando, ele para. Com o carregador ligado, o sync segue. Quando a bateria passa do limite, o carregador entra, ou a regra é desligada, o sync automático é agendado de novo.
+A regra vem ligada, com limite padrão de **30%**. Nos Ajustes dá para desligar ou escolher outro percentual, de 5% a 80%. Com a regra ligada, bateria no limite ou abaixo e sem carregador, o app não inicia sync nem miniaturas. Se o sync já estiver rodando, inclusive na listagem da nuvem, ele para, a barra e a notificação saem, e **Sincronizar agora** volta a ficar disponível quando o trabalho encerrar. Com o carregador ligado, o sync segue. Quando a bateria passa do limite, o carregador entra, ou a regra é desligada, a pausa da bateria é liberada e o sync automático é agendado de novo.
 
 ## Sync manual
 

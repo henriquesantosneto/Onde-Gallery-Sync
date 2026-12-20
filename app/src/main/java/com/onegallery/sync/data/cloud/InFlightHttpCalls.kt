@@ -27,6 +27,14 @@ class InFlightHttpCalls {
         }
     }
 
+    fun track(call: Call) {
+        calls.add(call)
+    }
+
+    fun untrack(call: Call) {
+        calls.remove(call)
+    }
+
     fun cancelAll() {
         calls.forEach { call -> call.cancel() }
     }

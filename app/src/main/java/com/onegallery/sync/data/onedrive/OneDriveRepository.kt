@@ -19,7 +19,9 @@ import retrofit2.converter.moshi.MoshiConverterFactory
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.kotlin.reflect.KotlinJsonAdapterFactory
 import java.io.File
+import java.io.IOException
 import java.io.InputStream
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
@@ -82,6 +84,20 @@ class OneDriveRepository(
             .readTimeout(90, java.util.concurrent.TimeUnit.SECONDS)
             .writeTimeout(90, java.util.concurrent.TimeUnit.SECONDS)
             .callTimeout(120, java.util.concurrent.TimeUnit.SECONDS)
+            .addInterceptor { chain ->
+                val call = chain.call()
+                inFlightCalls.track(call)
+                try {
+                    chain.proceed(chain.request())
+                } catch (error: IOException) {
+                    if (call.isCanceled()) {
+                        throw CancellationException("Sincronismo cancelado.")
+                    }
+                    throw error
+                } finally {
+                    inFlightCalls.untrack(call)
+                }
+            }
             .addInterceptor(logging)
             .build()
     }
@@ -1138,13 +1154,14 @@ class OneDriveRepository(
         allowRetryAfter401: Boolean,
     ): Result<T> {
         val token = accessToken().getOrElse { return Result.failure(it) }
-        val first = runCatching { block(token) }
+        val first = graphCallResult { block(token) }
         if (first.isSuccess || !allowRetryAfter401) return first
         val http = first.exceptionOrNull() as? HttpException ?: return first
         if (http.code() != 401) return first
         authManager.clearCachedAccessToken()
         val refreshed = accessToken().getOrElse { return Result.failure(it) }
-        return runCatching { block(refreshed) }.recoverCatching { retryError ->
+        return graphCallResult { block(refreshed) }.recoverCatching { retryError ->
+            if (retryError is CancellationException) throw retryError
             if (retryError is HttpException && retryError.code() == 401) {
                 throw IllegalStateException(
                     "Sessão Microsoft expirou (401). Em Ajustes, saia da conta e entre de novo.",
@@ -1152,6 +1169,16 @@ class OneDriveRepository(
                 )
             }
             throw retryError
+        }
+    }
+
+    private suspend fun <T> graphCallResult(block: suspend () -> T): Result<T> {
+        return try {
+            Result.success(block())
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Throwable) {
+            Result.failure(error)
         }
     }
 

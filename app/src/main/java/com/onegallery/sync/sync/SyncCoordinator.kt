@@ -85,7 +85,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
-private enum class SyncCancelReason {
+internal enum class SyncCancelReason {
     NONE,
     USER,
     WIFI_POLICY,
@@ -100,6 +100,20 @@ private const val WIFI_POLICY_MESSAGE =
 
 private fun batteryPolicyMessage(limitPercent: Int): String =
     "Sync pausado: bateria em $limitPercent% ou menos. Conecte o carregador ou espere a bateria passar de $limitPercent%."
+
+/** Pausa por bateria ou Wi‑Fi não reabre miniaturas nem a listagem. */
+internal fun shouldResumeWorkAfterSyncInterrupt(
+    cancelReason: SyncCancelReason,
+    batteryBlocked: Boolean,
+    wifiBlocked: Boolean,
+): Boolean {
+    if (cancelReason == SyncCancelReason.USER) return false
+    if (cancelReason == SyncCancelReason.BATTERY_POLICY || cancelReason == SyncCancelReason.WIFI_POLICY) {
+        return false
+    }
+    if (batteryBlocked || wifiBlocked) return false
+    return true
+}
 
 data class SyncUiState(
     val lastIndexedLocalCount: Int = 0,
@@ -517,6 +531,7 @@ class SyncCoordinator(
         val slice = operationSlicePercent(countedDone, countedTotal)
         var statusChanged = false
         _state.update { state ->
+            if (syncCancelRequested.get() || syncEpoch.get() != uiEpoch.get()) return@update state
             val captureDuringPreview = groupedSyncProcess &&
                 phase == SyncProgressPhase.BACKFILL_CAPTURE_DATE &&
                 state.prefetchingThumbnails
@@ -609,6 +624,12 @@ class SyncCoordinator(
             else state.copy(extraCancellableWork = extra)
         }
         settleStoppedUiIfIdle()
+        if (
+            !violatesBatteryPolicy() &&
+            _state.value.lastMessage.startsWith("Sync pausado: bateria")
+        ) {
+            releaseBatteryPauseUiIfIdle()
+        }
     }
 
     /** Quando o trabalho cancelado termina, tira o “Parando…” para o próximo sync começar limpo. */
@@ -681,9 +702,17 @@ class SyncCoordinator(
      */
     fun onBatteryChanged(wasBlocked: Boolean) {
         if (violatesBatteryPolicy()) {
-            if (_state.value.isRunning || _state.value.prefetchingThumbnails || _state.value.extraCancellableWork) {
+            val ui = _state.value
+            if (
+                ui.isRunning ||
+                ui.prefetchingThumbnails ||
+                ui.extraCancellableWork ||
+                ui.thumbnailWorkActive ||
+                ui.groupedSyncProcess ||
+                ui.indexingCaptureDate
+            ) {
                 cancelSyncForBatteryPolicy()
-            } else if (_state.value.lastMessage != batteryPolicyMessage()) {
+            } else if (ui.lastMessage != batteryPolicyMessage()) {
                 _state.update { it.copy(lastMessage = batteryPolicyMessage()) }
             }
             return
@@ -691,6 +720,45 @@ class SyncCoordinator(
         if (wasBlocked && syncCancelReason.get() == SyncCancelReason.BATTERY_POLICY) {
             resetSyncCancel()
         }
+        if (wasBlocked) {
+            releaseBatteryPauseUiIfIdle()
+        }
+    }
+
+    /** Com o carregador, a pausa da bateria solta a tela e o botão se o trabalho já parou. */
+    private fun releaseBatteryPauseUiIfIdle() {
+        if (_state.value.isRunning) return
+        if (managedSyncJobs.any { it.isActive }) return
+        if (activeLongTaskJob.get()?.isActive == true) return
+        if (backgroundThumbPrefetchJob?.isActive == true) return
+        val paused = batteryPolicyMessage()
+        _state.update { state ->
+            val message = state.lastMessage
+            state.copy(
+                isRunning = false,
+                groupedSyncProcess = false,
+                prefetchingThumbnails = false,
+                thumbnailWorkActive = false,
+                indexingCaptureDate = false,
+                extraCancellableWork = false,
+                progressPhase = SyncProgressPhase.IDLE,
+                activityHeadline = "",
+                activityDetail = "",
+                syncProgressPercent = null,
+                operationProgressPercent = null,
+                runQueue = emptyList(),
+                activeItems = emptyList(),
+                lastMessage = if (message == paused || message.startsWith("Sync pausado: bateria")) {
+                    "Pronto para sincronizar."
+                } else {
+                    message
+                },
+            )
+        }
+        groupedSyncProcess = false
+        releaseGroupedForeground()
+        releaseForegroundIfIdle()
+        dismissIdleSyncNotification()
     }
 
     /** Liga, desliga ou muda o percentual. Devolve true se o sync deixou de estar bloqueado. */
@@ -735,6 +803,7 @@ class SyncCoordinator(
                 operationProgressPercent = null,
                 runQueue = emptyList(),
                 activeItems = emptyList(),
+                lastMessage = inProgressMessage,
             )
         }
         cancelAllManagedSyncJobs(inProgressMessage)
@@ -790,12 +859,33 @@ class SyncCoordinator(
     }
 
     private fun cancellationResultMessage(): String {
-        return when (syncCancelReason.getAndSet(SyncCancelReason.NONE)) {
+        val reason = syncCancelReason.get()
+        // Bateria e Wi‑Fi continuam marcados até a regra liberar. Senão a listagem volta a andar.
+        if (reason != SyncCancelReason.BATTERY_POLICY && reason != SyncCancelReason.WIFI_POLICY) {
+            syncCancelReason.set(SyncCancelReason.NONE)
+        }
+        return when (reason) {
             SyncCancelReason.WIFI_POLICY -> WIFI_POLICY_MESSAGE
             SyncCancelReason.BATTERY_POLICY -> batteryPolicyMessage()
             SyncCancelReason.USER -> autoSyncPausedMessage("Operação cancelada.")
             SyncCancelReason.NONE -> autoSyncPausedMessage("Operação cancelada.")
         }
+    }
+
+    /** Depois de uma pausa por bateria ou Wi‑Fi, miniaturas e a listagem ficam paradas. */
+    private fun shouldResumeWorkAfterInterrupt(): Boolean {
+        return shouldResumeWorkAfterSyncInterrupt(
+            cancelReason = syncCancelReason.get(),
+            batteryBlocked = violatesBatteryPolicy(),
+            wifiBlocked = violatesWifiOnlyPolicy(),
+        )
+    }
+
+    private fun finishInterruptedSync(cancelled: Boolean, userCancelled: Boolean) {
+        if (!cancelled || userCancelled) return
+        if (!shouldResumeWorkAfterInterrupt()) return
+        resetSyncCancel()
+        scheduleThumbnailPrefetchAfterInterrupt()
     }
 
     fun autoSyncPausedRemainingMs(): Long = syncPreferences.autoSyncPausedRemainingMs()
@@ -951,7 +1041,7 @@ class SyncCoordinator(
                             else -> error.message ?: "Falha na manutenção do índice."
                         },
                     )
-                    if (cancelled && !userCancelled) {
+                    if (cancelled && !userCancelled && shouldResumeWorkAfterInterrupt()) {
                         resetSyncCancel()
                     }
                 }
@@ -1934,8 +2024,7 @@ class SyncCoordinator(
                     },
                 )
                 if (cancelled && !userCancelled) {
-                    resetSyncCancel()
-                    scheduleThumbnailPrefetchAfterInterrupt()
+                    finishInterruptedSync(cancelled = true, userCancelled = false)
                 }
             } else if (cancelled) {
                 throw error
@@ -2839,8 +2928,7 @@ class SyncCoordinator(
                         },
                     )
                     if (cancelled && !userCancelled) {
-                        resetSyncCancel()
-                        scheduleThumbnailPrefetchAfterInterrupt()
+                        finishInterruptedSync(cancelled = true, userCancelled = false)
                     }
                 }
             }
@@ -2928,7 +3016,7 @@ class SyncCoordinator(
                             error.message ?: "Erro ao indexar GPS."
                         },
                     )
-                    if (cancelled && !userCancelled) {
+                    if (cancelled && !userCancelled && shouldResumeWorkAfterInterrupt()) {
                         resetSyncCancel()
                     }
                 }
@@ -3003,7 +3091,7 @@ class SyncCoordinator(
                             error.message ?: "Erro na checagem da galeria."
                         },
                     )
-                    if (cancelled && !userCancelled) {
+                    if (cancelled && !userCancelled && shouldResumeWorkAfterInterrupt()) {
                         resetSyncCancel()
                     }
                 }
@@ -5549,9 +5637,11 @@ class SyncCoordinator(
 
     /** Após cancelar sync/index, completa miniaturas pendentes sem refazer upload/download. */
     private fun scheduleThumbnailPrefetchAfterInterrupt() {
+        if (!shouldResumeWorkAfterInterrupt()) return
         val scope = backgroundScope ?: return
         val job = scope.launch {
             if (syncCancelRequested.get()) return@launch
+            if (violatesBatteryPolicy() || violatesWifiOnlyPolicy()) return@launch
             if (!longTaskMutex.tryLock()) return@launch
             try {
                 if (syncCancelRequested.get()) return@launch
@@ -5608,10 +5698,15 @@ class SyncCoordinator(
         if (!shouldPersistThumbnailContinuation()) {
             return ScheduledThumbnailContinuation(moreRemain = false, stalled = false, busy = false)
         }
-        if (syncCancelReason.get() == SyncCancelReason.WIFI_POLICY ||
+        if (syncCancelReason.get() == SyncCancelReason.WIFI_POLICY && !violatesWifiOnlyPolicy()) {
+            resetSyncCancel()
+        } else if (syncCancelReason.get() == SyncCancelReason.BATTERY_POLICY && !violatesBatteryPolicy()) {
+            resetSyncCancel()
+        } else if (
+            syncCancelReason.get() == SyncCancelReason.WIFI_POLICY ||
             syncCancelReason.get() == SyncCancelReason.BATTERY_POLICY
         ) {
-            resetSyncCancel()
+            return ScheduledThumbnailContinuation(moreRemain = false, stalled = false, busy = false)
         }
         if (com.onegallery.sync.ui.gallery.GalleryGridScrollGate.shouldDeferBulkThumbnailPrefetch() ||
             hasActiveBackgroundThumbnailPrefetchJob() ||
