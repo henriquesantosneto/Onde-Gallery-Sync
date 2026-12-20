@@ -151,6 +151,15 @@ interface SyncMetadataDao {
 
     @Query(
         """
+        SELECT * FROM sync_metadata
+        WHERE (capturedAtSeconds IS NULL OR capturedAtSeconds <= 0)
+          AND localCaptureTimeProbed = 0
+        """,
+    )
+    suspend fun getRowsPendingCaptureTimeProbe(): List<SyncMetadataEntity>
+
+    @Query(
+        """
         SELECT COUNT(*) FROM sync_metadata
         WHERE latitude IS NOT NULL AND longitude IS NOT NULL
         """,
@@ -170,6 +179,21 @@ interface SyncMetadataDao {
         """,
     )
     suspend fun getRowsMissingGps(): List<SyncMetadataEntity>
+
+    @Query(
+        """
+        SELECT * FROM sync_metadata
+        WHERE (latitude IS NULL OR longitude IS NULL)
+          AND localGpsProbed = 0
+          AND (
+            localMediaId IS NOT NULL
+            OR (localContentUri IS NOT NULL AND TRIM(localContentUri) != '')
+            OR (cachedFilePath IS NOT NULL AND TRIM(cachedFilePath) != '')
+            OR (oneDriveItemId IS NOT NULL AND TRIM(oneDriveItemId) != '')
+          )
+        """,
+    )
+    suspend fun getRowsPendingGpsProbe(): List<SyncMetadataEntity>
 
     @Query(
         """
@@ -224,6 +248,14 @@ interface SyncMetadataDao {
 
     @Query("DELETE FROM sync_metadata")
     suspend fun deleteAll()
+
+    @Query(
+        """
+        UPDATE sync_metadata
+        SET localCaptureTimeProbed = 0, localGpsProbed = 0
+        """,
+    )
+    suspend fun clearMetadataProbeFlags()
 
     @Query("UPDATE sync_metadata SET pendingDeleteTarget = :target WHERE canonicalPath = :canonicalPath")
     suspend fun updatePendingDelete(canonicalPath: String, target: PendingDeleteTarget)

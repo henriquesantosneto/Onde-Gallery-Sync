@@ -145,6 +145,7 @@ fun SettingsScreen(
     var settingsInfo by remember { mutableStateOf<SettingsInfoDialog?>(null) }
     var debugReport by remember { mutableStateOf<String?>(null) }
     var showResetIndexConfirm by remember { mutableStateOf(false) }
+    var showReprocessConfirm by remember { mutableStateOf(false) }
     var pendingAutoReleaseAfterSync by remember { mutableStateOf(false) }
     var pendingAutoReleaseWhenIdle by remember { mutableStateOf(false) }
     val grantLabel = stringResource(R.string.settings_permission_grant)
@@ -735,6 +736,34 @@ fun SettingsScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     OutlinedButton(
+                        onClick = { showReprocessConfirm = true },
+                        modifier = Modifier.weight(1f),
+                        enabled = !syncBusy,
+                    ) {
+                        Text("Reprocessar toda a galeria")
+                    }
+                    IconButton(
+                        onClick = {
+                            settingsInfo = SettingsInfoDialog(
+                                title = "Reprocessar toda a galeria",
+                                body = "O sync normal pula o que já foi lido, inclusive foto sem GPS. " +
+                                    "Esta passada relê data e GPS de cada arquivo e tenta de novo as miniaturas " +
+                                    "que tinham desistido. Pode demorar. Não apaga fotos nem o índice de sincronismo.",
+                            )
+                        },
+                    ) {
+                        Icon(Icons.Outlined.Info, contentDescription = "Mais informações")
+                    }
+                }
+            }
+            item {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    OutlinedButton(
                         onClick = { showResetIndexConfirm = true },
                         modifier = Modifier.weight(1f),
                         enabled = !syncBusy,
@@ -998,6 +1027,35 @@ fun SettingsScreen(
                     .padding(end = 6.dp, top = 8.dp, bottom = 24.dp),
             )
         }
+    }
+
+    if (showReprocessConfirm) {
+        AlertDialog(
+            onDismissRequest = { showReprocessConfirm = false },
+            title = { Text("Reprocessar toda a galeria?") },
+            text = {
+                Text(
+                    "O sync normal pula o que já foi lido, inclusive foto sem GPS. " +
+                        "Esta passada relê data e GPS de cada arquivo e tenta de novo as miniaturas que tinham desistido. " +
+                        "Pode demorar. Não apaga fotos nem o índice de sincronismo.",
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showReprocessConfirm = false
+                        syncTasks.reprocessEntireGallery(userInitiated = true)
+                    },
+                ) {
+                    Text("Reprocessar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showReprocessConfirm = false }) {
+                    Text("Cancelar")
+                }
+            },
+        )
     }
 
     if (showResetIndexConfirm) {

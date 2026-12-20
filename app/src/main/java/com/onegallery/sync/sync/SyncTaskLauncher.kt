@@ -79,6 +79,10 @@ class SyncTaskLauncher(
         launchManaged { coordinator.refreshPhotoLocations(userInitiated = userInitiated) }
     }
 
+    fun reprocessEntireGallery(userInitiated: Boolean = true) {
+        launchManaged { coordinator.reprocessEntireGallery(userInitiated = userInitiated) }
+    }
+
     fun runIndexSanitation(userInitiated: Boolean = true) {
         launchManaged { coordinator.runIndexSanitation(userInitiated = userInitiated) }
     }

@@ -28,7 +28,7 @@ Chave primária: **`canonicalPath`** — caminho lógico estável que espelha a 
 | `pendingDeleteTarget` | Exclusão aguardando confirmação |
 | `lastError` | Última falha de sync |
 | `locationLabel`, `latitude`, `longitude` | Lugar / mapa |
-| `localCaptureTimeProbed` / `localGpsProbed` | A data e o GPS deste arquivo já foram lidos. Sem coordenada, o sync não reabre o original |
+| `localCaptureTimeProbed` / `localGpsProbed` | A data e o GPS deste arquivo já foram lidos. Sem coordenada ou sem data, o sync e a leitura de GPS não reabrem o original. Arquivo trocado na nuvem volta a ser lido |
 | `videoDurationMs` | Duração de vídeo |
 | `localReleasedForSpace` | Usuário/sistema removeu cópia local de propósito |
 | `localLastAccessedAtMs` | Para liberação automática por inatividade |
