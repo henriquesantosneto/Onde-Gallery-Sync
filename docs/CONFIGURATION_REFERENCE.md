@@ -84,7 +84,7 @@ Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncB
 | OkHttp connect / read / call | 30 s / 90 s / 120 s |
 | `SIMPLE_UPLOAD_MAX_BYTES` | 4 MiB |
 | Fragmento da sessão de upload | 3,125 MiB (`320 KiB × 10`) |
-| `GraphRateLimit.MAX_ATTEMPTS` | 3 | Tentativas no total após HTTP 429 |
+| `GraphRateLimit.MAX_ATTEMPTS` | 5 | Tentativas no total após HTTP 429 |
 | Espera do `Retry-After` | 1–20 s | Pausa pedida pelo OneDrive antes de continuar |
 
 ## Dropbox

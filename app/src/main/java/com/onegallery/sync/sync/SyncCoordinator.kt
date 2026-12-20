@@ -5269,7 +5269,7 @@ class SyncCoordinator(
         return "${GraphRateLimit.MESSAGE} O sync tenta de novo em $minutes min, começando pelo aparelho."
     }
 
-    /** Depois de 3 tentativas com HTTP 429, espera o intervalo e recomeça pelo aparelho. */
+    /** Depois de 5 tentativas com HTTP 429, espera o intervalo e recomeça pelo aparelho. */
     private fun deferCloudRateLimitUntilInterval() {
         syncPreferences.resumeCloudAfterLocalPrep = false
         syncPreferences.lastBidirectionalSyncCompletedAtMs = System.currentTimeMillis()
