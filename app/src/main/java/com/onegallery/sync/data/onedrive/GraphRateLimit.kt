@@ -5,7 +5,7 @@ import retrofit2.HttpException
 /** HTTP 429 do OneDrive: esperar o Retry-After e tentar de novo, sem mostrar o código cru. */
 object GraphRateLimit {
     const val MESSAGE = "O OneDrive pediu para esperar antes de continuar."
-    const val MAX_RETRIES = 6
+    const val MAX_ATTEMPTS = 3
     const val MAX_WAIT_SECONDS = 20
 
     fun waitSeconds(retryAfterHeader: String?, attempt: Int): Int {

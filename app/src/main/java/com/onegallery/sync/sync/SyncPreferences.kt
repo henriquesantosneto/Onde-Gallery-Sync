@@ -149,6 +149,15 @@ class SyncPreferences(context: Context) {
         get() = prefs.getLong(KEY_LAST_BIDIR_SYNC_DONE_MS, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_BIDIR_SYNC_DONE_MS, value).apply()
 
+    /** O aparelho já foi conferido e o sync parou numa etapa da nuvem. */
+    var resumeCloudAfterLocalPrep: Boolean
+        get() = prefs.getBoolean(KEY_RESUME_CLOUD_AFTER_LOCAL, false)
+        set(value) = prefs.edit().putBoolean(KEY_RESUME_CLOUD_AFTER_LOCAL, value).apply()
+
+    var resumeLocalLibraryMutated: Boolean
+        get() = prefs.getBoolean(KEY_RESUME_LOCAL_MUTATED, true)
+        set(value) = prefs.edit().putBoolean(KEY_RESUME_LOCAL_MUTATED, value).apply()
+
     /**
      * Atualizado ao fim do sync (e no [SyncWorker]) para gatilhos em background
      * respeitarem retry curto quando ainda há envios/downloads na fila.
@@ -381,6 +390,8 @@ class SyncPreferences(context: Context) {
 
         private const val KEY_BACKGROUND_SYNC_INTERVAL_MINUTES = "background_sync_interval_minutes"
         private const val KEY_LAST_BIDIR_SYNC_DONE_MS = "last_bidir_sync_done_ms"
+        private const val KEY_RESUME_CLOUD_AFTER_LOCAL = "resume_cloud_after_local"
+        private const val KEY_RESUME_LOCAL_MUTATED = "resume_local_library_mutated"
         private const val KEY_CACHED_PENDING_TRANSFER = "cached_pending_transfer_count"
         private const val KEY_MEDIA_WATCH_SUPPRESS_UNTIL_MS = "media_watch_suppress_until_ms"
         private const val KEY_GPS_BACKFILL_CURSOR = "gps_backfill_cursor"

@@ -2471,8 +2471,26 @@ class SyncCoordinator(
                 )
                 refreshSyncNotification()
                 runCatching {
+                    var resumeCloud = syncPreferences.resumeCloudAfterLocalPrep
+                    var summary: SyncSummary? = null
+                    while (summary == null) {
                     ensureNotCancelled()
-                    val localLibraryMutated = prepareDeviceLibraryBeforeCloudValidation()
+                    val localLibraryMutated = if (resumeCloud) {
+                        setSyncProgress(
+                            SyncProgressPhase.LISTING_REMOTE,
+                            "Continuando a etapa da nuvem…",
+                            "O aparelho já foi conferido. A nuvem segue de onde parou.",
+                            percentOverride = 14,
+                        )
+                        warmLocalItemsForThumbnailPass()
+                        syncPreferences.resumeLocalLibraryMutated
+                    } else {
+                        syncPreferences.resumeCloudAfterLocalPrep = false
+                        val mutated = prepareDeviceLibraryBeforeCloudValidation()
+                        syncPreferences.resumeCloudAfterLocalPrep = true
+                        syncPreferences.resumeLocalLibraryMutated = mutated
+                        mutated
+                    }
                     clearRunQueueAndActiveTransfers()
                     setSyncProgress(
                         SyncProgressPhase.PREPARING,
@@ -2905,9 +2923,26 @@ class SyncCoordinator(
                         )
                     }
                     ensureNotCancelled()
+                    if (resumeCloud) {
+                        // A etapa da nuvem fechou. Em seguida o sync recomeça pelo aparelho.
+                        resumeCloud = false
+                        syncPreferences.resumeCloudAfterLocalPrep = false
+                        _state.value = _state.value.copy(
+                            isRunning = true,
+                            progressPhase = SyncProgressPhase.INDEXING_LOCAL,
+                            activityHeadline = "Indexando arquivos do aparelho…",
+                            activityDetail = "A nuvem terminou. O sync recomeça pelo aparelho.",
+                            syncProgressPercent = 0,
+                            operationProgressPercent = 0,
+                        )
+                        continue
+                    }
+                    syncPreferences.resumeCloudAfterLocalPrep = false
                     // Envios e índice já fecharam. O status solta aqui; miniaturas e a contagem seguem depois.
                     finishBidirectionalSyncAndRelease(coreSyncMessage)
-                    SyncSummary(uploaded, pendingDownloadPlaceholders, cloudOnly)
+                    summary = SyncSummary(uploaded, pendingDownloadPlaceholders, cloudOnly)
+                    }
+                    summary ?: error("Sync sem resultado")
                 }.onFailure { error ->
                     if (syncEpoch.get() != epoch) return@onFailure
                     val cancelled = error is CancellationException
@@ -2925,6 +2960,10 @@ class SyncCoordinator(
                         operationProgressPercent = null,
                         lastMessage = when {
                             cancelled -> cancellationResultMessage()
+                            GraphRateLimit.isRateLimit(error) -> {
+                                deferCloudRateLimitUntilInterval()
+                                rateLimitWaitMessage()
+                            }
                             else -> error.message ?: "Erro na sincronização."
                         },
                     )
@@ -5223,6 +5262,24 @@ class SyncCoordinator(
             toUpload.add(row.copy(cloudState = CloudSyncState.PENDING_UPLOAD, lastError = null))
         }
         return runParallelUploads(toUpload)
+    }
+
+    private fun rateLimitWaitMessage(): String {
+        val minutes = syncPreferences.backgroundSyncIntervalMinutes
+        return "${GraphRateLimit.MESSAGE} O sync tenta de novo em $minutes min, começando pelo aparelho."
+    }
+
+    /** Depois de 3 tentativas com HTTP 429, espera o intervalo e recomeça pelo aparelho. */
+    private fun deferCloudRateLimitUntilInterval() {
+        syncPreferences.resumeCloudAfterLocalPrep = false
+        syncPreferences.lastBidirectionalSyncCompletedAtMs = System.currentTimeMillis()
+        val intervalMs = syncPreferences.backgroundSyncIntervalMinutes * 60_000L
+        val alreadyWaitingMs = syncPreferences.millisUntilBackgroundSyncAllowed()
+        BackgroundSyncScheduler.enqueueDeferredAutoSync(
+            context = appContext,
+            prefs = syncPreferences,
+            extraDelayMs = (intervalMs - alreadyWaitingMs).coerceAtLeast(0L),
+        )
     }
 
     private fun isCloudRateLimitMessage(message: String?): Boolean {

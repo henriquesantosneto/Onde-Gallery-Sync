@@ -99,9 +99,9 @@ class OneDriveRepository(
                 }
             }
             .addInterceptor { chain ->
-                var attempt = 0
+                var attempt = 1
                 var response = chain.proceed(chain.request())
-                while (response.code == 429 && attempt < GraphRateLimit.MAX_RETRIES) {
+                while (response.code == 429 && attempt < GraphRateLimit.MAX_ATTEMPTS) {
                     val call = chain.call()
                     val waitSeconds = GraphRateLimit.waitSeconds(response.header("Retry-After"), attempt)
                     response.close()
