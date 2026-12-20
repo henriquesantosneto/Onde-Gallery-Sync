@@ -487,7 +487,7 @@ class MsalAuthManager(
     private companion object {
         const val TOKEN_RENEW_SKEW_MS = 120_000L
         const val TOKEN_REUSE_WITHOUT_EXP_MS = 10 * 60 * 1000L
-        const val MSAL_CALLBACK_TIMEOUT_MS = 90_000L
+        const val MSAL_CALLBACK_TIMEOUT_MS = 30_000L
     }
 }
 
