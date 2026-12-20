@@ -1059,6 +1059,18 @@ class SyncCoordinator(
      * Não remove fotos/vídeos da galeria Samsung nem arquivos no OneDrive.
      * O próximo sync reconstrói a partir do aparelho e da pasta na nuvem.
      */
+    fun showResetBlocked(message: String?) {
+        val text = message?.takeIf { it.isNotBlank() } ?: "Não foi possível zerar o índice."
+        if (_state.value.lastMessage == text) return
+        _state.value = _state.value.copy(
+            isRunning = false,
+            progressPhase = SyncProgressPhase.IDLE,
+            activityHeadline = "",
+            activityDetail = "",
+            lastMessage = text,
+        )
+    }
+
     suspend fun resetSyncIndexForFreshStart(userInitiated: Boolean = true): Result<Unit> {
         if (_state.value.isRunning ||
             longTaskMutex.isLocked ||
@@ -1070,6 +1082,8 @@ class SyncCoordinator(
         ensureAutoSyncAllowed(userInitiated)?.let { denied ->
             return Result.failure(denied.exceptionOrNull() ?: IllegalStateException("Sync pausado"))
         }
+        resetSyncCancel()
+        uiEpoch.set(syncEpoch.get())
         syncPreferences.forceDevicePassAfterIndexReset = true
         syncPreferences.resumeCloudAfterLocalPrep = false
         _state.value = _state.value.copy(
@@ -1112,7 +1126,7 @@ class SyncCoordinator(
                             setSyncProgress(
                                 SyncProgressPhase.PREPARING,
                                 "Zerando índice…",
-                                "Reiniciando a listagem da nuvem.",
+                                "Preparando a passagem dos arquivos do aparelho.",
                                 percentOverride = 8,
                             )
                             syncPreferences.resetIndexMaintenanceState()
@@ -1125,17 +1139,20 @@ class SyncCoordinator(
                             }
                             indexPassLocalItemsById = emptyMap()
                             notifyGalleryDisplayRefresh()
-                            // O índice novo ainda não tem os arquivos do aparelho. A nuvem espera essa passagem.
-                            setSyncProgress(
-                                SyncProgressPhase.INDEXING_LOCAL,
-                                "Indexando arquivos do aparelho…",
-                                "Lendo MediaStore (fotos, vídeos, pastas).",
+                            // A nuvem só entra depois desta passagem. A marca fica até o sync seguinte
+                            // também ter indexado o aparelho, para a listagem não furar a fila.
+                            _state.value = _state.value.copy(
+                                isRunning = true,
+                                progressPhase = SyncProgressPhase.INDEXING_LOCAL,
+                                activityHeadline = "Indexando arquivos do aparelho…",
+                                activityDetail = "Lendo MediaStore (fotos, vídeos, pastas).",
+                                lastMessage = "Indexando arquivos do aparelho…",
+                                syncProgressPercent = 0,
+                                operationProgressPercent = 0,
                             )
                             prepareDeviceLibraryBeforeCloudValidation()
-                            syncPreferences.forceDevicePassAfterIndexReset = false
                             syncPreferences.resumeCloudAfterLocalPrep = false
                         }.onFailure { error ->
-                            syncPreferences.forceDevicePassAfterIndexReset = false
                             val cancelled = error is CancellationException || isComposeScopeCancellation(error)
                             _state.value = _state.value.copy(
                                 isRunning = false,
@@ -1283,11 +1300,16 @@ class SyncCoordinator(
 
     /** Espera o job anterior soltar, inclusive depois de Parar, antes de zerar o índice. */
     suspend fun awaitStoppedSyncJob() {
+        val startedAt = System.currentTimeMillis()
         while (
             activeLongTaskJob.get()?.isActive == true ||
             longTaskMutex.isLocked ||
             SyncForegroundService.isSyncJobActive()
         ) {
+            if (System.currentTimeMillis() - startedAt > 1_000L) {
+                SyncForegroundService.cancelRunningSync()
+            }
+            if (System.currentTimeMillis() - startedAt > 20_000L) return
             kotlinx.coroutines.delay(50)
         }
     }
