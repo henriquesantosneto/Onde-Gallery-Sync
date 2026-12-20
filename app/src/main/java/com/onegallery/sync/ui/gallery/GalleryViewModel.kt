@@ -431,11 +431,22 @@ class GalleryViewModel(
                         processCache = app.galleryProcessCatalogCache,
                     )
                     if (resolved != null) {
-                        catalogSession.publish(resolved.bundle, activeSort = sortOrder.value)
-                        val snapshot = resolved.bundle.toLibrarySnapshot()
-                        emit(snapshot)
-                        galleryBootstrap.value = snapshot
-                        return@flow
+                        val stillVisible = filterVisibleForGalleryBrowse(
+                            resolved.bundle.catalogItems.ifEmpty { resolved.bundle.visibleItems },
+                            mediaCacheRepository,
+                            onlyItemsWithThumbnail = true,
+                        )
+                        if (stillVisible.isNotEmpty()) {
+                            val kept = resolved.bundle.copy(visibleItems = stillVisible)
+                            catalogSession.publish(kept, activeSort = sortOrder.value)
+                            val snapshot = kept.toLibrarySnapshot()
+                            emit(snapshot)
+                            galleryBootstrap.value = snapshot
+                            return@flow
+                        }
+                        // Índice vazio e miniaturas apagadas: a grade não pode ficar presa na sessão antiga.
+                        app.galleryProcessCatalogCache.clear()
+                        app.galleryProcessAlbumListsCache.clear()
                     }
                     val localBootstrap = GalleryLocalBootstrap.buildSnapshotBundle(
                         localMediaRepository = localMediaRepository,

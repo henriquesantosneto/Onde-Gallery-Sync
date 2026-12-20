@@ -58,7 +58,7 @@ Ao trazer um arquivo da nuvem, `SyncPaths.galleryFolderFromCanonicalForImport` g
 
 ## Abrir o app
 
-A grade usa a última lista já montada e, em seguida, o índice do Room. Nessa montagem cada foto só entra se a miniatura já existe no disco. A leitura dessa miniatura fica para quando a célula é desenhada. Sem o arquivo, o item não aparece.
+A grade usa a última lista já montada e, em seguida, o índice do Room. Nessa montagem cada foto só entra se a miniatura já existe no disco. A leitura dessa miniatura fica para quando a célula é desenhada. Sem o arquivo, o item não aparece. Se o índice foi zerado e as miniaturas saíram do disco, a grade não fica presa nessa sessão vazia: ela volta a ler o aparelho e mostra cada foto assim que a miniatura é gravada de novo.
 
 ## Abrir a foto
 

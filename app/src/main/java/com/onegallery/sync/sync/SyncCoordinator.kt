@@ -352,6 +352,11 @@ class SyncCoordinator(
     /** Índice, miniaturas, data e GPS do aparelho, antes da validação da nuvem. */
     @Volatile
     private var deviceLibraryPrepActive = false
+    /** Só fica verdadeiro depois que esta execução percorreu os arquivos do aparelho. */
+    @Volatile
+    private var devicePassCompletedThisRun = false
+    @Volatile
+    private var deviceFilesWalkedThisRun = 0
     private val thumbPrefetchAttemptsThisSession = ConcurrentHashMap<String, Int>()
     private val impossibleThumbRetryStarted = AtomicBoolean(false)
     private val galleryThumbnailService = GalleryThumbnailService(
@@ -1086,6 +1091,14 @@ class SyncCoordinator(
 
     fun isIndexResetHold(): Boolean = indexResetHold.get()
 
+    /** Zerar apaga índice e miniaturas. A sessão antiga não pode segurar a grade vazia. */
+    private fun clearGallerySessionAfterIndexReset() {
+        val app = appContext.applicationContext as? com.onegallery.sync.OneGalleryApplication ?: return
+        app.galleryProcessCatalogCache.clear()
+        app.galleryProcessAlbumListsCache.clear()
+        com.onegallery.sync.ui.gallery.GallerySessionCatalogSpill.clear(app)
+    }
+
     private fun indexResetStillBusy(): Boolean =
         _state.value.isRunning ||
             longTaskMutex.isLocked ||
@@ -1158,6 +1171,7 @@ class SyncCoordinator(
                                 dropboxRepository.resetRemoteListingState()
                             }
                             indexPassLocalItemsById = emptyMap()
+                            clearGallerySessionAfterIndexReset()
                             notifyGalleryDisplayRefresh()
                             // A nuvem só entra depois desta passagem. A marca fica até o sync seguinte
                             // também ter indexado o aparelho, para a listagem não furar a fila.
@@ -2280,8 +2294,6 @@ class SyncCoordinator(
                 val semaphore = Semaphore(slots)
                 val finished = AtomicInteger(0)
                 if (publishQueue && items.isNotEmpty()) {
-                    // A fila mostra os arquivos do aparelho mesmo quando o índice já está pronto.
-                    // Sem isso a passagem local some e a tela abre direto em Preparando sincronismo.
                     publishProcessingQueue(
                         items.map { item ->
                             SyncQueueDisplayRow(
@@ -2324,10 +2336,12 @@ class SyncCoordinator(
                                             longitude = existing.longitude,
                                             localGpsProbed = existing.localGpsProbed,
                                         )
-                                        val needsThumbnail = existing != null &&
-                                            rowNeedsThumbnailPrefetch(existing) &&
-                                            rowCanBuildThumbnail(existing) &&
-                                            hasLocalThumbnailSource(existing)
+                                        val needsThumbnail = existing == null ||
+                                            (
+                                                rowNeedsThumbnailPrefetch(existing) &&
+                                                    rowCanBuildThumbnail(existing) &&
+                                                    hasLocalThumbnailSource(existing)
+                                                )
                                         skipPrepared = canSkipPreparedLocalDeviceItem(
                                             unchanged = unchanged,
                                             metadataPrepared = metadataPrepared,
@@ -2598,16 +2612,24 @@ class SyncCoordinator(
                 runCatching {
                     // Todo sync começa pelos arquivos do aparelho. A listagem do OneDrive só entra depois.
                     syncPreferences.resumeCloudAfterLocalPrep = false
+                    devicePassCompletedThisRun = false
+                    deviceFilesWalkedThisRun = 0
                     var resumeCloud = false
                     var summary: SyncSummary? = null
                     while (summary == null) {
                     ensureNotCancelled()
                     syncPreferences.resumeCloudAfterLocalPrep = false
+                    devicePassCompletedThisRun = false
                     val localLibraryMutated = prepareDeviceLibraryBeforeCloudValidation()
                     syncPreferences.forceDevicePassAfterIndexReset = false
                     syncPreferences.resumeLocalLibraryMutated = localLibraryMutated
-                    if (_state.value.progressPhase != SyncProgressPhase.INDEXING_LOCAL) {
+                    if (!devicePassCompletedThisRun ||
+                        _state.value.progressPhase != SyncProgressPhase.INDEXING_LOCAL
+                    ) {
                         prepareDeviceLibraryBeforeCloudValidation()
+                    }
+                    if (!devicePassCompletedThisRun) {
+                        throw IllegalStateException("Os arquivos do aparelho ainda não foram lidos.")
                     }
                     clearRunQueueAndActiveTransfers()
                     setSyncProgress(
@@ -2630,6 +2652,14 @@ class SyncCoordinator(
                     flushLegacyPendingDeletes()
                     ensureSyncMayContinue()
                     val indexBeforeRemote = syncMetadataDao.countAll()
+                    if (!devicePassAllowsCloudListing(
+                            walkedCount = deviceFilesWalkedThisRun,
+                            knownLocalCount = deviceFilesWalkedThisRun,
+                            completed = devicePassCompletedThisRun,
+                        )
+                    ) {
+                        throw IllegalStateException("Os arquivos do aparelho ainda não foram lidos.")
+                    }
                     clearRunQueueAndActiveTransfers()
                     setSyncProgress(
                         SyncProgressPhase.LISTING_REMOTE,
@@ -2646,6 +2676,7 @@ class SyncCoordinator(
                         userInitiated = userInitiated,
                         estimatedTotal = indexBeforeRemote,
                         publishListingProgress = true,
+                        requireDevicePass = true,
                     ).getOrThrow()
                     ensureNotCancelled()
                     val remoteFiles = remoteListing.files
@@ -6083,6 +6114,7 @@ class SyncCoordinator(
      */
     private suspend fun prepareDeviceLibraryBeforeCloudValidation(): Boolean {
         deviceLibraryPrepActive = true
+        devicePassCompletedThisRun = false
         try {
             applyPendingIndexRebuildIfNeeded()
             _state.value = _state.value.copy(
@@ -6100,7 +6132,21 @@ class SyncCoordinator(
                 "Indexando arquivos do aparelho…",
                 "Lendo MediaStore (fotos, vídeos, pastas).",
             )
-            val localCount = indexLocalLibrary(manageRunningState = false).getOrThrow()
+            var localCount = indexLocalLibrary(manageRunningState = false).getOrThrow()
+            if (localCount == 0) {
+                localMediaRepository.invalidateLocalGallerySnapshot()
+                localCount = indexLocalLibrary(manageRunningState = false).getOrThrow()
+            }
+            val knownLocalCount = localMediaRepository.loadLocalGallerySnapshot().size
+            if (!devicePassAllowsCloudListing(
+                    walkedCount = localCount,
+                    knownLocalCount = knownLocalCount,
+                    completed = true,
+                )
+            ) {
+                throw IllegalStateException("Os arquivos do aparelho ainda não foram lidos.")
+            }
+            deviceFilesWalkedThisRun = localCount
             finishMissingLocalThumbnailsBeforeCloud()
             refreshThumbnailCacheStats(force = true)
             val localLibraryMutated = lastLocalLibraryMutated
@@ -6113,6 +6159,7 @@ class SyncCoordinator(
             )
             rewriteDropboxRateLimitErrors()
             clearLegacyPendingDownloadStates()
+            devicePassCompletedThisRun = true
             return localLibraryMutated
         } finally {
             deviceLibraryPrepActive = false
@@ -6845,7 +6892,13 @@ class SyncCoordinator(
         userInitiated: Boolean = false,
         estimatedTotal: Int = 0,
         publishListingProgress: Boolean = false,
+        requireDevicePass: Boolean = false,
     ): Result<RemoteListingSnapshot> {
+        if (requireDevicePass && !devicePassCompletedThisRun) {
+            return Result.failure(
+                IllegalStateException("Os arquivos do aparelho ainda não foram lidos."),
+            )
+        }
         val onListed: ((Int) -> Unit)? = if (publishListingProgress) {
             { listed ->
                 val total = maxOf(estimatedTotal, listed, 1)
@@ -7324,6 +7377,17 @@ internal fun mustFinishDevicePassBeforeCloud(
     forceDevicePass: Boolean,
     indexRowCount: Int,
 ): Boolean = forceDevicePass || indexRowCount <= 0
+
+/** A listagem da nuvem só abre depois que esta execução leu os arquivos do aparelho. */
+internal fun devicePassAllowsCloudListing(
+    walkedCount: Int,
+    knownLocalCount: Int,
+    completed: Boolean,
+): Boolean {
+    if (!completed) return false
+    if (walkedCount > 0) return true
+    return knownLocalCount <= 0
+}
 
 internal fun shouldResumeCloudStage(
     resumeFlag: Boolean,

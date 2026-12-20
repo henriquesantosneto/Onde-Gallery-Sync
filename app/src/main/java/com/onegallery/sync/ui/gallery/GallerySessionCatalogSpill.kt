@@ -27,6 +27,11 @@ object GallerySessionCatalogSpill {
     private const val MAX_PERSISTED_ITEMS = 8_000
     private const val MAX_CACHE_BYTES = 24L * 1024L * 1024L
 
+    fun clear(context: Context) {
+        runCatching { cacheFile(context).delete() }
+        runCatching { File(context.filesDir, "$FILE_NAME.tmp").delete() }
+    }
+
     suspend fun hydrateProcessCache(context: Context, cache: GalleryProcessCatalogCache) {
         if (cache.peek() != null) return
         val entry = load(context) ?: return
