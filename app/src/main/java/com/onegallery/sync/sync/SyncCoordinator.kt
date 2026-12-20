@@ -2099,7 +2099,9 @@ class SyncCoordinator(
                                             )
                                         }
                                         val indexed = completeLocalItemMetadata(base, item)
-                                        if (indexed != existing) {
+                                        if (indexed != existing ||
+                                            syncMetadataDao.getByCanonicalPath(canonical) == null
+                                        ) {
                                             upsertMetadataRows(listOf(indexed))
                                             mutated.set(true)
                                         }
@@ -4190,6 +4192,79 @@ class SyncCoordinator(
     private fun rowNeedsThumbnailPrefetch(row: SyncMetadataEntity): Boolean =
         galleryThumbnailService.needsThumbnailPrefetch(row)
 
+    /**
+     * A validação da nuvem só começa depois disto.
+     * Arquivo do aparelho que ainda está sem miniatura volta para a mesma passagem local.
+     */
+    private suspend fun finishMissingLocalThumbnailsBeforeCloud() {
+        val missing = syncMetadataDao.getAll().filter { row ->
+            hasLocalThumbnailSource(row) &&
+                rowCanBuildThumbnail(row) &&
+                rowNeedsThumbnailPrefetch(row)
+        }
+        if (missing.isEmpty()) return
+        val publishQueue = shouldPublishSyncActivityUi()
+        if (publishQueue) {
+            publishProcessingQueue(
+                missing.map { row ->
+                    SyncQueueDisplayRow(
+                        canonicalPath = row.canonicalPath,
+                        displayName = row.displayName,
+                        statusLabel = "No aparelho…",
+                    )
+                },
+                missing.size,
+            )
+        }
+        val slots = syncPreferences.thumbnailParallelism.coerceIn(1, PARALLEL_THUMBNAILS)
+        val semaphore = Semaphore(slots)
+        val finished = AtomicInteger(0)
+        try {
+            setSyncProgress(
+                SyncProgressPhase.INDEXING_LOCAL,
+                "Indexando arquivos do aparelho…",
+                "0/${missing.size} miniaturas do aparelho.",
+                alsoUpdateLastMessage = false,
+                done = 0,
+                total = missing.size,
+            )
+            withContext(Dispatchers.IO) {
+                supervisorScope {
+                    missing.map { row ->
+                        async {
+                            semaphore.withPermit {
+                                ensureNotCancelled()
+                                coroutineContext.ensureActive()
+                                try {
+                                    generateLocalThumbnailForItem(row.canonicalPath)
+                                    scheduleGalleryDisplayRefreshCoalesced()
+                                } finally {
+                                    val done = finished.incrementAndGet()
+                                    if (done == 1 || done % 8 == 0 || done == missing.size) {
+                                        setSyncProgress(
+                                            SyncProgressPhase.INDEXING_LOCAL,
+                                            "Indexando arquivos do aparelho…",
+                                            "$done/${missing.size} miniaturas do aparelho.",
+                                            alsoUpdateLastMessage = false,
+                                            done = done,
+                                            total = missing.size,
+                                        )
+                                    }
+                                    if (publishQueue) {
+                                        removeActiveSyncItem(row.canonicalPath)
+                                        removeFromRunQueue(row.canonicalPath)
+                                    }
+                                }
+                            }
+                        }
+                    }.awaitAll()
+                }
+            }
+        } finally {
+            if (publishQueue) clearRunQueueAndActiveTransfers()
+        }
+    }
+
     /** Miniatura deste arquivo local, com uma nova tentativa antes de liberar o item. */
     private suspend fun generateLocalThumbnailForItem(canonical: String) {
         generateThumbnailsAlongsideIndex(
@@ -4256,9 +4331,9 @@ class SyncCoordinator(
                                     cloudSourcesOnly = cloudSourcesOnly,
                                 )
                             }
+                        } catch (_: TimeoutCancellationException) {
                         } catch (cancelled: CancellationException) {
                             throw cancelled
-                        } catch (_: TimeoutCancellationException) {
                         } catch (_: Throwable) {
                         } finally {
                             removeActiveSyncItem(row.canonicalPath)
@@ -5543,6 +5618,8 @@ class SyncCoordinator(
                 "Lendo MediaStore (fotos, vídeos, pastas).",
             )
             val localCount = indexLocalLibrary(manageRunningState = false).getOrThrow()
+            finishMissingLocalThumbnailsBeforeCloud()
+            refreshThumbnailCacheStats(force = true)
             val localLibraryMutated = lastLocalLibraryMutated
             setSyncProgress(
                 SyncProgressPhase.INDEXING_LOCAL,

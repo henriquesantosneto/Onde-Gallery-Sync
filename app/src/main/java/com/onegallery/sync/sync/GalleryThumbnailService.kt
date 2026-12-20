@@ -3,7 +3,9 @@ package com.onegallery.sync.sync
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.ImageDecoder
 import android.net.Uri
+import android.os.Build
 import com.onegallery.sync.data.local.LocalMediaItem
 import com.onegallery.sync.data.local.LocalMediaRepository
 import com.onegallery.sync.data.local.MediaCacheRepository
@@ -542,6 +544,15 @@ class GalleryThumbnailService(
         target: File,
         maxSidePx: Int = CloudThumbnailStaging.THUMB_CACHE_MAX_SIDE_PX,
     ): Boolean {
+        if (cacheImageThumbnailWithBitmapFactory(uri, target, maxSidePx)) return true
+        return cacheImageThumbnailWithImageDecoder(uri, target, maxSidePx)
+    }
+
+    private fun cacheImageThumbnailWithBitmapFactory(
+        uri: Uri,
+        target: File,
+        maxSidePx: Int,
+    ): Boolean {
         return runCatching {
             target.parentFile?.mkdirs()
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -558,18 +569,50 @@ class GalleryThumbnailService(
                 BitmapFactory.decodeStream(input, null, decodeOpts)
             } ?: return false
             try {
-                target.outputStream().use { out ->
-                    bitmap.compress(
-                        Bitmap.CompressFormat.JPEG,
-                        CloudThumbnailStaging.THUMB_CACHE_JPEG_QUALITY,
-                        out,
-                    )
-                }
-                target.length() > 0L
+                writeJpegThumbnail(bitmap, target)
             } finally {
                 bitmap.recycle()
             }
         }.getOrDefault(false)
+    }
+
+    /** HEIC, HEIF e outros formatos que o BitmapFactory do aparelho não abre. */
+    private fun cacheImageThumbnailWithImageDecoder(
+        uri: Uri,
+        target: File,
+        maxSidePx: Int,
+    ): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
+        return runCatching {
+            target.parentFile?.mkdirs()
+            val source = ImageDecoder.createSource(appContext.contentResolver, uri)
+            val bitmap = ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                val sample = CloudThumbnailStaging.thumbnailInSampleSize(
+                    info.size.width,
+                    info.size.height,
+                    maxSidePx,
+                )
+                decoder.setTargetSampleSize(sample)
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                decoder.isMutableRequired = false
+            }
+            try {
+                writeJpegThumbnail(bitmap, target)
+            } finally {
+                bitmap.recycle()
+            }
+        }.getOrDefault(false)
+    }
+
+    private fun writeJpegThumbnail(bitmap: Bitmap, target: File): Boolean {
+        target.outputStream().use { out ->
+            bitmap.compress(
+                Bitmap.CompressFormat.JPEG,
+                CloudThumbnailStaging.THUMB_CACHE_JPEG_QUALITY,
+                out,
+            )
+        }
+        return target.length() > 0L
     }
 
     companion object {

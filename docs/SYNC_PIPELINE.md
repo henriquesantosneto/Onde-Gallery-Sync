@@ -44,7 +44,7 @@ O sync começa pelo que já está no aparelho, antes da validação da nuvem.
 - Caminhos WhatsApp e pastas do usuário são normalizados em `SyncPaths`.
 - Cada arquivo do aparelho é fechado de uma vez: índice, data de captura, GPS e miniatura. Só então ele sai da fila e o seguinte sobe. A grade mostra o item assim que a miniatura entra no cache.
 - O passo se chama **Indexando arquivos do aparelho…**. O status e a notificação mostram o passo geral. A fila da tela Sync lista os arquivos do aparelho. A grade relê o índice a cada poucos décimos de segundo.
-- A mídia local não abre depois um passo geral de miniaturas, data ou locais. A leitura abre o arquivo original para o EXIF trazer o GPS, e o vídeo usa a localização gravada nele. Se o arquivo não tiver GPS, o índice segue sem coordenadas. Quando o GPS entra no índice, a aba Locais remonta. A nuvem entra só depois dessa passagem do aparelho.
+- Se algum arquivo do aparelho ainda estiver sem miniatura, essa miniatura é gerada de novo no mesmo passo, item a item, antes da validação da nuvem. A mídia local não abre depois um passo geral de miniaturas, data ou locais. A leitura abre o arquivo original para o EXIF trazer o GPS, e o vídeo usa a localização gravada nele. Se o arquivo não tiver GPS, o índice segue sem coordenadas. Quando o GPS entra no índice, a aba Locais remonta. A nuvem entra só depois dessa passagem do aparelho.
 
 ### 2. Preparação (`PREPARING`)
 
