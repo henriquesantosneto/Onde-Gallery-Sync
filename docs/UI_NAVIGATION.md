@@ -57,7 +57,7 @@ Helpers em `OneGalleryApp.kt`: `openGalleryTab`, `openAlbumsTab`, `openMainTab`,
 
 ## SettingsScreen
 
-- Uma seção **Nuvem** mostra o provedor, a conta e a pasta atuais. **Configurar nuvem** ou **Reconfigurar nuvem** abre `CloudConnectionScreen` (OneDrive, Dropbox ou só galeria local). O OneDrive abre o login. **Entrar com Microsoft** abre a entrada da conta e, com a sessão pronta, segue para a lista de pastas. O card do Azure fica para quando o APK precisa de configuração. Voltar do login ou da pasta retorna a essa escolha. Sair da conta aparece só para o provedor em uso.
+- Uma seção **Nuvem** mostra o provedor, a conta e a pasta atuais. **Configurar nuvem** ou **Reconfigurar nuvem** abre `CloudConnectionScreen` (OneDrive, Dropbox ou só galeria local). O OneDrive abre o login. **Entrar com Microsoft** abre a entrada da conta na hora e, com a sessão pronta, segue para a lista de pastas. Se a entrada da Microsoft terminar com a escolha da nuvem na tela, o app segue mesmo assim para as pastas do OneDrive. O card do Azure fica para quando o APK precisa de configuração. Voltar do login ou da pasta retorna a essa escolha. Sair da conta aparece só para o provedor em uso.
 - Também: **Só Wi‑Fi**, **Sync em segundo plano**, **Pausar sync com bateria baixa** (percentual de 5 a 80, padrão 30), **Paralelismo das miniaturas** (1 a 8, padrão 4), liberar espaço e diagnóstico. **Zerar índice e recomeçar** mostra o status **Zerando índice…**, o percentual e a notificação, e em seguida inicia o sincronismo. A grade só mostra item com miniatura pronta, a rolagem mostra a miniatura já salva, e o app prepara as miniaturas até a galeria ficar pronta.
 
 ## Tema

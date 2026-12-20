@@ -190,6 +190,7 @@ fun OneGalleryApp(
         mutableStateOf(CloudSetupStep.Browse.ordinal)
     }
     var cloudSetupReturnsToChooser by rememberSaveable { mutableStateOf(false) }
+    var resumeOneDriveAfterLogin by rememberSaveable { mutableStateOf(false) }
     val cloudSetupStep = CloudSetupStep.entries[
         cloudSetupStepOrdinal.coerceIn(CloudSetupStep.entries.indices)
     ]
@@ -213,8 +214,9 @@ fun OneGalleryApp(
         setupDone = syncPreferences.hasCompletedSetup
     }
 
-    LaunchedEffect(setupDone, syncPreferences.syncMode) {
+    LaunchedEffect(setupDone, syncPreferences.syncMode, cloudSetupStep) {
         if (!setupDone || syncPreferences.syncMode != SyncMode.ONEDRIVE_GRAPH) return@LaunchedEffect
+        if (cloudSetupStep != CloudSetupStep.Hidden) return@LaunchedEffect
         authManager.ensureGraphSession()
     }
 
@@ -225,13 +227,15 @@ fun OneGalleryApp(
         }
     }
 
-    LaunchedEffect(authState.isSignedIn, cloudSetupStep, setupDone) {
-        if (cloudSetupStep != CloudSetupStep.SignIn || !authState.isSignedIn) {
-            return@LaunchedEffect
-        }
+    LaunchedEffect(authState.isSignedIn, cloudSetupStep, setupDone, resumeOneDriveAfterLogin) {
+        if (!authState.isSignedIn) return@LaunchedEffect
+        val continueAfterLogin = cloudSetupStep == CloudSetupStep.SignIn ||
+            (cloudSetupStep == CloudSetupStep.ChooseProvider && resumeOneDriveAfterLogin)
+        if (!continueAfterLogin) return@LaunchedEffect
         val next = CloudSetupStep.entries[
             postSignInStepOrdinal.coerceIn(CloudSetupStep.entries.indices)
         ]
+        resumeOneDriveAfterLogin = false
         setCloudSetupStep(next)
         if (next == CloudSetupStep.Hidden && setupDone) {
             syncTasks.runBidirectionalSync(userInitiated = true)
@@ -248,6 +252,7 @@ fun OneGalleryApp(
             if (cloudSetupReturnsToChooser) {
                 CloudSetupStep.ChooseProvider
             } else {
+                resumeOneDriveAfterLogin = false
                 CloudSetupStep.Hidden
             },
         )
@@ -274,6 +279,7 @@ fun OneGalleryApp(
             currentMode = syncPreferences.syncMode,
             onOneDrive = { openCloudFolderPicker() },
             onDropbox = {
+                resumeOneDriveAfterLogin = false
                 setCloudSetupStep(
                     if (app.dropboxAuthManager.state.value.signedIn) {
                         CloudSetupStep.DropboxBrowse
@@ -283,6 +289,7 @@ fun OneGalleryApp(
                 )
             },
             onLocalOnly = {
+                resumeOneDriveAfterLogin = false
                 syncCoordinator.useLocalOnlyMode()
                 setupDone = true
                 cloudSetupReturnsToChooser = false
@@ -290,6 +297,7 @@ fun OneGalleryApp(
                 app.rescheduleBackgroundSync()
             },
             onBack = {
+                resumeOneDriveAfterLogin = false
                 cloudSetupReturnsToChooser = false
                 setCloudSetupStep(CloudSetupStep.Hidden)
             },
@@ -331,6 +339,7 @@ fun OneGalleryApp(
         OneDriveCloudBrowserScreen(
             oneDriveRepository = oneDriveRepository,
             onFolderSelected = { itemId, path, label ->
+                resumeOneDriveAfterLogin = false
                 cloudSetupReturnsToChooser = false
                 setCloudSetupStep(CloudSetupStep.Hidden)
                 setupDone = true
@@ -360,7 +369,11 @@ fun OneGalleryApp(
                 }
             },
             onBack = { leaveProviderSetup() },
-            onSignedIn = { setCloudSetupStep(CloudSetupStep.Browse) },
+            onSignInStarted = { resumeOneDriveAfterLogin = true },
+            onSignedIn = {
+                resumeOneDriveAfterLogin = false
+                setCloudSetupStep(CloudSetupStep.Browse)
+            },
         )
         return
     }

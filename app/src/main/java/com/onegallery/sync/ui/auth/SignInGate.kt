@@ -53,6 +53,7 @@ fun SignInGate(
     msalConfigurationError: String?,
     onClientConfigured: () -> Unit,
     onBack: () -> Unit,
+    onSignInStarted: () -> Unit = {},
     onSignedIn: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -215,6 +216,7 @@ fun SignInGate(
                 val hostActivity = context.findActivity() ?: return@Button
                 busy = true
                 localError = null
+                onSignInStarted()
                 scope.launch {
                     val idToUse = when {
                         clientId.isNotBlank() -> clientId

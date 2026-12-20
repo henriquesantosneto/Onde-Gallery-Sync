@@ -259,20 +259,25 @@ class MsalAuthManager(
         if (activity.isFinishing || activity.isDestroyed) {
             return Result.failure(IllegalStateException("Tela indisponível — abra o login de novo."))
         }
-        signOut()
         var lastFailure: Result<Unit>? = null
         for (attemptScopes in signInScopeAttempts) {
-            var result = acquireTokenInteractive(activity, msal, attemptScopes)
+            var result = acquireTokenInteractive(activity, msal, attemptScopes, null)
             if (result.isSuccess) return result
             val msg = result.exceptionOrNull()?.message?.lowercase().orEmpty()
             if (msg.contains("does not match")) {
+                val account = currentAccountOrNull(msal)
+                result = acquireTokenInteractive(activity, msal, attemptScopes, account)
+                if (result.isSuccess) return result
                 signOut()
-                result = acquireTokenInteractive(activity, msal, attemptScopes)
+                result = acquireTokenInteractive(activity, msal, attemptScopes, null)
                 if (result.isSuccess) return result
             }
             lastFailure = result
             val scopeDeclined = msg.contains("scope") && msg.contains("declin")
-            if (!scopeDeclined && !msg.contains("does not match")) return result
+            val needsFreshLogin = msg.contains("does not match") ||
+                msg.contains("no signed in account") ||
+                msg.contains("no_current_account")
+            if (!scopeDeclined && !needsFreshLogin) return result
         }
         return lastFailure ?: Result.failure(IllegalStateException("Login falhou"))
     }
@@ -281,12 +286,14 @@ class MsalAuthManager(
         activity: Activity,
         msal: ISingleAccountPublicClientApplication,
         attemptScopes: List<String>,
+        account: com.microsoft.identity.client.IAccount?,
     ): Result<Unit> = withContext(Dispatchers.Main.immediate) {
         suspendCancellableCoroutine { cont ->
             val params = AcquireTokenParameters.Builder()
                 .startAuthorizationFromActivity(activity)
                 .withScopes(attemptScopes)
                 .withPrompt(Prompt.SELECT_ACCOUNT)
+                .apply { if (account != null) forAccount(account) }
                 .withCallback(object : AuthenticationCallback {
                     override fun onSuccess(authenticationResult: IAuthenticationResult) {
                         _state.value = AuthState(
@@ -372,11 +379,15 @@ class MsalAuthManager(
         return token.takeIf { now - tokenAcceptedAtMs in 0 until TOKEN_REUSE_WITHOUT_EXP_MS }
     }
 
+    private suspend fun currentAccountOrNull(
+        msal: ISingleAccountPublicClientApplication,
+    ): com.microsoft.identity.client.IAccount? = withContext(Dispatchers.IO) {
+        runCatching { msal.currentAccount?.currentAccount }.getOrNull()
+    }
+
     private suspend fun acquireTokenSilentFromMsal(): Result<String> {
         val msal = client ?: return Result.failure(IllegalStateException("MSAL não inicializado"))
-        val account = withContext(Dispatchers.IO) {
-            msal.currentAccount?.currentAccount
-        } ?: run {
+        val account = currentAccountOrNull(msal) ?: run {
             _state.value = _state.value.copy(isSignedIn = false, isCheckingStoredAccount = false)
             requestInteractiveSignIn()
             return Result.failure(IllegalStateException("Nenhuma conta Microsoft ativa"))

@@ -18,7 +18,7 @@
 - **MSAL** (`auth/MsalAuthManager.kt`), scopes Graph para arquivos.
 - Client ID em build: `msal.properties` → `BuildConfig` (ver [BUILTIN_MSAL.md](BUILTIN_MSAL.md)).
 - Redirect: `msauth://…` + `BrowserTabActivity` no manifest.
-- A conta é lida fora da tela principal e o token silencioso roda na thread própria da renovação, no mesmo caminho da 0.8.570. **Entrar com Microsoft** abre a entrada da conta e, depois disso, a lista de pastas.
+- A conta é lida fora da tela principal e o token silencioso roda na thread própria da renovação. **Entrar com Microsoft** abre a entrada da conta na hora, sem esperar a saída da conta salva. A renovação da sessão espera a configuração da nuvem terminar. Com a sessão pronta, a lista de pastas abre mesmo se a escolha da nuvem estiver na tela.
 
 ### Pasta de sync
 
