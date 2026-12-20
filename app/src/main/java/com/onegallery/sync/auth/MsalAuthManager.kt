@@ -24,13 +24,10 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.coroutines.resume
 import java.io.File
 import java.util.Base64
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 
 data class AuthState(
     val isSignedIn: Boolean = false,
@@ -199,73 +196,61 @@ class MsalAuthManager(
             _state.value = _state.value.copy(isCheckingStoredAccount = false)
             return@withLock Result.failure(it)
         }
-        try {
-            withTimeout(MSAL_CALLBACK_TIMEOUT_MS) {
-                suspendCancellableCoroutine { cont ->
-                    PublicClientApplication.createSingleAccountPublicClientApplication(
-                        appContext,
-                        configFile!!,
-                        object : IPublicClientApplication.ISingleAccountApplicationCreatedListener {
-                            override fun onCreated(application: ISingleAccountPublicClientApplication) {
-                                client = application
-                                initializedClientId = clientId
-                                application.getCurrentAccountAsync(object :
-                                    ISingleAccountPublicClientApplication.CurrentAccountCallback {
-                                    override fun onAccountLoaded(activeAccount: com.microsoft.identity.client.IAccount?) {
-                                        _state.value = if (activeAccount != null) {
-                                            AuthState(
-                                                isSignedIn = true,
-                                                displayName = activeAccount.username,
-                                                accountId = activeAccount.id,
-                                                isCheckingStoredAccount = false,
-                                            )
-                                        } else {
-                                            AuthState(isCheckingStoredAccount = false)
-                                        }
-                                        if (cont.isActive) cont.resume(Result.success(Unit))
-                                    }
+        suspendCancellableCoroutine { cont ->
+            PublicClientApplication.createSingleAccountPublicClientApplication(
+                appContext,
+                configFile!!,
+                object : IPublicClientApplication.ISingleAccountApplicationCreatedListener {
+                    override fun onCreated(application: ISingleAccountPublicClientApplication) {
+                        client = application
+                        initializedClientId = clientId
+                        application.getCurrentAccountAsync(object :
+                            ISingleAccountPublicClientApplication.CurrentAccountCallback {
+                            override fun onAccountLoaded(activeAccount: com.microsoft.identity.client.IAccount?) {
+                                _state.value = if (activeAccount != null) {
+                                    AuthState(
+                                        isSignedIn = true,
+                                        displayName = activeAccount.username,
+                                        accountId = activeAccount.id,
+                                        isCheckingStoredAccount = false,
+                                    )
+                                } else {
+                                    AuthState(isCheckingStoredAccount = false)
+                                }
+                                if (cont.isActive) cont.resume(Result.success(Unit))
+                            }
 
-                                    override fun onAccountChanged(
-                                        priorAccount: com.microsoft.identity.client.IAccount?,
-                                        currentAccount: com.microsoft.identity.client.IAccount?,
-                                    ) {
-                                        _state.value = if (currentAccount != null) {
-                                            AuthState(
-                                                isSignedIn = true,
-                                                displayName = currentAccount.username,
-                                                accountId = currentAccount.id,
-                                                isCheckingStoredAccount = false,
-                                            )
-                                        } else {
-                                            AuthState(isCheckingStoredAccount = false)
-                                        }
-                                    }
-
-                                    override fun onError(exception: MsalException) {
-                                        _state.value = _state.value.copy(isCheckingStoredAccount = false)
-                                        if (cont.isActive) {
-                                            cont.resume(Result.failure(exception))
-                                        }
-                                    }
-                                })
+                            override fun onAccountChanged(
+                                priorAccount: com.microsoft.identity.client.IAccount?,
+                                currentAccount: com.microsoft.identity.client.IAccount?,
+                            ) {
+                                _state.value = if (currentAccount != null) {
+                                    AuthState(
+                                        isSignedIn = true,
+                                        displayName = currentAccount.username,
+                                        accountId = currentAccount.id,
+                                        isCheckingStoredAccount = false,
+                                    )
+                                } else {
+                                    AuthState(isCheckingStoredAccount = false)
+                                }
                             }
 
                             override fun onError(exception: MsalException) {
                                 _state.value = _state.value.copy(isCheckingStoredAccount = false)
-                                if (cont.isActive) cont.resume(Result.failure(exception))
+                                if (cont.isActive) {
+                                    cont.resume(Result.failure(exception))
+                                }
                             }
-                        },
-                    )
-                }
-            }
-        } catch (_: TimeoutCancellationException) {
-            _state.value = _state.value.copy(isCheckingStoredAccount = false)
-            Result.failure(
-                IllegalStateException("A conta Microsoft não concluiu a preparação. Tente de novo."),
+                        })
+                    }
+
+                    override fun onError(exception: MsalException) {
+                        _state.value = _state.value.copy(isCheckingStoredAccount = false)
+                        if (cont.isActive) cont.resume(Result.failure(exception))
+                    }
+                },
             )
-        } catch (cancelled: CancellationException) {
-            _state.value = _state.value.copy(isCheckingStoredAccount = false)
-            throw cancelled
         }
     }
 
@@ -397,73 +382,52 @@ class MsalAuthManager(
             requestInteractiveSignIn()
             return Result.failure(IllegalStateException("Nenhuma conta Microsoft ativa"))
         }
-        return try {
-            withTimeout(MSAL_CALLBACK_TIMEOUT_MS) {
-                suspendCancellableCoroutine { cont ->
-                    msalSilentHandler.post {
-                        val params = AcquireTokenSilentParameters.Builder()
-                            .withScopes(scopes.toList())
-                            .forAccount(account)
-                            .fromAuthority(account.authority)
-                            .withCallback(object : AuthenticationCallback {
-                                override fun onSuccess(authenticationResult: IAuthenticationResult) {
-                                    _state.value = _state.value.copy(
-                                        accessToken = authenticationResult.accessToken,
-                                        isSignedIn = true,
-                                        displayName = authenticationResult.account.username,
-                                        accountId = authenticationResult.account.id,
-                                        isCheckingStoredAccount = false,
-                                    )
-                                    if (cont.isActive) cont.resume(Result.success(authenticationResult.accessToken))
-                                }
+        return suspendCancellableCoroutine { cont ->
+            msalSilentHandler.post {
+                val params = AcquireTokenSilentParameters.Builder()
+                    .withScopes(scopes.toList())
+                    .forAccount(account)
+                    .fromAuthority(account.authority)
+                    .withCallback(object : AuthenticationCallback {
+                        override fun onSuccess(authenticationResult: IAuthenticationResult) {
+                            _state.value = _state.value.copy(
+                                accessToken = authenticationResult.accessToken,
+                                isSignedIn = true,
+                                displayName = authenticationResult.account.username,
+                                accountId = authenticationResult.account.id,
+                                isCheckingStoredAccount = false,
+                            )
+                            if (cont.isActive) cont.resume(Result.success(authenticationResult.accessToken))
+                        }
 
-                                override fun onError(exception: MsalException) {
-                                    clearCachedAccessToken()
-                                    val msg = enrichMsalError(
-                                        exception.message,
-                                        scopes.joinToString(", "),
-                                    )
-                                    val needsUi = MsalAuthInteraction.needsInteractiveSignIn(exception)
-                                    _state.value = _state.value.copy(
-                                        lastError = msg,
-                                        isSignedIn = if (needsUi) false else _state.value.isSignedIn,
-                                    )
-                                    if (needsUi) {
-                                        requestInteractiveSignIn()
-                                    }
-                                    if (cont.isActive) {
-                                        cont.resume(Result.failure(IllegalStateException(msg, exception)))
-                                    }
-                                }
-
-                                override fun onCancel() {
-                                    if (cont.isActive) {
-                                        cont.resume(Result.failure(IllegalStateException("Token silencioso cancelado")))
-                                    }
-                                }
-                            })
-                            .build()
-                        try {
-                            msal.acquireTokenSilentAsync(params)
-                        } catch (t: Throwable) {
+                        override fun onError(exception: MsalException) {
+                            clearCachedAccessToken()
+                            val msg = enrichMsalError(
+                                exception.message,
+                                scopes.joinToString(", "),
+                            )
+                            val needsUi = MsalAuthInteraction.needsInteractiveSignIn(exception)
+                            _state.value = _state.value.copy(
+                                lastError = msg,
+                                isSignedIn = if (needsUi) false else _state.value.isSignedIn,
+                            )
+                            if (needsUi) {
+                                requestInteractiveSignIn()
+                            }
                             if (cont.isActive) {
-                                cont.resume(
-                                    Result.failure(
-                                        IllegalStateException(
-                                            t.message ?: "Não foi possível renovar a sessão Microsoft.",
-                                            t,
-                                        ),
-                                    ),
-                                )
+                                cont.resume(Result.failure(IllegalStateException(msg, exception)))
                             }
                         }
-                    }
-                }
+
+                        override fun onCancel() {
+                            if (cont.isActive) {
+                                cont.resume(Result.failure(IllegalStateException("Token silencioso cancelado")))
+                            }
+                        }
+                    })
+                    .build()
+                msal.acquireTokenSilentAsync(params)
             }
-        } catch (_: TimeoutCancellationException) {
-            Result.failure(
-                IllegalStateException("A conta Microsoft não renovou a sessão. Tente de novo."),
-            )
         }
     }
 
@@ -487,7 +451,6 @@ class MsalAuthManager(
     private companion object {
         const val TOKEN_RENEW_SKEW_MS = 120_000L
         const val TOKEN_REUSE_WITHOUT_EXP_MS = 10 * 60 * 1000L
-        const val MSAL_CALLBACK_TIMEOUT_MS = 30_000L
     }
 }
 
