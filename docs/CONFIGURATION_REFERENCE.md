@@ -72,7 +72,7 @@ Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncB
 | MediaStore debounce | 8 s |
 | MediaStore → sync delay | 30 s |
 | Bateria liberada de novo | sync em 5 s |
-| Serviço de sync | `SyncForegroundService` executa o sync; `syncServiceRunActive` retoma se o Android recriar o serviço |
+| Serviço de sync | `SyncForegroundService` segura a notificação enquanto o sync roda |
 
 ## OneDrive Graph
 

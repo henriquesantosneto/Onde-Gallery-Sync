@@ -780,8 +780,6 @@ class SyncCoordinator(
         syncEpoch.incrementAndGet()
         syncCancelReason.set(reason)
         syncCancelRequested.set(true)
-        syncPreferences.syncServiceRunActive = false
-        SyncForegroundService.cancelRunningSync()
         oneDriveRepository.cancelInFlightCalls()
         dropboxRepository.cancelInFlightCalls()
         if (applyUserCooldown) {
@@ -1089,8 +1087,7 @@ class SyncCoordinator(
     private fun indexResetStillBusy(): Boolean =
         _state.value.isRunning ||
             longTaskMutex.isLocked ||
-            activeLongTaskJob.get()?.isActive == true ||
-            SyncForegroundService.isSyncJobActive()
+            activeLongTaskJob.get()?.isActive == true
 
     suspend fun resetSyncIndexForFreshStart(userInitiated: Boolean = true): Result<Unit> {
         if (indexResetStillBusy()) {
@@ -1323,12 +1320,8 @@ class SyncCoordinator(
         val startedAt = System.currentTimeMillis()
         while (
             activeLongTaskJob.get()?.isActive == true ||
-            longTaskMutex.isLocked ||
-            SyncForegroundService.isSyncJobActive()
+            longTaskMutex.isLocked
         ) {
-            if (System.currentTimeMillis() - startedAt > 1_000L) {
-                SyncForegroundService.cancelRunningSync()
-            }
             if (System.currentTimeMillis() - startedAt > 60_000L) return
             kotlinx.coroutines.delay(50)
         }
@@ -1595,8 +1588,18 @@ class SyncCoordinator(
      * para a galeria montar spill/sessão antes do usuário tocar em Sincronizar.
      */
     fun warmLocalIndexIfEmpty() {
-        // A etapa dos arquivos do aparelho é a primeira etapa visível do sync.
-        // Indexar por baixo esvazia essa etapa e o sync abre direto na nuvem.
+        val scope = backgroundScope ?: return
+        scope.launch(Dispatchers.IO) {
+            if (!syncPreferences.hasCompletedSetup) return@launch
+            if (_state.value.isRunning) return@launch
+            if (syncMetadataDao.countAll() > 0) return@launch
+            if (!longTaskMutex.tryLock()) return@launch
+            try {
+                indexLocalLibrary(manageRunningState = false, userInitiated = false)
+            } finally {
+                longTaskMutex.unlock()
+            }
+        }
     }
 
     /** Estilo galeria: só os álbuns afetados, após miniatura local gravada (lote curto). */
@@ -2570,31 +2573,30 @@ class SyncCoordinator(
                 )
                 refreshSyncNotification()
                 runCatching {
-                    // Todo sync começa pela etapa visível dos arquivos do aparelho.
-                    // Reinstalar, reabrir ou parar na nuvem não pula essa etapa.
-                    syncPreferences.resumeCloudAfterLocalPrep = false
-                    var resumeCloud = false
+                    var resumeCloud = shouldResumeCloudStage(
+                        resumeFlag = syncPreferences.resumeCloudAfterLocalPrep,
+                        indexRowCount = syncMetadataDao.countAll(),
+                        forceDevicePass = syncPreferences.forceDevicePassAfterIndexReset,
+                        userInitiated = userInitiated,
+                    )
                     var summary: SyncSummary? = null
                     while (summary == null) {
                     ensureNotCancelled()
-                    syncPreferences.resumeCloudAfterLocalPrep = false
-                    val localLibraryMutatedStart = prepareDeviceLibraryBeforeCloudValidation()
-                    syncPreferences.forceDevicePassAfterIndexReset = false
-                    syncPreferences.resumeCloudAfterLocalPrep = false
-                    syncPreferences.resumeLocalLibraryMutated = localLibraryMutatedStart
-                    var localLibraryMutated = localLibraryMutatedStart
-                    if (
-                        mustFinishDevicePassBeforeCloud(
-                            forceDevicePass = syncPreferences.forceDevicePassAfterIndexReset,
-                            indexRowCount = syncMetadataDao.countAll(),
+                    val localLibraryMutated = if (resumeCloud) {
+                        setSyncProgress(
+                            SyncProgressPhase.LISTING_REMOTE,
+                            "Continuando a etapa da nuvem…",
+                            "O aparelho já foi conferido. A nuvem segue de onde parou.",
+                            percentOverride = 14,
                         )
-                    ) {
+                        warmLocalItemsForThumbnailPass()
+                        syncPreferences.resumeLocalLibraryMutated
+                    } else {
                         syncPreferences.resumeCloudAfterLocalPrep = false
                         val mutated = prepareDeviceLibraryBeforeCloudValidation()
                         syncPreferences.forceDevicePassAfterIndexReset = false
-                        syncPreferences.resumeCloudAfterLocalPrep = false
                         syncPreferences.resumeLocalLibraryMutated = mutated
-                        localLibraryMutated = mutated
+                        mutated
                     }
                     clearRunQueueAndActiveTransfers()
                     setSyncProgress(
