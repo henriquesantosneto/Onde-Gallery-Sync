@@ -766,7 +766,6 @@ fun SettingsScreen(
                     OutlinedButton(
                         onClick = { showResetIndexConfirm = true },
                         modifier = Modifier.weight(1f),
-                        enabled = !syncBusy,
                     ) {
                         Text("Zerar índice e recomeçar")
                     }
@@ -774,9 +773,9 @@ fun SettingsScreen(
                         onClick = {
                             settingsInfo = SettingsInfoDialog(
                                 title = "Zerar índice e recomeçar",
-                                body = "Apaga só a base de dados do app (índice + miniaturas em cache). " +
-                                    "Suas fotos na galeria e no $cloudName permanecem. Em seguida roda um sync " +
-                                    "completo para montar tudo de novo.",
+                                body = "Para o sync na hora, como o Parar. Depois apaga só a base de dados do app " +
+                                    "(índice + miniaturas em cache). Suas fotos na galeria e no $cloudName permanecem. " +
+                                    "Em seguida roda um sync completo, começando pelos arquivos do aparelho.",
                             )
                         },
                     ) {
@@ -1064,7 +1063,8 @@ fun SettingsScreen(
             title = { Text("Zerar índice e recomeçar?") },
             text = {
                 Text(
-                    "O app esquece o índice atual (pastas, estados de sync, miniaturas em cache) e " +
+                    "Se houver sync em curso, ele para na hora, como no Parar. " +
+                        "Depois o app esquece o índice atual (pastas, estados de sync, miniaturas em cache) e " +
                         "sincroniza de novo com a galeria do aparelho e a pasta escolhida no $cloudName.\n\n" +
                         "Não apaga fotos ou vídeos na Samsung/Galeria nem arquivos na nuvem.",
                 )

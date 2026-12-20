@@ -114,8 +114,11 @@ class SyncTaskLauncher(
         launchManaged { coordinator.runIndexSanitation(userInitiated = userInitiated) }
     }
 
-    /** Zera o índice local e inicia sync completo (não apaga mídia na galeria nem na nuvem). */
+    /** Para o que estiver rodando, como o Parar, e só então zera o índice e recomeça pelo aparelho. */
     fun resetSyncIndexAndResync(userInitiated: Boolean = true) {
+        if (coordinator.state.value.isSyncBusy || coordinator.isLongSyncActive()) {
+            coordinator.requestStop()
+        }
         launchManaged {
             coordinator.awaitStoppedSyncJob()
             coordinator.resetSyncIndexForFreshStart(userInitiated = userInitiated).getOrElse {
