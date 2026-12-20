@@ -19,6 +19,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -63,7 +64,7 @@ fun OneDriveCloudBrowserScreen(
 
     val currentCrumb: FolderCrumb? = crumbs.lastOrNull()
 
-    LaunchedEffect(Unit) {
+    suspend fun openRoot() {
         loading = true
         error = null
         runCatching {
@@ -82,6 +83,10 @@ fun OneDriveCloudBrowserScreen(
             error = it.message ?: "Erro ao abrir OneDrive"
         }
         loading = false
+    }
+
+    LaunchedEffect(Unit) {
+        openRoot()
     }
 
     LaunchedEffect(currentCrumb?.id) {
@@ -161,6 +166,12 @@ fun OneDriveCloudBrowserScreen(
             }
             error?.let {
                 Text(it, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(8.dp))
+                TextButton(
+                    onClick = { scope.launch { openRoot() } },
+                    enabled = !loading,
+                ) {
+                    Text("Tentar de novo")
+                }
             }
             LazyColumn(modifier = Modifier.weight(1f)) {
                 items(folders, key = { it.id }) { entry ->

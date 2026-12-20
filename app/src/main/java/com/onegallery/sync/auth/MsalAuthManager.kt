@@ -389,8 +389,10 @@ class MsalAuthManager(
 
     private suspend fun acquireTokenSilentFromMsal(): Result<String> {
         val msal = client ?: return Result.failure(IllegalStateException("MSAL não inicializado"))
-        // getCurrentAccount() bloqueia e não pode rodar na thread da renovação silenciosa.
-        val account = loadCurrentAccount(msal) ?: run {
+        // Mesmo caminho da 0.8.570: conta em IO, token silencioso na thread própria.
+        val account = withContext(Dispatchers.IO) {
+            msal.currentAccount?.currentAccount
+        } ?: run {
             _state.value = _state.value.copy(isSignedIn = false, isCheckingStoredAccount = false)
             requestInteractiveSignIn()
             return Result.failure(IllegalStateException("Nenhuma conta Microsoft ativa"))
@@ -462,34 +464,6 @@ class MsalAuthManager(
             Result.failure(
                 IllegalStateException("A conta Microsoft não renovou a sessão. Tente de novo."),
             )
-        }
-    }
-
-    private suspend fun loadCurrentAccount(
-        msal: ISingleAccountPublicClientApplication,
-    ): com.microsoft.identity.client.IAccount? {
-        return try {
-            withTimeout(MSAL_CALLBACK_TIMEOUT_MS) {
-                suspendCancellableCoroutine { cont ->
-                    msal.getCurrentAccountAsync(object :
-                        ISingleAccountPublicClientApplication.CurrentAccountCallback {
-                        override fun onAccountLoaded(activeAccount: com.microsoft.identity.client.IAccount?) {
-                            if (cont.isActive) cont.resume(activeAccount)
-                        }
-
-                        override fun onAccountChanged(
-                            priorAccount: com.microsoft.identity.client.IAccount?,
-                            currentAccount: com.microsoft.identity.client.IAccount?,
-                        ) = Unit
-
-                        override fun onError(exception: MsalException) {
-                            if (cont.isActive) cont.resume(null)
-                        }
-                    })
-                }
-            }
-        } catch (_: TimeoutCancellationException) {
-            null
         }
     }
 
