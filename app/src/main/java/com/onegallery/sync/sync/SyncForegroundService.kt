@@ -71,7 +71,23 @@ class SyncForegroundService : Service() {
             app.syncPreferences.syncServiceRunActive
         val runRequested = intent?.action == ACTION_RUN_SYNC || resumeAfterKill
         if (runRequested && app != null && app.isSyncCoordinatorReady()) {
-            ensureSyncRunning(app)
+            val userInitiated = if (intent?.action == ACTION_RUN_SYNC) {
+                intent.getBooleanExtra(
+                    EXTRA_USER_INITIATED,
+                    app.syncPreferences.syncServiceUserInitiated,
+                )
+            } else {
+                app.syncPreferences.syncServiceUserInitiated
+            }
+            val restartAfterStop = if (intent?.action == ACTION_RUN_SYNC) {
+                intent.getBooleanExtra(
+                    EXTRA_RESTART_AFTER_STOP,
+                    app.syncPreferences.syncServiceRestartAfterStop,
+                )
+            } else {
+                app.syncPreferences.syncServiceRestartAfterStop
+            }
+            ensureSyncRunning(app, userInitiated, restartAfterStop)
             return START_STICKY
         }
         if (syncJob?.isActive == true || app?.syncPreferences?.syncServiceRunActive == true) {
@@ -88,24 +104,30 @@ class SyncForegroundService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun ensureSyncRunning(app: OneGalleryApplication) {
+    private fun ensureSyncRunning(
+        app: OneGalleryApplication,
+        userInitiated: Boolean,
+        restartAfterStop: Boolean,
+    ) {
         if (app.syncCoordinator.isIndexResetHold()) {
             syncJob?.cancel()
             return
         }
         if (syncJob?.isActive == true) {
-            // Zerar pede um sync novo. O job da nuvem sai, e o próximo começa pelo aparelho.
-            if (!app.syncPreferences.forceDevicePassAfterIndexReset) return
+            // Um pedido novo recomeça pelo aparelho. O job antigo da nuvem sai.
+            if (!userInitiated && !app.syncPreferences.forceDevicePassAfterIndexReset) return
             val previous = syncJob
             previous?.cancel()
             serviceScope.launch {
                 previous?.join()
-                if (syncJob?.isActive != true) ensureSyncRunning(app)
+                if (syncJob?.isActive != true) {
+                    ensureSyncRunning(app, userInitiated, restartAfterStop)
+                }
             }
             return
         }
-        val userInitiated = app.syncPreferences.syncServiceUserInitiated
-        val restartAfterStop = app.syncPreferences.syncServiceRestartAfterStop
+        app.syncPreferences.syncServiceUserInitiated = userInitiated
+        app.syncPreferences.syncServiceRestartAfterStop = restartAfterStop
         app.syncPreferences.syncServiceRunActive = true
         syncJob = serviceScope.launch {
             try {
@@ -218,6 +240,8 @@ class SyncForegroundService : Service() {
         private const val EXTRA_GENERATION = "generation"
         private const val ACTION_STOP = "com.onegallery.sync.sync.STOP_FOREGROUND"
         private const val ACTION_RUN_SYNC = "com.onegallery.sync.sync.RUN_SYNC"
+        private const val EXTRA_USER_INITIATED = "user_initiated"
+        private const val EXTRA_RESTART_AFTER_STOP = "restart_after_stop"
         private const val EXTRA_DETACH = "detach_notification"
 
         private val generation = AtomicInteger(0)
@@ -250,6 +274,8 @@ class SyncForegroundService : Service() {
             val intent = Intent(context, SyncForegroundService::class.java).apply {
                 action = ACTION_RUN_SYNC
                 putExtra(EXTRA_GENERATION, gen)
+                putExtra(EXTRA_USER_INITIATED, userInitiated)
+                putExtra(EXTRA_RESTART_AFTER_STOP, restartAfterStop)
                 putExtra(EXTRA_MESSAGE, app.syncPreferences.syncMode.syncingMessage())
             }
             return try {

@@ -8,7 +8,7 @@ Manter o índice `sync_metadata` alinhado com o MediaStore e com a nuvem ativa (
 
 | Componente | Arquivo | Função |
 |------------|---------|--------|
-| WorkManager periódico | `worker/SyncWorker.kt` | Chama `runBidirectionalSync(userInitiated = false)` |
+| WorkManager periódico | `worker/SyncWorker.kt` | Pede o sync ao `SyncForegroundService`. O serviço começa pelos arquivos do aparelho |
 | Agendador | `worker/BackgroundSyncScheduler.kt` | Periodic no intervalo dos Ajustes + one-shot com delay |
 | Boot | `sync/BootCompletedReceiver.kt` | Após boot/update, sync ~90 s depois |
 | MediaStore | `sync/MediaLibraryChangeWatcher.kt` | ContentObserver imagens/vídeos |
@@ -67,7 +67,7 @@ Miniaturas em andamento, com a notificação ainda visível, não impedem o pró
 ## Foreground service
 
 - Tipo `dataSync` (Android 14+).
-- A tela sempre pede o sync a `SyncForegroundService`. O mesmo serviço executa o sincronismo com o app aberto e depois de minimizar. O WorkManager só espera esse serviço ou o pede de novo se o processo morrer.
+- A tela sempre pede o sync a `SyncForegroundService`. O mesmo serviço executa o sincronismo com o app aberto e depois de minimizar, no mesmo caminho de quando o sync rodava dentro do app: primeiro os arquivos do aparelho, depois a nuvem. O WorkManager só espera esse serviço ou o pede de novo se o processo morrer.
 - Se o Android recriar o serviço no meio do sync, `syncServiceRunActive` faz o serviço retomar. Parar, Wi‑Fi ou bateria limpam essa marca.
 - A notificação **Sincronizando** aparece enquanto há operação longa: sync, zerar o índice, a checagem da galeria, limpar órfãos, indexar o aparelho, GPS, download de preview ou data de captura. Vale também se o app foi minimizado no meio. O texto mostra o passo geral em curso, como listar a pasta da nuvem, e a barra usa o percentual do processo inteiro, sem o nome do arquivo. Operações de cada arquivo não trocam esse texto. Quando o passo muda, a notificação acompanha. O serviço sobe uma vez; as mudanças seguintes só atualizam a notificação, para o Android não fechar o app com `ForegroundServiceDidNotStartInTimeException` enquanto a grade reconstrói o índice.
 - Quando essa operação termina, para ou falha, a notificação sai.

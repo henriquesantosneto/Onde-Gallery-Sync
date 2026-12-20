@@ -1595,19 +1595,8 @@ class SyncCoordinator(
      * para a galeria montar spill/sessão antes do usuário tocar em Sincronizar.
      */
     fun warmLocalIndexIfEmpty() {
-        val scope = backgroundScope ?: return
-        scope.launch(Dispatchers.IO) {
-            if (!syncPreferences.hasCompletedSetup) return@launch
-            if (syncPreferences.forceDevicePassAfterIndexReset) return@launch
-            if (_state.value.isRunning) return@launch
-            if (syncMetadataDao.countAll() > 0) return@launch
-            if (!longTaskMutex.tryLock()) return@launch
-            try {
-                indexLocalLibrary(manageRunningState = false, userInitiated = false)
-            } finally {
-                longTaskMutex.unlock()
-            }
-        }
+        // A etapa dos arquivos do aparelho é a primeira etapa visível do sync.
+        // Indexar por baixo esvazia essa etapa e o sync abre direto na nuvem.
     }
 
     /** Estilo galeria: só os álbuns afetados, após miniatura local gravada (lote curto). */
@@ -2581,42 +2570,19 @@ class SyncCoordinator(
                 )
                 refreshSyncNotification()
                 runCatching {
-                    val indexRows = syncMetadataDao.countAll()
-                    val forceDevicePass = mustFinishDevicePassBeforeCloud(
-                        forceDevicePass = syncPreferences.forceDevicePassAfterIndexReset,
-                        indexRowCount = indexRows,
-                    )
-                    var resumeCloud = shouldResumeCloudStage(
-                        resumeFlag = syncPreferences.resumeCloudAfterLocalPrep,
-                        indexRowCount = indexRows,
-                        forceDevicePass = forceDevicePass,
-                        userInitiated = userInitiated,
-                    )
-                    if (!resumeCloud) {
-                        syncPreferences.resumeCloudAfterLocalPrep = false
-                    }
+                    // Todo sync começa pela etapa visível dos arquivos do aparelho.
+                    // Reinstalar, reabrir ou parar na nuvem não pula essa etapa.
+                    syncPreferences.resumeCloudAfterLocalPrep = false
+                    var resumeCloud = false
                     var summary: SyncSummary? = null
                     while (summary == null) {
                     ensureNotCancelled()
-                    var localLibraryMutated = if (resumeCloud) {
-                        setSyncProgress(
-                            SyncProgressPhase.LISTING_REMOTE,
-                            "Continuando a etapa da nuvem…",
-                            "O aparelho já foi conferido. A nuvem segue de onde parou.",
-                            percentOverride = 14,
-                        )
-                        warmLocalItemsForThumbnailPass()
-                        syncPreferences.resumeLocalLibraryMutated
-                    } else {
-                        syncPreferences.resumeCloudAfterLocalPrep = false
-                        val mutated = prepareDeviceLibraryBeforeCloudValidation()
-                        syncPreferences.forceDevicePassAfterIndexReset = false
-                        // A retomada da nuvem só vale depois que a listagem começou.
-                        // Parar em Preparando sincronismo volta a começar pelo aparelho.
-                        syncPreferences.resumeCloudAfterLocalPrep = false
-                        syncPreferences.resumeLocalLibraryMutated = mutated
-                        mutated
-                    }
+                    syncPreferences.resumeCloudAfterLocalPrep = false
+                    val localLibraryMutatedStart = prepareDeviceLibraryBeforeCloudValidation()
+                    syncPreferences.forceDevicePassAfterIndexReset = false
+                    syncPreferences.resumeCloudAfterLocalPrep = false
+                    syncPreferences.resumeLocalLibraryMutated = localLibraryMutatedStart
+                    var localLibraryMutated = localLibraryMutatedStart
                     if (
                         mustFinishDevicePassBeforeCloud(
                             forceDevicePass = syncPreferences.forceDevicePassAfterIndexReset,
