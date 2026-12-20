@@ -780,6 +780,8 @@ class SyncCoordinator(
         syncEpoch.incrementAndGet()
         syncCancelReason.set(reason)
         syncCancelRequested.set(true)
+        syncPreferences.syncServiceRunActive = false
+        SyncForegroundService.cancelRunningSync()
         oneDriveRepository.cancelInFlightCalls()
         dropboxRepository.cancelInFlightCalls()
         if (applyUserCooldown) {
@@ -1087,7 +1089,8 @@ class SyncCoordinator(
     private fun indexResetStillBusy(): Boolean =
         _state.value.isRunning ||
             longTaskMutex.isLocked ||
-            activeLongTaskJob.get()?.isActive == true
+            activeLongTaskJob.get()?.isActive == true ||
+            SyncForegroundService.isSyncJobActive()
 
     suspend fun resetSyncIndexForFreshStart(userInitiated: Boolean = true): Result<Unit> {
         if (indexResetStillBusy()) {
@@ -1320,8 +1323,12 @@ class SyncCoordinator(
         val startedAt = System.currentTimeMillis()
         while (
             activeLongTaskJob.get()?.isActive == true ||
-            longTaskMutex.isLocked
+            longTaskMutex.isLocked ||
+            SyncForegroundService.isSyncJobActive()
         ) {
+            if (System.currentTimeMillis() - startedAt > 1_000L) {
+                SyncForegroundService.cancelRunningSync()
+            }
             if (System.currentTimeMillis() - startedAt > 60_000L) return
             kotlinx.coroutines.delay(50)
         }
