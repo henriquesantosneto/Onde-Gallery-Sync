@@ -37,7 +37,6 @@ class SyncTaskLauncher(
         )
         if (!started) {
             if (userInitiated) coordinator.endUiSyncHandoff()
-            coordinator.clearDevicePassStartingIfIdle()
             if (userInitiated) {
                 BackgroundSyncScheduler.enqueueUserRequestedSync(app, prefs)
             } else {
@@ -115,23 +114,13 @@ class SyncTaskLauncher(
         launchManaged { coordinator.runIndexSanitation(userInitiated = userInitiated) }
     }
 
-    /** Para o que estiver rodando, como o Parar, e só então zera o índice e recomeça pelo aparelho. */
+    /** Zera o índice local e inicia sync completo (não apaga mídia na galeria nem na nuvem). */
     fun resetSyncIndexAndResync(userInitiated: Boolean = true) {
-        coordinator.beginIndexReset()
-        coordinator.requestStop()
         launchManaged {
-            try {
-                coordinator.awaitStoppedSyncJob()
-                val reset = coordinator.resetSyncIndexForFreshStart(userInitiated = userInitiated)
-                if (reset.isFailure) {
-                    coordinator.showResetBlocked(reset.exceptionOrNull()?.message)
-                    return@launchManaged
-                }
-                coordinator.endIndexResetHold()
-                awaitSyncOnService(userInitiated)
-            } finally {
-                coordinator.endIndexResetHold()
+            coordinator.resetSyncIndexForFreshStart(userInitiated = userInitiated).getOrElse {
+                return@launchManaged
             }
+            awaitSyncOnService(userInitiated)
         }
     }
 

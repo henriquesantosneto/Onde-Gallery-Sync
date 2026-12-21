@@ -71,23 +71,7 @@ class SyncForegroundService : Service() {
             app.syncPreferences.syncServiceRunActive
         val runRequested = intent?.action == ACTION_RUN_SYNC || resumeAfterKill
         if (runRequested && app != null && app.isSyncCoordinatorReady()) {
-            val userInitiated = if (intent?.action == ACTION_RUN_SYNC) {
-                intent.getBooleanExtra(
-                    EXTRA_USER_INITIATED,
-                    app.syncPreferences.syncServiceUserInitiated,
-                )
-            } else {
-                app.syncPreferences.syncServiceUserInitiated
-            }
-            val restartAfterStop = if (intent?.action == ACTION_RUN_SYNC) {
-                intent.getBooleanExtra(
-                    EXTRA_RESTART_AFTER_STOP,
-                    app.syncPreferences.syncServiceRestartAfterStop,
-                )
-            } else {
-                app.syncPreferences.syncServiceRestartAfterStop
-            }
-            ensureSyncRunning(app, userInitiated, restartAfterStop)
+            ensureSyncRunning(app)
             return START_STICKY
         }
         if (syncJob?.isActive == true || app?.syncPreferences?.syncServiceRunActive == true) {
@@ -104,21 +88,10 @@ class SyncForegroundService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun ensureSyncRunning(
-        app: OneGalleryApplication,
-        userInitiated: Boolean,
-        restartAfterStop: Boolean,
-    ) {
-        if (app.syncCoordinator.isIndexResetHold()) {
-            syncJob?.cancel()
-            return
-        }
-        if (syncJob?.isActive == true) {
-            // Fechar a tela ou um novo pedido não recomeça o sync que já está neste serviço.
-            return
-        }
-        app.syncPreferences.syncServiceUserInitiated = userInitiated
-        app.syncPreferences.syncServiceRestartAfterStop = restartAfterStop
+    private fun ensureSyncRunning(app: OneGalleryApplication) {
+        if (syncJob?.isActive == true) return
+        val userInitiated = app.syncPreferences.syncServiceUserInitiated
+        val restartAfterStop = app.syncPreferences.syncServiceRestartAfterStop
         app.syncPreferences.syncServiceRunActive = true
         syncJob = serviceScope.launch {
             try {
@@ -231,8 +204,6 @@ class SyncForegroundService : Service() {
         private const val EXTRA_GENERATION = "generation"
         private const val ACTION_STOP = "com.onegallery.sync.sync.STOP_FOREGROUND"
         private const val ACTION_RUN_SYNC = "com.onegallery.sync.sync.RUN_SYNC"
-        private const val EXTRA_USER_INITIATED = "user_initiated"
-        private const val EXTRA_RESTART_AFTER_STOP = "restart_after_stop"
         private const val EXTRA_DETACH = "detach_notification"
 
         private val generation = AtomicInteger(0)
@@ -245,12 +216,6 @@ class SyncForegroundService : Service() {
          * Pede ao serviço para executar o sync. A flag fica gravada antes do start,
          * para o Android retomar se recriar o serviço.
          */
-        fun cancelRunningSync() {
-            liveService?.syncJob?.cancel()
-        }
-
-        fun isSyncJobActive(): Boolean = liveService?.syncJob?.isActive == true
-
         fun requestSync(
             context: Context,
             userInitiated: Boolean,
@@ -258,9 +223,6 @@ class SyncForegroundService : Service() {
         ): Boolean {
             val app = context.applicationContext as? OneGalleryApplication ?: return false
             if (!app.isSyncCoordinatorReady()) return false
-            if (liveService?.syncJob?.isActive != true && !app.syncCoordinator.isIndexResetHold()) {
-                app.syncCoordinator.showDevicePassStarting()
-            }
             app.syncPreferences.syncServiceUserInitiated = userInitiated
             app.syncPreferences.syncServiceRestartAfterStop = restartAfterStop
             app.syncPreferences.syncServiceRunActive = true
@@ -268,8 +230,6 @@ class SyncForegroundService : Service() {
             val intent = Intent(context, SyncForegroundService::class.java).apply {
                 action = ACTION_RUN_SYNC
                 putExtra(EXTRA_GENERATION, gen)
-                putExtra(EXTRA_USER_INITIATED, userInitiated)
-                putExtra(EXTRA_RESTART_AFTER_STOP, restartAfterStop)
                 putExtra(EXTRA_MESSAGE, app.syncPreferences.syncMode.syncingMessage())
             }
             return try {
@@ -279,7 +239,6 @@ class SyncForegroundService : Service() {
                 Log.w(TAG, "serviço de sync recusado", error)
                 if (liveService?.syncJob?.isActive != true) {
                     app.syncPreferences.syncServiceRunActive = false
-                    app.syncCoordinator.clearDevicePassStartingIfIdle()
                 }
                 false
             }

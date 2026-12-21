@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.600**, `versionCode` **627**.
+Em `app/build.gradle.kts`: `versionName` **0.8.601**, `versionCode` **628**.
 
 ## SyncCoordinator
 
@@ -72,7 +72,7 @@ Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncB
 | MediaStore debounce | 8 s |
 | MediaStore → sync delay | 30 s |
 | Bateria liberada de novo | sync em 5 s |
-| Serviço de sync | `SyncForegroundService` executa o sync com o app aberto ou em segundo plano; um pedido novo não recomeça o job que já está rodando |
+| Serviço de sync | `SyncForegroundService` executa o sync; `syncServiceRunActive` retoma se o Android recriar o serviço |
 
 ## OneDrive Graph
 
@@ -83,7 +83,6 @@ Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncB
 | `EXIF_PROBE_BYTES` | 512 KiB |
 | `STREAM_BUFFER_BYTES` | 64 KiB |
 | OkHttp connect / read / call | 30 s / 90 s / 120 s |
-| `MsalAuthManager.SILENT_TOKEN_TIMEOUT_MS` | 25 s | Token silencioso da conta Microsoft. Sem resposta, **Preparando sincronismo** termina com erro |
 | `SIMPLE_UPLOAD_MAX_BYTES` | 4 MiB |
 | Fragmento da sessão de upload | 3,125 MiB (`320 KiB × 10`) |
 | `GraphRateLimit.MAX_ATTEMPTS` | 5 | Tentativas no total após HTTP 429 |

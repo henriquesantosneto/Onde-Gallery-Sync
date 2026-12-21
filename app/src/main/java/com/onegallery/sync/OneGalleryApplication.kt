@@ -176,11 +176,6 @@ class OneGalleryApplication : Application() {
         dropboxRepository = DropboxRepository(this, dropboxAuthManager, dropboxFolderPreferences)
         syncPreferences = SyncPreferences(this).also {
             it.migrateForAppVersion(BuildConfig.VERSION_CODE)
-            // Cada abertura do processo recomeça pelo aparelho, inclusive depois de reinstalar.
-            it.resumeCloudAfterLocalPrep = false
-            it.forceDevicePassAfterIndexReset = true
-            // Abrir o app não retoma uma listagem que ficou no meio. O toque começa pelo aparelho.
-            it.syncServiceRunActive = false
         }
         com.onegallery.sync.ui.gallery.GalleryGridScrollGate.thumbnailParallelism =
             syncPreferences.thumbnailParallelism

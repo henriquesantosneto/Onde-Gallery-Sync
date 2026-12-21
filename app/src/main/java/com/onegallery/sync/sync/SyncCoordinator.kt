@@ -323,8 +323,6 @@ class SyncCoordinator(
     private val managedSyncJobs = ConcurrentHashMap.newKeySet<Job>()
     private val userStopHooks = CopyOnWriteArrayList<() -> Unit>()
     private val pendingIndexRebuild = AtomicBoolean(false)
-    /** Zerar segura o sync da nuvem até o índice ser apagado e o aparelho ser indexado. */
-    private val indexResetHold = AtomicBoolean(false)
     /** Cache da passagem atual de indexação (evita re-varrer MediaStore no backfill). */
     private var indexPassLocalItemsById: Map<Long, LocalMediaItem> = emptyMap()
     /**
@@ -352,11 +350,6 @@ class SyncCoordinator(
     /** Índice, miniaturas, data e GPS do aparelho, antes da validação da nuvem. */
     @Volatile
     private var deviceLibraryPrepActive = false
-    /** Só fica verdadeiro depois que esta execução percorreu os arquivos do aparelho. */
-    @Volatile
-    private var devicePassCompletedThisRun = false
-    @Volatile
-    private var deviceFilesWalkedThisRun = 0
     private val thumbPrefetchAttemptsThisSession = ConcurrentHashMap<String, Int>()
     private val impossibleThumbRetryStarted = AtomicBoolean(false)
     private val galleryThumbnailService = GalleryThumbnailService(
@@ -786,7 +779,6 @@ class SyncCoordinator(
         syncCancelReason.set(reason)
         syncCancelRequested.set(true)
         syncPreferences.syncServiceRunActive = false
-        SyncForegroundService.cancelRunningSync()
         oneDriveRepository.cancelInFlightCalls()
         dropboxRepository.cancelInFlightCalls()
         if (applyUserCooldown) {
@@ -1066,62 +1058,16 @@ class SyncCoordinator(
      * Não remove fotos/vídeos da galeria Samsung nem arquivos no OneDrive.
      * O próximo sync reconstrói a partir do aparelho e da pasta na nuvem.
      */
-    fun showResetBlocked(message: String?) {
-        val text = message?.takeIf { it.isNotBlank() } ?: "Não foi possível zerar o índice."
-        if (_state.value.lastMessage == text) return
-        _state.value = _state.value.copy(
-            isRunning = false,
-            progressPhase = SyncProgressPhase.IDLE,
-            activityHeadline = "",
-            activityDetail = "",
-            lastMessage = text,
-        )
-    }
-
-    /** Marca o aparelho como primeira etapa e impede a nuvem de recomeçar no meio do Zerar. */
-    fun beginIndexReset() {
-        indexResetHold.set(true)
-        syncPreferences.forceDevicePassAfterIndexReset = true
-        syncPreferences.resumeCloudAfterLocalPrep = false
-    }
-
-    fun endIndexResetHold() {
-        indexResetHold.set(false)
-    }
-
-    fun isIndexResetHold(): Boolean = indexResetHold.get()
-
-    /** Zerar apaga índice e miniaturas. A sessão antiga não pode segurar a grade vazia. */
-    private fun clearGallerySessionAfterIndexReset() {
-        val app = appContext.applicationContext as? com.onegallery.sync.OneGalleryApplication ?: return
-        app.galleryProcessCatalogCache.clear()
-        app.galleryProcessAlbumListsCache.clear()
-        com.onegallery.sync.ui.gallery.GallerySessionCatalogSpill.clear(app)
-    }
-
-    private fun indexResetStillBusy(): Boolean =
-        _state.value.isRunning ||
-            longTaskMutex.isLocked ||
-            activeLongTaskJob.get()?.isActive == true ||
-            SyncForegroundService.isSyncJobActive()
-
     suspend fun resetSyncIndexForFreshStart(userInitiated: Boolean = true): Result<Unit> {
-        if (indexResetStillBusy()) {
-            awaitStoppedSyncJob()
-        }
-        if (indexResetStillBusy()) {
+        if (_state.value.isRunning) {
             return Result.failure(IllegalStateException("Aguarde o sync atual terminar."))
         }
         ensureAutoSyncAllowed(userInitiated)?.let { denied ->
             return Result.failure(denied.exceptionOrNull() ?: IllegalStateException("Sync pausado"))
         }
-        resetSyncCancel()
-        uiEpoch.set(syncEpoch.get())
-        syncPreferences.forceDevicePassAfterIndexReset = true
-        syncPreferences.resumeCloudAfterLocalPrep = false
         _state.value = _state.value.copy(
             isRunning = true,
-            progressPhase = SyncProgressPhase.INDEXING_LOCAL,
+            progressPhase = SyncProgressPhase.PREPARING,
             activityHeadline = "Zerando índice…",
             activityDetail = "Preparando para apagar o índice e o cache.",
             lastMessage = "Zerando índice…",
@@ -1130,7 +1076,7 @@ class SyncCoordinator(
             activeItems = emptyList(),
         )
         foregroundGuard.enter(syncNotificationStatusText())
-        val outcome = try {
+        return try {
             longTaskMutex.withLock {
                 withSyncForeground {
                     withContext(Dispatchers.IO) {
@@ -1139,7 +1085,7 @@ class SyncCoordinator(
                             uiEpoch.set(syncEpoch.get())
                             bindActiveLongTaskJob()
                             setSyncProgress(
-                                SyncProgressPhase.INDEXING_LOCAL,
+                                SyncProgressPhase.PREPARING,
                                 "Zerando índice…",
                                 "Apagando o índice e o cache de miniaturas.",
                                 percentOverride = 2,
@@ -1149,7 +1095,7 @@ class SyncCoordinator(
                                 ensureNotCancelled()
                                 val percent = 2 + ((done * 5) / total.coerceAtLeast(1))
                                 setSyncProgress(
-                                    SyncProgressPhase.INDEXING_LOCAL,
+                                    SyncProgressPhase.PREPARING,
                                     "Zerando índice…",
                                     detail,
                                     percentOverride = percent,
@@ -1157,35 +1103,30 @@ class SyncCoordinator(
                             }
                             ensureNotCancelled()
                             setSyncProgress(
-                                SyncProgressPhase.INDEXING_LOCAL,
+                                SyncProgressPhase.PREPARING,
                                 "Zerando índice…",
-                                "Preparando a passagem dos arquivos do aparelho.",
+                                "Reiniciando a listagem da nuvem.",
                                 percentOverride = 8,
                             )
                             syncPreferences.resetIndexMaintenanceState()
-                            // O índice foi apagado. O próximo sync começa pelo aparelho.
-                            syncPreferences.resumeCloudAfterLocalPrep = false
                             if (syncPreferences.syncMode == SyncMode.ONEDRIVE_GRAPH) {
                                 oneDriveRepository.resetRemoteListingState()
                             } else if (usesDropbox()) {
                                 dropboxRepository.resetRemoteListingState()
                             }
                             indexPassLocalItemsById = emptyMap()
-                            clearGallerySessionAfterIndexReset()
                             notifyGalleryDisplayRefresh()
-                            // A nuvem só entra depois desta passagem. A marca fica até o sync seguinte
-                            // também ter indexado o aparelho, para a listagem não furar a fila.
                             _state.value = _state.value.copy(
-                                isRunning = true,
-                                progressPhase = SyncProgressPhase.INDEXING_LOCAL,
-                                activityHeadline = "Indexando arquivos do aparelho…",
-                                activityDetail = "Lendo MediaStore (fotos, vídeos, pastas).",
-                                lastMessage = "Indexando arquivos do aparelho…",
-                                syncProgressPercent = 0,
-                                operationProgressPercent = 0,
+                                isRunning = false,
+                                runQueue = emptyList(),
+                                activeItems = emptyList(),
+                                progressPhase = SyncProgressPhase.IDLE,
+                                activityHeadline = "",
+                                activityDetail = "",
+                                syncProgressPercent = null,
+                                operationProgressPercent = null,
+                                lastMessage = "Índice zerado. Começando o sincronismo para reconstruir.",
                             )
-                            prepareDeviceLibraryBeforeCloudValidation()
-                            syncPreferences.resumeCloudAfterLocalPrep = false
                         }.onFailure { error ->
                             val cancelled = error is CancellationException || isComposeScopeCancellation(error)
                             _state.value = _state.value.copy(
@@ -1206,22 +1147,8 @@ class SyncCoordinator(
             }
         } finally {
             foregroundGuard.leave()
+            releaseForegroundIfIdle()
         }
-        if (outcome.isSuccess) {
-            _state.value = _state.value.copy(
-                isRunning = false,
-                runQueue = emptyList(),
-                activeItems = emptyList(),
-                progressPhase = SyncProgressPhase.IDLE,
-                activityHeadline = "",
-                activityDetail = "",
-                syncProgressPercent = null,
-                operationProgressPercent = null,
-                lastMessage = "Índice zerado. O sync começa pelos arquivos do aparelho.",
-            )
-        }
-        releaseForegroundIfIdle()
-        return outcome
     }
 
     /** Remove mensagens de erro gravadas por item (lista Atenção). Não apaga fotos nem fila de sync. */
@@ -1315,34 +1242,6 @@ class SyncCoordinator(
         uiSyncHandoff.begin()
     }
 
-    /** A tela mostra o aparelho antes do serviço chegar na nuvem. */
-    fun showDevicePassStarting() {
-        if (_state.value.isRunning || indexResetHold.get()) return
-        _state.value = _state.value.copy(
-            groupedSyncProcess = true,
-            progressPhase = SyncProgressPhase.INDEXING_LOCAL,
-            activityHeadline = "Indexando arquivos do aparelho…",
-            activityDetail = "Lendo MediaStore (fotos, vídeos, pastas).",
-            lastMessage = "Indexando arquivos do aparelho…",
-            syncProgressPercent = 0,
-            operationProgressPercent = 0,
-        )
-    }
-
-    fun clearDevicePassStartingIfIdle() {
-        if (SyncForegroundService.isSyncJobActive() || longTaskMutex.isLocked) return
-        if (_state.value.isRunning) return
-        if (_state.value.progressPhase != SyncProgressPhase.INDEXING_LOCAL) return
-        _state.value = _state.value.copy(
-            groupedSyncProcess = false,
-            progressPhase = SyncProgressPhase.IDLE,
-            activityHeadline = "",
-            activityDetail = "",
-            syncProgressPercent = null,
-            operationProgressPercent = null,
-        )
-    }
-
     fun endUiSyncHandoff() {
         uiSyncHandoff.end()
     }
@@ -1357,24 +1256,7 @@ class SyncCoordinator(
         _state.value.isRunning ||
             longTaskMutex.isLocked ||
             uiSyncHandoff.isActive() ||
-            syncPreferences.syncServiceRunActive ||
-            activeLongTaskJob.get()?.isActive == true
-
-    /** Espera o job anterior soltar, inclusive depois de Parar, antes de zerar o índice. */
-    suspend fun awaitStoppedSyncJob() {
-        val startedAt = System.currentTimeMillis()
-        while (
-            activeLongTaskJob.get()?.isActive == true ||
-            longTaskMutex.isLocked ||
-            SyncForegroundService.isSyncJobActive()
-        ) {
-            if (System.currentTimeMillis() - startedAt > 1_000L) {
-                SyncForegroundService.cancelRunningSync()
-            }
-            if (System.currentTimeMillis() - startedAt > 60_000L) return
-            kotlinx.coroutines.delay(50)
-        }
-    }
+            syncPreferences.syncServiceRunActive
 
     suspend fun awaitLongSyncIdle() {
         while (isLongSyncActive()) {
@@ -1637,7 +1519,18 @@ class SyncCoordinator(
      * para a galeria montar spill/sessão antes do usuário tocar em Sincronizar.
      */
     fun warmLocalIndexIfEmpty() {
-        // A passagem visível do aparelho é a primeira etapa do sync.
+        val scope = backgroundScope ?: return
+        scope.launch(Dispatchers.IO) {
+            if (!syncPreferences.hasCompletedSetup) return@launch
+            if (_state.value.isRunning) return@launch
+            if (syncMetadataDao.countAll() > 0) return@launch
+            if (!longTaskMutex.tryLock()) return@launch
+            try {
+                indexLocalLibrary(manageRunningState = false, userInitiated = false)
+            } finally {
+                longTaskMutex.unlock()
+            }
+        }
     }
 
     /** Estilo galeria: só os álbuns afetados, após miniatura local gravada (lote curto). */
@@ -2293,17 +2186,26 @@ class SyncCoordinator(
                 val slots = syncPreferences.thumbnailParallelism.coerceIn(1, PARALLEL_THUMBNAILS)
                 val semaphore = Semaphore(slots)
                 val finished = AtomicInteger(0)
-                if (publishQueue && items.isNotEmpty()) {
-                    publishProcessingQueue(
-                        items.map { item ->
-                            SyncQueueDisplayRow(
-                                canonicalPath = SyncPaths.canonicalFromLocal(item),
-                                displayName = item.displayName,
-                                statusLabel = "No aparelho…",
-                            )
-                        },
-                        items.size,
-                    )
+                if (publishQueue) {
+                    val pendingWork = items.filter { item ->
+                        localDeviceItemNeedsIndexWork(
+                            item = item,
+                            existingByCanonical = existingByCanonical,
+                            existingByLocalId = existingByLocalId,
+                        )
+                    }
+                    if (pendingWork.isNotEmpty()) {
+                        publishProcessingQueue(
+                            pendingWork.map { item ->
+                                SyncQueueDisplayRow(
+                                    canonicalPath = SyncPaths.canonicalFromLocal(item),
+                                    displayName = item.displayName,
+                                    statusLabel = "No aparelho…",
+                                )
+                            },
+                            pendingWork.size,
+                        )
+                    }
                 }
                 withContext(Dispatchers.IO) {
                     supervisorScope {
@@ -2313,7 +2215,6 @@ class SyncCoordinator(
                                     ensureNotCancelled()
                                     coroutineContext.ensureActive()
                                     val canonical = SyncPaths.canonicalFromLocal(item)
-                                    var skipPrepared = false
                                     try {
                                         if (canonical in userDeletedPaths) {
                                             seenPaths.add(canonical)
@@ -2336,18 +2237,16 @@ class SyncCoordinator(
                                             longitude = existing.longitude,
                                             localGpsProbed = existing.localGpsProbed,
                                         )
-                                        val needsThumbnail = existing == null ||
-                                            (
-                                                rowNeedsThumbnailPrefetch(existing) &&
-                                                    rowCanBuildThumbnail(existing) &&
-                                                    hasLocalThumbnailSource(existing)
-                                                )
-                                        skipPrepared = canSkipPreparedLocalDeviceItem(
-                                            unchanged = unchanged,
-                                            metadataPrepared = metadataPrepared,
-                                            needsThumbnail = needsThumbnail,
-                                        )
-                                        if (skipPrepared) {
+                                        val needsThumbnail = existing != null &&
+                                            rowNeedsThumbnailPrefetch(existing) &&
+                                            rowCanBuildThumbnail(existing) &&
+                                            hasLocalThumbnailSource(existing)
+                                        if (canSkipPreparedLocalDeviceItem(
+                                                unchanged = unchanged,
+                                                metadataPrepared = metadataPrepared,
+                                                needsThumbnail = needsThumbnail,
+                                            )
+                                        ) {
                                             return@withPermit
                                         }
                                         if (publishQueue) {
@@ -2383,7 +2282,9 @@ class SyncCoordinator(
                                         scheduleGalleryDisplayRefreshCoalesced()
                                     } finally {
                                         val done = finished.incrementAndGet()
-                                        if (_state.value.isRunning) {
+                                        if (_state.value.isRunning &&
+                                            (done == 1 || done % 8 == 0 || done == items.size)
+                                        ) {
                                             setSyncProgress(
                                                 SyncProgressPhase.INDEXING_LOCAL,
                                                 "Indexando arquivos do aparelho…",
@@ -2393,7 +2294,7 @@ class SyncCoordinator(
                                                 total = items.size,
                                             )
                                         }
-                                        if (publishQueue && !skipPrepared) {
+                                        if (publishQueue) {
                                             removeActiveSyncItem(canonical)
                                             removeFromRunQueue(canonical)
                                         }
@@ -2410,7 +2311,7 @@ class SyncCoordinator(
                 scheduleGalleryDisplayRefreshCoalesced()
             }
         } finally {
-            if (publishQueue && !deviceLibraryPrepActive) clearRunQueueAndActiveTransfers()
+            if (publishQueue) clearRunQueueAndActiveTransfers()
         }
         return LocalIndexPassResult(
             seenPaths = seenPaths,
@@ -2539,9 +2440,6 @@ class SyncCoordinator(
         userInitiated: Boolean = false,
         restartAfterStop: Boolean = userInitiated,
     ): Result<SyncSummary> {
-        if (indexResetHold.get()) {
-            return Result.success(SyncSummary(0, 0, 0))
-        }
         if (restartAfterStop && userInitiated) {
             resetSyncCancel()
         } else if (syncCancelReason.get() == SyncCancelReason.BATTERY_POLICY && !violatesBatteryPolicy()) {
@@ -2610,26 +2508,25 @@ class SyncCoordinator(
                 )
                 refreshSyncNotification()
                 runCatching {
-                    // Todo sync começa pelos arquivos do aparelho. A listagem do OneDrive só entra depois.
-                    syncPreferences.resumeCloudAfterLocalPrep = false
-                    devicePassCompletedThisRun = false
-                    deviceFilesWalkedThisRun = 0
-                    var resumeCloud = false
+                    var resumeCloud = syncPreferences.resumeCloudAfterLocalPrep
                     var summary: SyncSummary? = null
                     while (summary == null) {
                     ensureNotCancelled()
-                    syncPreferences.resumeCloudAfterLocalPrep = false
-                    devicePassCompletedThisRun = false
-                    val localLibraryMutated = prepareDeviceLibraryBeforeCloudValidation()
-                    syncPreferences.forceDevicePassAfterIndexReset = false
-                    syncPreferences.resumeLocalLibraryMutated = localLibraryMutated
-                    if (!devicePassCompletedThisRun ||
-                        _state.value.progressPhase != SyncProgressPhase.INDEXING_LOCAL
-                    ) {
-                        prepareDeviceLibraryBeforeCloudValidation()
-                    }
-                    if (!devicePassCompletedThisRun) {
-                        throw IllegalStateException("Os arquivos do aparelho ainda não foram lidos.")
+                    val localLibraryMutated = if (resumeCloud) {
+                        setSyncProgress(
+                            SyncProgressPhase.LISTING_REMOTE,
+                            "Continuando a etapa da nuvem…",
+                            "O aparelho já foi conferido. A nuvem segue de onde parou.",
+                            percentOverride = 14,
+                        )
+                        warmLocalItemsForThumbnailPass()
+                        syncPreferences.resumeLocalLibraryMutated
+                    } else {
+                        syncPreferences.resumeCloudAfterLocalPrep = false
+                        val mutated = prepareDeviceLibraryBeforeCloudValidation()
+                        syncPreferences.resumeCloudAfterLocalPrep = true
+                        syncPreferences.resumeLocalLibraryMutated = mutated
+                        mutated
                     }
                     clearRunQueueAndActiveTransfers()
                     setSyncProgress(
@@ -2652,14 +2549,6 @@ class SyncCoordinator(
                     flushLegacyPendingDeletes()
                     ensureSyncMayContinue()
                     val indexBeforeRemote = syncMetadataDao.countAll()
-                    if (!devicePassAllowsCloudListing(
-                            walkedCount = deviceFilesWalkedThisRun,
-                            knownLocalCount = deviceFilesWalkedThisRun,
-                            completed = devicePassCompletedThisRun,
-                        )
-                    ) {
-                        throw IllegalStateException("Os arquivos do aparelho ainda não foram lidos.")
-                    }
                     clearRunQueueAndActiveTransfers()
                     setSyncProgress(
                         SyncProgressPhase.LISTING_REMOTE,
@@ -2670,13 +2559,11 @@ class SyncCoordinator(
                         done = 0,
                         total = indexBeforeRemote.coerceAtLeast(1),
                     )
-                    syncPreferences.resumeCloudAfterLocalPrep = true
                     ensureNotCancelled()
                     val remoteListing = listRemoteFiles(
                         userInitiated = userInitiated,
                         estimatedTotal = indexBeforeRemote,
                         publishListingProgress = true,
-                        requireDevicePass = true,
                     ).getOrThrow()
                     ensureNotCancelled()
                     val remoteFiles = remoteListing.files
@@ -5638,6 +5525,30 @@ class SyncCoordinator(
             existing.localSizeBytes == item.sizeBytes
     }
 
+    private fun localDeviceItemNeedsIndexWork(
+        item: LocalMediaItem,
+        existingByCanonical: Map<String, SyncMetadataEntity>,
+        existingByLocalId: Map<Long, SyncMetadataEntity>,
+    ): Boolean {
+        val canonical = SyncPaths.canonicalFromLocal(item)
+        if (canonical in userDeletedPaths) return false
+        val existingByLocal = existingByLocalId[item.id]
+        if (existingByLocal != null && existingByLocal.canonicalPath != canonical) return true
+        val existing = existingByCanonical[canonical] ?: existingByLocal ?: return true
+        val unchanged = isLocalIndexRowUnchanged(existing, item, canonical)
+        val metadataPrepared = localMetadataAlreadyPrepared(
+            capturedAtSeconds = existing.capturedAtSeconds,
+            localCaptureTimeProbed = existing.localCaptureTimeProbed,
+            latitude = existing.latitude,
+            longitude = existing.longitude,
+            localGpsProbed = existing.localGpsProbed,
+        )
+        val needsThumbnail = rowNeedsThumbnailPrefetch(existing) &&
+            rowCanBuildThumbnail(existing) &&
+            hasLocalThumbnailSource(existing)
+        return !canSkipPreparedLocalDeviceItem(unchanged, metadataPrepared, needsThumbnail)
+    }
+
     /** Lê data e GPS deste arquivo agora, antes da miniatura e antes de liberar o item. */
     private suspend fun completeLocalItemMetadata(
         row: SyncMetadataEntity,
@@ -6114,39 +6025,14 @@ class SyncCoordinator(
      */
     private suspend fun prepareDeviceLibraryBeforeCloudValidation(): Boolean {
         deviceLibraryPrepActive = true
-        devicePassCompletedThisRun = false
         try {
             applyPendingIndexRebuildIfNeeded()
-            _state.value = _state.value.copy(
-                isRunning = true,
-                progressPhase = SyncProgressPhase.INDEXING_LOCAL,
-                activityHeadline = "Indexando arquivos do aparelho…",
-                activityDetail = "Lendo MediaStore (fotos, vídeos, pastas).",
-                lastMessage = "Indexando arquivos do aparelho…",
-                syncProgressPercent = 0,
-                operationProgressPercent = 0,
-            )
-            refreshSyncNotification()
             setSyncProgress(
                 SyncProgressPhase.INDEXING_LOCAL,
                 "Indexando arquivos do aparelho…",
                 "Lendo MediaStore (fotos, vídeos, pastas).",
             )
-            var localCount = indexLocalLibrary(manageRunningState = false).getOrThrow()
-            if (localCount == 0) {
-                localMediaRepository.invalidateLocalGallerySnapshot()
-                localCount = indexLocalLibrary(manageRunningState = false).getOrThrow()
-            }
-            val knownLocalCount = localMediaRepository.loadLocalGallerySnapshot().size
-            if (!devicePassAllowsCloudListing(
-                    walkedCount = localCount,
-                    knownLocalCount = knownLocalCount,
-                    completed = true,
-                )
-            ) {
-                throw IllegalStateException("Os arquivos do aparelho ainda não foram lidos.")
-            }
-            deviceFilesWalkedThisRun = localCount
+            val localCount = indexLocalLibrary(manageRunningState = false).getOrThrow()
             finishMissingLocalThumbnailsBeforeCloud()
             refreshThumbnailCacheStats(force = true)
             val localLibraryMutated = lastLocalLibraryMutated
@@ -6159,7 +6045,6 @@ class SyncCoordinator(
             )
             rewriteDropboxRateLimitErrors()
             clearLegacyPendingDownloadStates()
-            devicePassCompletedThisRun = true
             return localLibraryMutated
         } finally {
             deviceLibraryPrepActive = false
@@ -6892,13 +6777,7 @@ class SyncCoordinator(
         userInitiated: Boolean = false,
         estimatedTotal: Int = 0,
         publishListingProgress: Boolean = false,
-        requireDevicePass: Boolean = false,
     ): Result<RemoteListingSnapshot> {
-        if (requireDevicePass && !devicePassCompletedThisRun) {
-            return Result.failure(
-                IllegalStateException("Os arquivos do aparelho ainda não foram lidos."),
-            )
-        }
         val onListed: ((Int) -> Unit)? = if (publishListingProgress) {
             { listed ->
                 val total = maxOf(estimatedTotal, listed, 1)
@@ -7371,30 +7250,3 @@ data class SyncSummary(
     val pendingDownloadPlaceholders: Int,
     val cloudOnly: Int,
 )
-
-/** Índice vazio, como depois de zerar, começa pelo aparelho mesmo se a nuvem tinha ficado pendente. */
-internal fun mustFinishDevicePassBeforeCloud(
-    forceDevicePass: Boolean,
-    indexRowCount: Int,
-): Boolean = forceDevicePass || indexRowCount <= 0
-
-/** A listagem da nuvem só abre depois que esta execução leu os arquivos do aparelho. */
-internal fun devicePassAllowsCloudListing(
-    walkedCount: Int,
-    knownLocalCount: Int,
-    completed: Boolean,
-): Boolean {
-    if (!completed) return false
-    if (walkedCount > 0) return true
-    return knownLocalCount <= 0
-}
-
-internal fun shouldResumeCloudStage(
-    resumeFlag: Boolean,
-    indexRowCount: Int,
-    forceDevicePass: Boolean = false,
-    userInitiated: Boolean = false,
-): Boolean = !userInitiated &&
-    !mustFinishDevicePassBeforeCloud(forceDevicePass, indexRowCount) &&
-    resumeFlag &&
-    indexRowCount > 0

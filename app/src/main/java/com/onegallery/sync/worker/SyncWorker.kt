@@ -70,9 +70,11 @@ class SyncWorker(
         val prefs = app.syncPreferences
         if (handoff && app.syncCoordinator.shouldWaitForUiSyncHandoff()) {
             app.syncCoordinator.awaitUiSyncHandoff()
+            return Result.success()
         }
         if (app.syncCoordinator.isLongSyncActive()) {
-            // O serviço já está no sync. Fechar a tela não recomeça: o worker só espera.
+            // Outra execução já está no processo. Esperar evita um segundo sync
+            // e mantém o worker vivo se o anterior tiver sido solto pelo sistema.
             app.syncCoordinator.awaitLongSyncIdle()
             return Result.success()
         }

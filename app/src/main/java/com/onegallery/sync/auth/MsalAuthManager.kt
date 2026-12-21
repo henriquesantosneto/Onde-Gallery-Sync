@@ -25,11 +25,9 @@ import kotlin.coroutines.resume
 import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeout
 
 data class AuthState(
     val isSignedIn: Boolean = false,
@@ -394,58 +392,52 @@ class MsalAuthManager(
             requestInteractiveSignIn()
             return Result.failure(IllegalStateException("Nenhuma conta Microsoft ativa"))
         }
-        return try {
-            withTimeout(SILENT_TOKEN_TIMEOUT_MS) {
-                suspendCancellableCoroutine { cont ->
-                    msalSilentHandler.post {
-                        val params = AcquireTokenSilentParameters.Builder()
-                            .withScopes(scopes.toList())
-                            .forAccount(account)
-                            .fromAuthority(account.authority)
-                            .withCallback(object : AuthenticationCallback {
-                                override fun onSuccess(authenticationResult: IAuthenticationResult) {
-                                    _state.value = _state.value.copy(
-                                        accessToken = authenticationResult.accessToken,
-                                        isSignedIn = true,
-                                        displayName = authenticationResult.account.username,
-                                        accountId = authenticationResult.account.id,
-                                        isCheckingStoredAccount = false,
-                                    )
-                                    if (cont.isActive) cont.resume(Result.success(authenticationResult.accessToken))
-                                }
+        return suspendCancellableCoroutine { cont ->
+            msalSilentHandler.post {
+                val params = AcquireTokenSilentParameters.Builder()
+                    .withScopes(scopes.toList())
+                    .forAccount(account)
+                    .fromAuthority(account.authority)
+                    .withCallback(object : AuthenticationCallback {
+                        override fun onSuccess(authenticationResult: IAuthenticationResult) {
+                            _state.value = _state.value.copy(
+                                accessToken = authenticationResult.accessToken,
+                                isSignedIn = true,
+                                displayName = authenticationResult.account.username,
+                                accountId = authenticationResult.account.id,
+                                isCheckingStoredAccount = false,
+                            )
+                            if (cont.isActive) cont.resume(Result.success(authenticationResult.accessToken))
+                        }
 
-                                override fun onError(exception: MsalException) {
-                                    clearCachedAccessToken()
-                                    val msg = enrichMsalError(
-                                        exception.message,
-                                        scopes.joinToString(", "),
-                                    )
-                                    val needsUi = MsalAuthInteraction.needsInteractiveSignIn(exception)
-                                    _state.value = _state.value.copy(
-                                        lastError = msg,
-                                        isSignedIn = if (needsUi) false else _state.value.isSignedIn,
-                                    )
-                                    if (needsUi) {
-                                        requestInteractiveSignIn()
-                                    }
-                                    if (cont.isActive) {
-                                        cont.resume(Result.failure(IllegalStateException(msg, exception)))
-                                    }
-                                }
+                        override fun onError(exception: MsalException) {
+                            clearCachedAccessToken()
+                            val msg = enrichMsalError(
+                                exception.message,
+                                scopes.joinToString(", "),
+                            )
+                            val needsUi = MsalAuthInteraction.needsInteractiveSignIn(exception)
+                            _state.value = _state.value.copy(
+                                lastError = msg,
+                                isSignedIn = if (needsUi) false else _state.value.isSignedIn,
+                            )
+                            if (needsUi) {
+                                requestInteractiveSignIn()
+                            }
+                            if (cont.isActive) {
+                                cont.resume(Result.failure(IllegalStateException(msg, exception)))
+                            }
+                        }
 
-                                override fun onCancel() {
-                                    if (cont.isActive) {
-                                        cont.resume(Result.failure(IllegalStateException("Token silencioso cancelado")))
-                                    }
-                                }
-                            })
-                            .build()
-                        msal.acquireTokenSilentAsync(params)
-                    }
-                }
+                        override fun onCancel() {
+                            if (cont.isActive) {
+                                cont.resume(Result.failure(IllegalStateException("Token silencioso cancelado")))
+                            }
+                        }
+                    })
+                    .build()
+                msal.acquireTokenSilentAsync(params)
             }
-        } catch (_: TimeoutCancellationException) {
-            Result.failure(IllegalStateException("A conta Microsoft não respondeu. Tente de novo."))
         }
     }
 
@@ -469,7 +461,6 @@ class MsalAuthManager(
     private companion object {
         const val TOKEN_RENEW_SKEW_MS = 120_000L
         const val TOKEN_REUSE_WITHOUT_EXP_MS = 10 * 60 * 1000L
-        const val SILENT_TOKEN_TIMEOUT_MS = 25_000L
     }
 }
 

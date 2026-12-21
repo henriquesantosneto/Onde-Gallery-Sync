@@ -15,9 +15,6 @@ class SyncPreferences(context: Context) {
             if (last in 1 until 362) {
                 editor.putBoolean(KEY_FORCE_REMOTE_FULL_LISTING, true)
             }
-            // Atualizar o app recomeça pelo aparelho. A nuvem só retoma depois da listagem.
-            editor.putBoolean(KEY_RESUME_CLOUD_AFTER_LOCAL, false)
-            editor.putBoolean(KEY_FORCE_DEVICE_PASS_AFTER_RESET, true)
             editor.apply()
         }
     }
@@ -152,15 +149,10 @@ class SyncPreferences(context: Context) {
         get() = prefs.getLong(KEY_LAST_BIDIR_SYNC_DONE_MS, 0L)
         set(value) = prefs.edit().putLong(KEY_LAST_BIDIR_SYNC_DONE_MS, value).apply()
 
-    /** A listagem da nuvem já tinha começado e o sync parou nessa etapa. */
+    /** O aparelho já foi conferido e o sync parou numa etapa da nuvem. */
     var resumeCloudAfterLocalPrep: Boolean
         get() = prefs.getBoolean(KEY_RESUME_CLOUD_AFTER_LOCAL, false)
         set(value) = prefs.edit().putBoolean(KEY_RESUME_CLOUD_AFTER_LOCAL, value).apply()
-
-    /** Depois de zerar, o próximo sync faz o aparelho antes de qualquer listagem da nuvem. */
-    var forceDevicePassAfterIndexReset: Boolean
-        get() = prefs.getBoolean(KEY_FORCE_DEVICE_PASS_AFTER_RESET, false)
-        set(value) = prefs.edit().putBoolean(KEY_FORCE_DEVICE_PASS_AFTER_RESET, value).apply()
 
     var resumeLocalLibraryMutated: Boolean
         get() = prefs.getBoolean(KEY_RESUME_LOCAL_MUTATED, true)
@@ -412,7 +404,6 @@ class SyncPreferences(context: Context) {
         private const val KEY_BACKGROUND_SYNC_INTERVAL_MINUTES = "background_sync_interval_minutes"
         private const val KEY_LAST_BIDIR_SYNC_DONE_MS = "last_bidir_sync_done_ms"
         private const val KEY_RESUME_CLOUD_AFTER_LOCAL = "resume_cloud_after_local"
-        private const val KEY_FORCE_DEVICE_PASS_AFTER_RESET = "force_device_pass_after_reset"
         private const val KEY_RESUME_LOCAL_MUTATED = "resume_local_library_mutated"
         private const val KEY_SYNC_SERVICE_RUN_ACTIVE = "sync_service_run_active"
         private const val KEY_SYNC_SERVICE_USER_INITIATED = "sync_service_user_initiated"
