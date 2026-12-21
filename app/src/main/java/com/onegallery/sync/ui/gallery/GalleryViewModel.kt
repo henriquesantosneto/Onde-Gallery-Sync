@@ -165,6 +165,7 @@ class GalleryViewModel(
     private var albumWarmJob: Job? = null
     @Volatile
     private var initialLibrarySnapshotApplied = false
+    private var galleryUsableReported = false
     @Volatile
     private var latestLibraryItems: List<GalleryDisplayItem> = emptyList()
 
@@ -1205,6 +1206,14 @@ class GalleryViewModel(
         }
     }
 
+    private fun reportGalleryUsableForAutoSyncIfReady(hydrated: Boolean) {
+        if (galleryUsableReported) return
+        if (!hydrated && !indexHydrated.value) return
+        if (loading.value) return
+        galleryUsableReported = true
+        syncCoordinator.markGalleryUsableForAutoSync()
+    }
+
     private fun initialGalleryUiState(): GalleryUiState {
         val snap = galleryBootstrap.value ?: return GalleryUiState(isLoading = true)
         val libraryItems = catalogSession.sortedLibraryItems(
@@ -1212,6 +1221,7 @@ class GalleryViewModel(
             galleryPreferences.sortOrder,
         )
         val restoredAlbums = deferredAlbumLists.value
+        reportGalleryUsableForAutoSyncIfReady(hydrated = true)
         return GalleryUiState(
             isLoading = false,
             libraryItems = libraryItems,
@@ -1247,6 +1257,7 @@ class GalleryViewModel(
             initialLibrarySnapshotApplied = true
             loading.value = false
         }
+        reportGalleryUsableForAutoSyncIfReady(hydrated)
         val catalogItems = snapshot.catalogItems
         val visibleItems = snapshot.visibleItems
         latestCatalogItems = catalogItems

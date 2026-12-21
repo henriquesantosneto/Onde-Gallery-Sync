@@ -91,7 +91,8 @@ A regra vem ligada, com limite padrão de **30%**. Nos Ajustes dá para desligar
 ## Sync manual
 
 - Aba **Sync** ou **Ajustes** → a tela chama `SyncForegroundService.requestSync` com `userInitiated = true` (ignora alguns deferrals de tempo, mas ainda respeita mutex, rede e a regra de bateria).
-- Primeiro sync após permissões: `OneGalleryApp.triggerInitialAutoSyncIfReady()` (uma vez, coordenado com ViewModel para não duplicar).
+- **Cold start:** o sync automático (WorkManager / rede / MediaStore) fica **adiado** até `GalleryViewModel` sinalizar que a galeria está usável (`markGalleryUsableForAutoSync`), depois de spill/índice local/bootstrap. Só então o agendador enfileira sync com ~25 s de folga (`GALLERY_AUTO_SYNC_DELAY_AFTER_USABLE_MS`). Indexação local inicial (`warmLocalIndexIfEmpty`) e miniaturas da grade **não** esperam isso. Sync **manual** ignora a trava.
+- Primeiro sync após escolha de pasta na nuvem: continua pelo fluxo de setup (`OneGalleryApp` após login/pasta).
 
 ## Diagrama simplificado
 

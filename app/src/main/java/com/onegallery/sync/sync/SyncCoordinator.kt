@@ -350,6 +350,9 @@ class SyncCoordinator(
     /** Índice, miniaturas, data e GPS do aparelho, antes da validação da nuvem. */
     @Volatile
     private var deviceLibraryPrepActive = false
+    /** Na abertura do app, o sync automático espera a galeria ficar navegável. */
+    private val deferAutoSyncUntilGalleryUsable = java.util.concurrent.atomic.AtomicBoolean(true)
+    private val galleryMarkedUsableForAutoSync = java.util.concurrent.atomic.AtomicBoolean(false)
     private val thumbPrefetchAttemptsThisSession = ConcurrentHashMap<String, Int>()
     private val impossibleThumbRetryStarted = AtomicBoolean(false)
     private val galleryThumbnailService = GalleryThumbnailService(
@@ -944,8 +947,39 @@ class SyncCoordinator(
     suspend fun shouldDeferAutomaticBidirectionalSync(): Boolean {
         if (syncPreferences.isAutoSyncPaused()) return true
         if (_state.value.isRunning) return true
+        if (deviceLibraryPrepActive) return true
+        if (automaticSyncDeferredForGalleryStartup()) return true
         refreshPendingTransferCache()
         return syncPreferences.millisUntilBackgroundSyncAllowed() > 0L
+    }
+
+    /** Expõe a trava de cold start para testes. */
+    internal fun automaticSyncDeferredForGalleryStartup(): Boolean =
+        deferAutoSyncUntilGalleryUsable.get() && !galleryMarkedUsableForAutoSync.get()
+
+    /**
+     * Chamado quando a grade já pode ser usada (spill, índice ou lista vazia estável).
+     * Libera o sync automático após um curto atraso para não competir com miniaturas visíveis.
+     */
+    fun markGalleryUsableForAutoSync() {
+        if (!galleryMarkedUsableForAutoSync.compareAndSet(false, true)) return
+        deferAutoSyncUntilGalleryUsable.set(false)
+        val scope = backgroundScope ?: return
+        scope.launch(Dispatchers.IO) {
+            if (!syncPreferences.backgroundSyncAlwaysEnabled || !syncPreferences.hasCompletedSetup) return@launch
+            if (syncPreferences.isAutoSyncPaused()) return@launch
+            delay(GALLERY_AUTO_SYNC_DELAY_AFTER_USABLE_MS)
+            if (_state.value.isRunning) return@launch
+            if (shouldDeferAutomaticBidirectionalSync()) {
+                BackgroundSyncScheduler.enqueueDeferredAutoSync(appContext, syncPreferences)
+            } else {
+                BackgroundSyncScheduler.enqueueSyncSoon(
+                    context = appContext,
+                    prefs = syncPreferences,
+                    delaySeconds = 0L,
+                )
+            }
+        }
     }
 
     private fun isUserCancellation(): Boolean =
@@ -7225,6 +7259,8 @@ class SyncCoordinator(
         const val ALBUM_COVER_REVISION_COALESCE_MS = 280L
         const val GALLERY_DISPLAY_REFRESH_COALESCE_MS = 2_000L
         const val GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS = 20_000L
+        /** Após a galeria ficar usável no cold start, antes de enfileirar sync automático. */
+        const val GALLERY_AUTO_SYNC_DELAY_AFTER_USABLE_MS = 25_000L
         const val THUMBNAIL_STATS_MIN_REFRESH_MS = 8_000L
         const val GPS_BACKFILL_ROUNDS = 8
         /** Indexação manual (mapa): varre a biblioteca inteira em várias levas. */

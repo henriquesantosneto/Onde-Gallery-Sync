@@ -16,6 +16,7 @@ Em `app/build.gradle.kts`: `versionName` **0.8.601**, `versionCode` **628**.
 | `GALLERY_METADATA_DEBOUNCE_DURING_PREFETCH_MS` | 20 000 | Debounce da grade durante prefetch em massa |
 | `GALLERY_DISPLAY_REFRESH_COALESCE_MS` | 2 000 | Refresh da galeria fora do prefetch em massa |
 | `GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS` | 20 000 | Refresh da galeria durante prefetch em massa |
+| `GALLERY_AUTO_SYNC_DELAY_AFTER_USABLE_MS` | 25 000 | Folga após a galeria ficar usável no cold start, antes do sync automático |
 | `ALBUM_COVER_REVISION_COALESCE_MS` | 280 | Agrupar revisões de capa |
 | `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` | 280 | Throttle das barras de transferência |
 | `NOTIFICATION_STATUS_MIN_INTERVAL_MS` | 400 | Intervalo mínimo para atualizar o texto da notificação quando muda a operação |
