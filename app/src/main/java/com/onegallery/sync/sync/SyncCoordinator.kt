@@ -4539,23 +4539,25 @@ class SyncCoordinator(
             syncMetadataDao.countPendingDownloadOperations()
         syncPreferences.lastBidirectionalSyncCompletedAtMs = System.currentTimeMillis()
         syncPreferences.cachedPendingTransferCount = transferPending
+        endGroupedSyncProcess()
         _state.value = _state.value.copy(
             isRunning = false,
-            groupedSyncProcess = groupedSyncProcess,
+            groupedSyncProcess = false,
             activeItems = emptyList(),
             runQueue = emptyList(),
             pendingOperations = pendingCount,
             progressPhase = SyncProgressPhase.IDLE,
             activityHeadline = "",
             activityDetail = "",
-            operationProgressPercent = _state.value.operationProgressPercent ?: 0,
+            syncProgressPercent = null,
+            operationProgressPercent = null,
             lastMessage = coreSyncMessage,
         )
+        releaseForegroundIfIdle()
         scheduleThumbnailStatsRefresh(
             debounceMs = if (appForegroundState.isInForeground()) 30_000L else 0L,
         )
         scheduleBackgroundThumbnailPrefetchIfNeeded()
-        holdGroupedForeground()
         if (syncPreferences.cachedPendingTransferCount > 0) {
             BackgroundSyncScheduler.enqueueDeferredAutoSync(appContext, syncPreferences)
         }
@@ -4819,13 +4821,26 @@ class SyncCoordinator(
         }
     }
 
+    private val thumbNotificationProgressCheckpoint = AtomicInteger(0)
+
     private fun markThumbnailOverallItemDone() {
         val total = thumbnailOverallTotal
         if (total <= 0) {
             thumbnailOverallDone.incrementAndGet()
             return
         }
-        thumbnailOverallDone.updateAndGet { current -> (current + 1).coerceAtMost(total) }
+        val done = thumbnailOverallDone.updateAndGet { current -> (current + 1).coerceAtMost(total) }
+        val notifyWork = _state.value.thumbnailWorkActive || _state.value.prefetchingThumbnails
+        if (!notifyWork || !foregroundGuard.holdsForeground()) return
+        val checkpoint = thumbNotificationProgressCheckpoint.get()
+        if (done - checkpoint < THUMB_NOTIFICATION_PERCENT_STEP && done < total) return
+        thumbNotificationProgressCheckpoint.set(done)
+        setSyncProgress(
+            SyncProgressPhase.PREFETCH_THUMBNAILS,
+            _state.value.activityHeadline.ifBlank { "Completando miniaturas no cache…" },
+            thumbnailOverallProgressDetail(),
+            alsoUpdateLastMessage = false,
+        )
     }
 
     private fun clearThumbnailOverallProgress() {
@@ -4833,6 +4848,7 @@ class SyncCoordinator(
             thumbnailOverallTotal = 0
             thumbnailOverallDone.set(0)
         }
+        thumbNotificationProgressCheckpoint.set(0)
     }
 
     private fun setThumbnailWorkActive(active: Boolean) {
@@ -6063,12 +6079,21 @@ class SyncCoordinator(
                         )
                     }
                 }
-                if (groupedSyncProcess &&
-                    !_state.value.isRunning &&
-                    !_state.value.indexingCaptureDate &&
-                    countIndexedMissingThumbnails() == 0
-                ) {
-                    endGroupedSyncProcess()
+                if (!_state.value.isRunning && !_state.value.indexingCaptureDate) {
+                    if (groupedSyncProcess) {
+                        endGroupedSyncProcess()
+                    } else if (
+                        !_state.value.thumbnailWorkActive &&
+                        !_state.value.prefetchingThumbnails
+                    ) {
+                        _state.update {
+                            it.copy(
+                                syncProgressPercent = null,
+                                operationProgressPercent = null,
+                                progressPhase = SyncProgressPhase.IDLE,
+                            )
+                        }
+                    }
                 }
                 releaseForegroundIfIdle()
                 refreshExtraCancellableWork()
@@ -7279,6 +7304,7 @@ class SyncCoordinator(
         const val CLOUD_THUMB_PREFETCH_MAX_PER_PASS = 2_000
         const val ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS = 280L
         const val NOTIFICATION_STATUS_MIN_INTERVAL_MS = 400L
+        const val THUMB_NOTIFICATION_PERCENT_STEP = 12
         const val ALBUM_COVER_REVISION_COALESCE_MS = 280L
         const val GALLERY_DISPLAY_REFRESH_COALESCE_MS = 2_000L
         const val GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS = 20_000L
