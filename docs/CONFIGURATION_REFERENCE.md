@@ -20,6 +20,9 @@ Em `app/build.gradle.kts`: `versionName` **0.8.601**, `versionCode` **628**.
 | `GalleryLargeLibrary.REBUILD_DEFER_ROW_COUNT` | 5 000 | Acima disso, rebuild do catálogo na abertura é em segundo plano |
 | `GalleryLargeLibrary.FAST_VISIBLE_FILTER_ROW_COUNT` | 3 000 | Filtro de grade usa flags do índice sem stat em disco |
 | `GalleryLargeLibrary.WARM_LOCAL_INDEX_DEFER_MS` | 12 000 | Atraso antes de varrer MediaStore com Room vazio |
+| `GalleryLargeLibrary.METADATA_PREVIEW_ROW_COUNT` | 4 000 | Usar SELECT LIMIT antes do índice completo |
+| `GalleryLargeLibrary.METADATA_PREVIEW_LIMIT` | 1 500 | Linhas recentes na prévia da galeria |
+| `GalleryLargeLibrary.FULL_INDEX_SUBSCRIBE_DEFER_MS` | 8 000 | Atraso antes do observer do índice inteiro |
 | `ALBUM_COVER_REVISION_COALESCE_MS` | 280 | Agrupar revisões de capa |
 | `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` | 280 | Throttle das barras de transferência |
 | `NOTIFICATION_STATUS_MIN_INTERVAL_MS` | 400 | Intervalo mínimo para atualizar o texto da notificação quando muda a operação |

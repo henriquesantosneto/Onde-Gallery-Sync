@@ -71,9 +71,11 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.sample
 import kotlinx.coroutines.flow.take
@@ -1398,20 +1400,39 @@ class SyncCoordinator(
     }
 
     private val galleryMetadataSource = syncMetadataDao.observeGalleryIndex()
-    val galleryMetadata: Flow<List<SyncMetadataEntity>> = merge(
-        galleryMetadataSource.take(1),
-        galleryMetadataSource.drop(1).debounce {
-            when {
-                deviceLibraryPrepActive -> GALLERY_METADATA_DEBOUNCE_MS
-                _state.value.progressPhase == SyncProgressPhase.INDEXING_LOCAL ||
-                    _state.value.progressPhase == SyncProgressPhase.REGISTERING_CLOUD_ONLY ->
-                    GALLERY_METADATA_DEBOUNCE_MS
-                bulkThumbnailPrefetchDepth.get() > 0 -> GALLERY_METADATA_DEBOUNCE_DURING_PREFETCH_MS
-                _state.value.isRunning -> GALLERY_METADATA_DEBOUNCE_DURING_SYNC_MS
-                else -> GALLERY_METADATA_DEBOUNCE_MS
+    val galleryMetadata: Flow<List<SyncMetadataEntity>> = channelFlow {
+        send(emptyList())
+        val rowCount = withContext(Dispatchers.IO) {
+            runCatching { syncMetadataDao.countAll() }.getOrDefault(0)
+        }
+        val previewThreshold = com.onegallery.sync.ui.gallery.GalleryLargeLibrary.METADATA_PREVIEW_ROW_COUNT
+        if (rowCount >= previewThreshold) {
+            val preview = withContext(Dispatchers.IO) {
+                runCatching {
+                    syncMetadataDao.getGalleryPreviewRows(
+                        com.onegallery.sync.ui.gallery.GalleryLargeLibrary.METADATA_PREVIEW_LIMIT,
+                    )
+                }.getOrDefault(emptyList())
             }
-        },
-    )
+            if (preview.isNotEmpty()) {
+                send(preview)
+                delay(com.onegallery.sync.ui.gallery.GalleryLargeLibrary.FULL_INDEX_SUBSCRIBE_DEFER_MS)
+            }
+        }
+        galleryMetadataSource
+            .debounce {
+                when {
+                    deviceLibraryPrepActive -> GALLERY_METADATA_DEBOUNCE_MS
+                    _state.value.progressPhase == SyncProgressPhase.INDEXING_LOCAL ||
+                        _state.value.progressPhase == SyncProgressPhase.REGISTERING_CLOUD_ONLY ->
+                        GALLERY_METADATA_DEBOUNCE_MS
+                    bulkThumbnailPrefetchDepth.get() > 0 -> GALLERY_METADATA_DEBOUNCE_DURING_PREFETCH_MS
+                    _state.value.isRunning -> GALLERY_METADATA_DEBOUNCE_DURING_SYNC_MS
+                    else -> GALLERY_METADATA_DEBOUNCE_MS
+                }
+            }
+            .collect { full -> send(full) }
+    }.flowOn(Dispatchers.IO)
     private val indexStatsSqlQuery =
         androidx.sqlite.db.SimpleSQLiteQuery(GalleryMapper.buildSyncIndexStatsSql())
     private val _syncIndexStats = MutableStateFlow<SyncIndexStatsRow?>(

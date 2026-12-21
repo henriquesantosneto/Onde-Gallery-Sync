@@ -32,6 +32,27 @@ class GalleryLibrarySessionDeferTest {
     }
 
     @Test
+    fun catalogWithoutVisibleRowsDoesNotDeferRebuild() {
+        val metadata = List(GalleryLargeLibrary.REBUILD_DEFER_ROW_COUNT + 1) { index ->
+            stubRow("path/$index.jpg")
+        }
+        val catalogOnly = listOf(stubDisplayItem("path/1.jpg").copy(showInBrowseGrid = false))
+        val resolved = GalleryLibrarySession.ResolvedCatalog(
+            bundle = GalleryCatalogSession.SnapshotBundle(
+                catalogItems = catalogOnly,
+                visibleItems = emptyList(),
+                userAlbums = emptyList(),
+                fingerprint = GalleryLibrarySession.fingerprintOf(metadata),
+                localRevision = 0L,
+            ),
+            source = GalleryLibrarySession.ResolvedCatalog.Source.SESSION_CACHE,
+        )
+        assertFalse(
+            GalleryLibrarySession.shouldDeferSynchronizedFullRebuild(metadata, resolved),
+        )
+    }
+
+    @Test
     fun smallLibrariesStillRebuildSynchronouslyWhenIncomplete() {
         val metadata = List(100) { index -> stubRow("p/$index.jpg") }
         val visible = listOf(stubDisplayItem("p/1.jpg"))

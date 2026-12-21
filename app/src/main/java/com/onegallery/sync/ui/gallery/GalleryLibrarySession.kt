@@ -114,7 +114,6 @@ object GalleryLibrarySession {
     ): Boolean {
         if (metadata.size < GalleryLargeLibrary.REBUILD_DEFER_ROW_COUNT) return false
         if (shouldSkipFullRebuild(metadata, resolved)) return true
-        return resolved.bundle.visibleItems.isNotEmpty() ||
-            resolved.bundle.catalogItems.isNotEmpty()
+        return resolved.bundle.visibleItems.isNotEmpty()
     }
 }

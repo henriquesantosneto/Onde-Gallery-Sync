@@ -10,4 +10,12 @@ object GalleryLargeLibrary {
 
     /** Antes de varrer o MediaStore para aquecer Room vazio (não bloqueia spill). */
     const val WARM_LOCAL_INDEX_DEFER_MS = 12_000L
+
+    /** Índice acima disso: a galeria recebe só as linhas mais recentes antes do SELECT completo. */
+    const val METADATA_PREVIEW_ROW_COUNT = 4_000
+
+    const val METADATA_PREVIEW_LIMIT = 1_500
+
+    /** Folga para pintar a prévia antes de inscrever o observer que lê o índice inteiro. */
+    const val FULL_INDEX_SUBSCRIBE_DEFER_MS = 8_000L
 }

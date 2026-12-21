@@ -18,6 +18,16 @@ interface SyncMetadataDao {
     @Query("SELECT * FROM sync_metadata")
     fun observeGalleryIndex(): Flow<List<SyncMetadataEntity>>
 
+    /** Prévia rápida para a grade — evita esperar o SELECT inteiro em bibliotecas enormes. */
+    @Query(
+        """
+        SELECT * FROM sync_metadata
+        ORDER BY COALESCE(capturedAtSeconds, remoteModifiedAt, localModifiedAt) DESC
+        LIMIT :limit
+        """,
+    )
+    suspend fun getGalleryPreviewRows(limit: Int): List<SyncMetadataEntity>
+
     @Query("SELECT * FROM sync_metadata")
     suspend fun getAll(): List<SyncMetadataEntity>
 

@@ -195,6 +195,16 @@ class GalleryViewModel(
             delay(1_200)
             syncCoordinator.retryImpossibleThumbnailsAfterGalleryOpen()
         }
+        viewModelScope.launch {
+            syncCoordinator.galleryMetadata
+                .map { it.size }
+                .distinctUntilChanged()
+                .collect { size ->
+                    if (size in 1..GalleryLargeLibrary.METADATA_PREVIEW_LIMIT) {
+                        syncCoordinator.kickThumbnailPrefetchIfIdle()
+                    }
+                }
+        }
     }
 
     private val catalogSession = GalleryCatalogSession()
@@ -296,14 +306,20 @@ class GalleryViewModel(
     }
 
     init {
-        if (galleryBootstrap.value == null) {
+        val bootstrapSnap = galleryBootstrap.value
+        if (bootstrapSnap?.visibleItems?.isNotEmpty() == true) {
+            loading.value = false
+            indexHydrated.value = true
+        } else if (bootstrapSnap == null) {
             loading.value = true
         }
         viewModelScope.launch {
             syncCoordinator.galleryMetadata.collect { metadata ->
                 indexHydrated.value = true
                 val alreadyVisible = galleryBootstrap.value?.visibleItems?.isNotEmpty() == true
-                if (metadata.isEmpty() || alreadyVisible) {
+                if (metadata.isEmpty()) {
+                    if (alreadyVisible) loading.value = false
+                } else {
                     loading.value = false
                 }
                 if (optimisticRemovedPaths.value.isEmpty()) return@collect
@@ -543,7 +559,10 @@ class GalleryViewModel(
     ) { snapshot, _ ->
         if (GalleryGridScrollGate.shouldDeferCatalogThumbnailRefresh()) {
             snapshot
-        } else if (snapshot.catalogItems.size >= GalleryLargeLibrary.REBUILD_DEFER_ROW_COUNT) {
+        } else if (
+            snapshot.catalogItems.size >= GalleryLargeLibrary.REBUILD_DEFER_ROW_COUNT &&
+            snapshot.visibleItems.size >= GalleryLargeLibrary.METADATA_PREVIEW_LIMIT / 2
+        ) {
             snapshot
         } else {
             catalogSession.refreshThumbnailFlags(
