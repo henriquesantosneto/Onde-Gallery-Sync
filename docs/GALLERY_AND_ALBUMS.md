@@ -21,6 +21,7 @@ Limites em `GalleryLargeLibrary.kt` (`REBUILD_DEFER_ROW_COUNT` ≈ 5 000):
 - **Filtro de miniaturas:** acima de ~3 000 itens, linhas que já têm `showInBrowseGrid` + JPEG conhecido não refazem stat em disco (`belongsOnBrowseGridWithoutDisk`).
 - **Refresh do epoch:** não refiltra o catálogo inteiro a cada tick quando há ≥ 5 000 linhas (miniaturas novas entram via revisão por célula / prefetch).
 - **Room vazio:** varredura do MediaStore para aquecer o índice espera **12 s** para não competir com a primeira pintura da grade.
+- **Índice gigante (≥ ~4 000 linhas):** lista vazia imediata, depois **1 500** fotos recentes do SQL (`LIMIT`), e só **8 s** depois o leitor do índice inteiro. Spill com miniaturas tira o spinner na abertura.
 
 ## Visibilidade na grade (`GalleryBrowseVisibility`)
 
