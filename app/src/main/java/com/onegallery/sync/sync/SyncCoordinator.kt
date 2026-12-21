@@ -1559,6 +1559,8 @@ class SyncCoordinator(
             if (!syncPreferences.hasCompletedSetup) return@launch
             if (_state.value.isRunning) return@launch
             if (syncMetadataDao.countAll() > 0) return@launch
+            delay(com.onegallery.sync.ui.gallery.GalleryLargeLibrary.WARM_LOCAL_INDEX_DEFER_MS)
+            if (syncMetadataDao.countAll() > 0) return@launch
             if (!longTaskMutex.tryLock()) return@launch
             try {
                 indexLocalLibrary(manageRunningState = false, userInitiated = false)

@@ -13,6 +13,15 @@
 
 Não há ViewModels separados por tela; Sync e Settings falam direto com `SyncCoordinator`.
 
+## Bibliotecas muito grandes (dezenas de milhares de linhas)
+
+Limites em `GalleryLargeLibrary.kt` (`REBUILD_DEFER_ROW_COUNT` ≈ 5 000):
+
+- **Abertura:** restaura spill/sessão e mostra a grade sem remontar o catálogo inteiro na mesma corrida. O rebuild completo vai para um job em segundo plano (~500 ms depois).
+- **Filtro de miniaturas:** acima de ~3 000 itens, linhas que já têm `showInBrowseGrid` + JPEG conhecido não refazem stat em disco (`belongsOnBrowseGridWithoutDisk`).
+- **Refresh do epoch:** não refiltra o catálogo inteiro a cada tick quando há ≥ 5 000 linhas (miniaturas novas entram via revisão por célula / prefetch).
+- **Room vazio:** varredura do MediaStore para aquecer o índice espera **12 s** para não competir com a primeira pintura da grade.
+
 ## Visibilidade na grade (`GalleryBrowseVisibility`)
 
 Regra central: foto, vídeo e item só na nuvem **só aparecem** na galeria e nos álbuns quando a **miniatura já está gravada**. Sem esse JPEG o item fica de fora. A grade não pinta quadrado cinza enquanto a miniatura ainda não entrou na memória.

@@ -177,6 +177,8 @@ class GalleryViewModel(
 
     private var gridThumbnailPrefetchJob: Job? = null
     private val gridThumbnailPrefetchQueued = ConcurrentHashMap.newKeySet<String>()
+    private var backgroundFullCatalogRebuildJob: Job? = null
+    private val catalogRebuildGeneration = MutableStateFlow(0)
     private val userStopHook: () -> Unit = {
         gridThumbnailPrefetchJob?.cancel()
         gridThumbnailPrefetchJob = null
@@ -400,6 +402,7 @@ class GalleryViewModel(
         val metadata: List<SyncMetadataEntity>,
         val userAlbums: List<UserAlbumEntity>,
         val localRevision: Long,
+        val rebuildGeneration: Int,
     ) {
         val fingerprint: GalleryCatalogFingerprint
             get() = GalleryCatalogFingerprint.from(metadata)
@@ -410,11 +413,13 @@ class GalleryViewModel(
         syncCoordinator.galleryMetadata,
         syncCoordinator.userAlbums,
         localMediaRepository.localGalleryRevision,
-    ) { metadata, userAlbums, localRevision ->
-        LibraryBuildInputs(metadata, userAlbums, localRevision)
+        catalogRebuildGeneration,
+    ) { metadata, userAlbums, localRevision, rebuildGeneration ->
+        LibraryBuildInputs(metadata, userAlbums, localRevision, rebuildGeneration)
     }.conflate()
         .distinctUntilChanged { previous, next ->
-            previous.fingerprint.matchesIndex(next.fingerprint) &&
+            previous.rebuildGeneration == next.rebuildGeneration &&
+                previous.fingerprint.matchesIndex(next.fingerprint) &&
                 previous.userAlbums == next.userAlbums
         }
         .flowOn(Dispatchers.IO)
@@ -483,9 +488,14 @@ class GalleryViewModel(
                     val snapshot = resolved.bundle.toLibrarySnapshot()
                     emit(snapshot)
                     galleryBootstrap.value = snapshot
-                    if (sessionResolved != null &&
-                        GalleryLibrarySession.shouldSkipFullRebuild(metadata, sessionResolved)
-                    ) {
+                    loading.value = false
+                    reportGalleryUsableForAutoSyncIfReady(hydrated = true)
+                    val deferRebuild = GalleryLibrarySession.shouldDeferSynchronizedFullRebuild(
+                        metadata,
+                        resolved,
+                    )
+                    if (deferRebuild) {
+                        scheduleBackgroundFullCatalogRebuildIfNeeded(inputs)
                         return@flow
                     }
                 }
@@ -499,7 +509,10 @@ class GalleryViewModel(
                     val snapshot = resolved.bundle.toLibrarySnapshot()
                     emit(snapshot)
                     galleryBootstrap.value = snapshot
-                    if (GalleryLibrarySession.shouldSkipFullRebuild(metadata, resolved)) {
+                    loading.value = false
+                    reportGalleryUsableForAutoSyncIfReady(hydrated = true)
+                    if (GalleryLibrarySession.shouldDeferSynchronizedFullRebuild(metadata, resolved)) {
+                        scheduleBackgroundFullCatalogRebuildIfNeeded(inputs)
                         return@flow
                     }
                 }
@@ -529,6 +542,8 @@ class GalleryViewModel(
         syncCoordinator.galleryDisplayRefreshEpoch.onStart { emit(0L) },
     ) { snapshot, _ ->
         if (GalleryGridScrollGate.shouldDeferCatalogThumbnailRefresh()) {
+            snapshot
+        } else if (snapshot.catalogItems.size >= GalleryLargeLibrary.REBUILD_DEFER_ROW_COUNT) {
             snapshot
         } else {
             catalogSession.refreshThumbnailFlags(
@@ -717,6 +732,31 @@ class GalleryViewModel(
             userAlbums = userAlbums,
             fingerprint = fingerprint,
         )
+    }
+
+    private fun scheduleBackgroundFullCatalogRebuildIfNeeded(inputs: LibraryBuildInputs) {
+        val app = appContext.applicationContext as OneGalleryApplication
+        val cacheEntry = app.galleryProcessCatalogCache.peek()
+        if (cacheEntry?.isCompleteCatalog == true &&
+            inputs.fingerprint.matchesIndex(cacheEntry.fingerprint)
+        ) {
+            return
+        }
+        if (backgroundFullCatalogRebuildJob?.isActive == true) return
+        backgroundFullCatalogRebuildJob = viewModelScope.launch(Dispatchers.IO) {
+            delay(500)
+            runCatching {
+                buildLibrarySnapshot(
+                    metadata = inputs.metadata,
+                    userAlbums = inputs.userAlbums,
+                    localRevision = inputs.localRevision,
+                    fingerprint = inputs.fingerprint,
+                )
+            }.onSuccess { snapshot ->
+                galleryBootstrap.value = snapshot
+                catalogRebuildGeneration.update { it + 1 }
+            }
+        }
     }
 
     private val uiControls = combine(
@@ -950,6 +990,7 @@ class GalleryViewModel(
             }
             albumListsBuildJob?.cancel()
             albumListsBuildJob = viewModelScope.launch(Dispatchers.IO) {
+                delay(GalleryLargeLibrary.WARM_LOCAL_INDEX_DEFER_MS)
                 val localBundle = GalleryLocalBootstrap.buildSnapshotBundle(
                     localMediaRepository = localMediaRepository,
                     mediaCacheRepository = mediaCacheRepository,

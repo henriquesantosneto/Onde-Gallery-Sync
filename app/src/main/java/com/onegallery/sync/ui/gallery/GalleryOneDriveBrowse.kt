@@ -35,7 +35,14 @@ fun filterOneDriveGalleryBrowse(
     onlyItemsWithThumbnail: Boolean = false,
 ): List<GalleryDisplayItem> {
     if (items.isEmpty()) return items
-    return items.mapNotNull { it.preparedForBrowseGrid(mediaCacheRepository) }
+    val fastPath = items.size >= GalleryLargeLibrary.FAST_VISIBLE_FILTER_ROW_COUNT
+    return items.mapNotNull { item ->
+        if (fastPath && item.belongsOnBrowseGridWithoutDisk()) {
+            item
+        } else {
+            item.preparedForBrowseGrid(mediaCacheRepository)
+        }
+    }
 }
 
 /**

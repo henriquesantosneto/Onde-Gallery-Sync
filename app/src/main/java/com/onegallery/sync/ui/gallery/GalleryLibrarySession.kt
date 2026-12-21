@@ -103,4 +103,18 @@ object GalleryLibrarySession {
         // Spill parcial (ex.: 8k): índice igual → não remontar 21k só para completar na abertura.
         return visible >= (metadata.size * 99) / 100
     }
+
+    /**
+     * Spill/sessão já mostra a grade; remontar tudo no cold start travaria bibliotecas enormes.
+     * O rebuild completo segue em segundo plano ([GalleryViewModel]).
+     */
+    fun shouldDeferSynchronizedFullRebuild(
+        metadata: List<SyncMetadataEntity>,
+        resolved: ResolvedCatalog,
+    ): Boolean {
+        if (metadata.size < GalleryLargeLibrary.REBUILD_DEFER_ROW_COUNT) return false
+        if (shouldSkipFullRebuild(metadata, resolved)) return true
+        return resolved.bundle.visibleItems.isNotEmpty() ||
+            resolved.bundle.catalogItems.isNotEmpty()
+    }
 }
