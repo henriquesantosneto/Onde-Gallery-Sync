@@ -35,8 +35,12 @@ object GalleryGridScrollGate {
 
     fun shouldDeferCatalogThumbnailRefresh(): Boolean = isUserScrollingGrid
 
-    /** Galeria/álbuns abertos: prefetch em massa cede; a grade carrega o que aparece na tela. */
-    fun shouldDeferBulkThumbnailPrefetch(): Boolean = isUserScrollingGrid || galleryInUse
+    /** Na rolagem o prefetch espera. Com a galeria parada, segue em levas curtas. */
+    fun shouldDeferBulkThumbnailPrefetch(): Boolean = isUserScrollingGrid
+
+    /** Galeria aberta e lista parada: baixa miniaturas sem ocupar a tela Sync. */
+    fun shouldUseQuietGalleryThumbnailPass(): Boolean =
+        galleryInUse && !isUserScrollingGrid
 
     /** Rolagem ou foto aberta: uma miniatura por vez. */
     fun shouldUseQuietThumbnailSlot(): Boolean =

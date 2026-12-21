@@ -5886,6 +5886,7 @@ class SyncCoordinator(
             return ScheduledThumbnailContinuation(moreRemain = false, stalled = false, busy = false)
         }
         if (com.onegallery.sync.ui.gallery.GalleryGridScrollGate.shouldDeferBulkThumbnailPrefetch() ||
+            com.onegallery.sync.ui.gallery.GalleryGridScrollGate.galleryInUse ||
             hasActiveBackgroundThumbnailPrefetchJob() ||
             _state.value.isRunning
         ) {
@@ -5955,7 +5956,9 @@ class SyncCoordinator(
             try {
             while (true) {
                 val prepareAll = syncPreferences.aggressiveThumbnailPrefetch
-                if (!prepareAll && completedPasses >= THUMB_BACKGROUND_CONTINUE_PASSES) {
+                val galleryQuiet = com.onegallery.sync.ui.gallery.GalleryGridScrollGate
+                    .shouldUseQuietGalleryThumbnailPass()
+                if (!prepareAll && !galleryQuiet && completedPasses >= THUMB_BACKGROUND_CONTINUE_PASSES) {
                     break
                 }
                 if (syncCancelRequested.get()) {
@@ -5989,8 +5992,8 @@ class SyncCoordinator(
                     continue
                 }
                 try {
-                    setThumbnailWorkActive(true)
-                    if (!galleryPassDone) {
+                    if (!galleryQuiet) setThumbnailWorkActive(true)
+                    if (!galleryPassDone && !galleryQuiet) {
                         galleryPassDone = true
                         runCatching {
                             syncThumbnailOrchestrator.runPostSyncThumbnailWork()
@@ -6005,16 +6008,27 @@ class SyncCoordinator(
                         return@launch
                     }
                     prefetchMissingThumbnails(
+                        batchSize = if (galleryQuiet) {
+                            GALLERY_OPEN_THUMB_BATCH
+                        } else {
+                            ThumbnailPostSyncEngine.THUMB_PREFETCH_BATCH
+                        },
                         honorUserSyncCancel = false,
                         maxTotalPerRun = when {
+                            galleryQuiet -> GALLERY_OPEN_THUMB_MAX_PER_PASS
                             prepareAll -> THUMB_PREPARE_GALLERY_MAX_PER_PASS
                             idleForeground -> THUMB_FOREGROUND_IDLE_MAX_PER_PASS
                             else -> THUMB_BACKGROUND_MAX_TOTAL_PER_PASS
                         },
                         completeAllPending = false,
-                        parallelSlots = ThumbnailPrefetchRunner.adaptiveParallelSlots(
-                            ThumbnailPostSyncEngine.PARALLEL_THUMBNAILS,
-                        ),
+                        parallelSlots = if (galleryQuiet) {
+                            GALLERY_OPEN_THUMB_PARALLEL
+                        } else {
+                            ThumbnailPrefetchRunner.adaptiveParallelSlots(
+                                ThumbnailPostSyncEngine.PARALLEL_THUMBNAILS,
+                            )
+                        },
+                        quietUi = galleryQuiet,
                     )
                     val after = countIndexedMissingThumbnails()
                     if (after == 0) {
@@ -6168,6 +6182,7 @@ class SyncCoordinator(
             ThumbnailPostSyncEngine.PARALLEL_THUMBNAILS,
         ),
         progressHeadline: String = "Completando cache da galeria…",
+        quietUi: Boolean = false,
     ) {
         thumbnailPostSyncEngine.prefetchMissingThumbnails(
             batchSize = batchSize,
@@ -6176,6 +6191,7 @@ class SyncCoordinator(
             completeAllPending = completeAllPending,
             parallelSlots = parallelSlots,
             progressHeadline = progressHeadline,
+            quietUi = quietUi,
         )
     }
 
@@ -7305,6 +7321,9 @@ class SyncCoordinator(
         const val ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS = 280L
         const val NOTIFICATION_STATUS_MIN_INTERVAL_MS = 400L
         const val THUMB_NOTIFICATION_PERCENT_STEP = 12
+        const val GALLERY_OPEN_THUMB_BATCH = 32
+        const val GALLERY_OPEN_THUMB_MAX_PER_PASS = 64
+        const val GALLERY_OPEN_THUMB_PARALLEL = 2
         const val ALBUM_COVER_REVISION_COALESCE_MS = 280L
         const val GALLERY_DISPLAY_REFRESH_COALESCE_MS = 2_000L
         const val GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS = 20_000L

@@ -37,16 +37,17 @@ class ThumbnailPrefetchRunnerAdaptiveTest {
     }
 
     @Test
-    fun bulkPrefetchDefersWhileGalleryRoutesAreOpen() {
+    fun bulkPrefetchDefersOnlyWhileTheGridIsScrolling() {
         GalleryGridScrollGate.isUserScrollingGrid = false
         GalleryGridScrollGate.galleryInUse = false
         try {
             assertFalse(GalleryGridScrollGate.shouldDeferBulkThumbnailPrefetch())
             GalleryGridScrollGate.galleryInUse = true
-            assertTrue(GalleryGridScrollGate.shouldDeferBulkThumbnailPrefetch())
-            GalleryGridScrollGate.galleryInUse = false
+            assertFalse(GalleryGridScrollGate.shouldDeferBulkThumbnailPrefetch())
+            assertTrue(GalleryGridScrollGate.shouldUseQuietGalleryThumbnailPass())
             GalleryGridScrollGate.isUserScrollingGrid = true
             assertTrue(GalleryGridScrollGate.shouldDeferBulkThumbnailPrefetch())
+            assertFalse(GalleryGridScrollGate.shouldUseQuietGalleryThumbnailPass())
         } finally {
             GalleryGridScrollGate.isUserScrollingGrid = false
             GalleryGridScrollGate.galleryInUse = false

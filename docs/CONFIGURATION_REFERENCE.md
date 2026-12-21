@@ -23,6 +23,9 @@ Em `app/build.gradle.kts`: `versionName` **0.8.601**, `versionCode` **628**.
 | `GalleryLargeLibrary.METADATA_PREVIEW_ROW_COUNT` | 4 000 | Usar SELECT LIMIT antes do índice completo |
 | `GalleryLargeLibrary.METADATA_PREVIEW_LIMIT` | 1 500 | Linhas recentes na prévia da galeria |
 | `GalleryLargeLibrary.FULL_INDEX_SUBSCRIBE_DEFER_MS` | 8 000 | Atraso antes do observer do índice inteiro |
+| `GALLERY_OPEN_THUMB_BATCH` | 32 | Itens por leva de miniatura com a galeria aberta |
+| `GALLERY_OPEN_THUMB_MAX_PER_PASS` | 64 | Máximo por passagem silenciosa com a galeria aberta |
+| `GALLERY_OPEN_THUMB_PARALLEL` | 2 | Miniaturas em paralelo com a galeria aberta e a lista parada |
 | `ALBUM_COVER_REVISION_COALESCE_MS` | 280 | Agrupar revisões de capa |
 | `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` | 280 | Throttle das barras de transferência |
 | `NOTIFICATION_STATUS_MIN_INTERVAL_MS` | 400 | Intervalo mínimo para atualizar o texto da notificação quando muda a operação |

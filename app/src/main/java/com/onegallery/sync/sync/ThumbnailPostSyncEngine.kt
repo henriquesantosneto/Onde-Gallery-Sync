@@ -94,14 +94,17 @@ internal class ThumbnailPostSyncEngine(
         completeAllPending: Boolean = false,
         parallelSlots: Int = PARALLEL_THUMBNAILS,
         progressHeadline: String = "Completando cache da galeria…",
+        quietUi: Boolean = false,
     ) {
         val pendingAtStart = host.countIndexedMissingThumbnails()
         if (pendingAtStart == 0) return
         host.warmLocalItemsForThumbnailPass()
-        host.onBulkThumbnailPrefetchDepthChanged(+1)
-        host.refreshThumbnailPrefetchUiFlag()
-        if (host.shouldPublishSyncActivityUi()) {
-            host.publishFullPendingThumbnailQueueToUi()
+        if (!quietUi) {
+            host.onBulkThumbnailPrefetchDepthChanged(+1)
+            host.refreshThumbnailPrefetchUiFlag()
+            if (host.shouldPublishSyncActivityUi()) {
+                host.publishFullPendingThumbnailQueueToUi()
+            }
         }
         var totalCached = 0
         var round = 0
@@ -155,7 +158,7 @@ internal class ThumbnailPostSyncEngine(
                     round++
                     continue
                 }
-                if (host.shouldPublishSyncActivityUi()) {
+                if (!quietUi && host.shouldPublishSyncActivityUi()) {
                     host.ensureThumbnailOverallProgress()
                     host.setSyncProgress(
                         SyncProgressPhase.PREFETCH_THUMBNAILS,
@@ -169,6 +172,7 @@ internal class ThumbnailPostSyncEngine(
                     honorSyncCancel = honorUserSyncCancel,
                     parallelSlots = parallelSlots,
                     progressHeadline = progressHeadline,
+                    publishUi = !quietUi,
                 )
                 totalCached += batchCached
                 remainingEstimate = (remainingEstimate - batchCached).coerceAtLeast(0)
@@ -181,7 +185,7 @@ internal class ThumbnailPostSyncEngine(
                 }
             }
             val remaining = host.countIndexedMissingThumbnails()
-            if (host.shouldPublishSyncActivityUi() && (totalCached > 0 || remaining > 0 || stoppedByCap)) {
+            if (!quietUi && host.shouldPublishSyncActivityUi() && (totalCached > 0 || remaining > 0 || stoppedByCap)) {
                 host.setSyncProgress(
                     SyncProgressPhase.PREFETCH_THUMBNAILS,
                     "Miniaturas",
@@ -197,8 +201,10 @@ internal class ThumbnailPostSyncEngine(
             forcePlaceholderForStubbornMissingThumbnails()
             host.refreshThumbnailCacheStats(force = true)
         } finally {
-            host.onBulkThumbnailPrefetchDepthChanged(-1)
-            host.refreshThumbnailPrefetchUiFlag()
+            if (!quietUi) {
+                host.onBulkThumbnailPrefetchDepthChanged(-1)
+                host.refreshThumbnailPrefetchUiFlag()
+            }
         }
     }
 

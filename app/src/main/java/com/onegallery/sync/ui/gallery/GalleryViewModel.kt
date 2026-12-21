@@ -200,7 +200,7 @@ class GalleryViewModel(
                 .map { it.size }
                 .distinctUntilChanged()
                 .collect { size ->
-                    if (size in 1..GalleryLargeLibrary.METADATA_PREVIEW_LIMIT) {
+                    if (size > 0) {
                         syncCoordinator.kickThumbnailPrefetchIfIdle()
                     }
                 }
@@ -558,11 +558,6 @@ class GalleryViewModel(
         syncCoordinator.galleryDisplayRefreshEpoch.onStart { emit(0L) },
     ) { snapshot, _ ->
         if (GalleryGridScrollGate.shouldDeferCatalogThumbnailRefresh()) {
-            snapshot
-        } else if (
-            snapshot.catalogItems.size >= GalleryLargeLibrary.REBUILD_DEFER_ROW_COUNT &&
-            snapshot.visibleItems.size >= GalleryLargeLibrary.METADATA_PREVIEW_LIMIT / 2
-        ) {
             snapshot
         } else {
             catalogSession.refreshThumbnailFlags(
