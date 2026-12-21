@@ -92,8 +92,12 @@ fun MediaDetailScreen(
             )
         }
     }
-    val contextItems = remember(sessionItems, userRemovedPaths) {
-        frozenDetailCarousel(sessionItems, userRemovedPaths)
+    val recalledEpoch by syncCoordinator.recalledOriginalsEpoch.collectAsStateWithLifecycle()
+    val contextItems = remember(sessionItems, userRemovedPaths, recalledEpoch) {
+        val recalled = syncCoordinator.recalledOriginalFiles()
+        frozenDetailCarousel(sessionItems, userRemovedPaths).map { item ->
+            item.withRecalledOriginalFile(recalled[item.canonicalPath])
+        }
     }
 
     if (sessionItems.isEmpty() && liveItems.isEmpty()) {
@@ -744,6 +748,15 @@ private fun LabMediaDetailPage(
         if (isActivePage) onRecallingChanged(loadingFull)
     }
 
+    fun itemAlreadyShowsRecalledOriginal(
+        current: GalleryDisplayItem?,
+        incoming: GalleryDisplayItem,
+    ): Boolean {
+        if (current == null) return false
+        if (!current.hasViewableLocalOriginal(viewContext)) return false
+        return !incoming.hasViewableLocalOriginal(viewContext)
+    }
+
     suspend fun loadDisplayItem(includeOriginalFile: File? = null): GalleryDisplayItem? =
         withContext(Dispatchers.Default) {
             syncCoordinator.getMetadata(canonicalPath)?.let { entity ->
@@ -786,7 +799,10 @@ private fun LabMediaDetailPage(
         try {
             val result = syncCoordinator.recallOriginalToDevice(canonicalPath)
             if (result.isSuccess) {
-                item = loadDisplayItem(includeOriginalFile = result.getOrNull())
+                val downloaded = result.getOrNull()
+                val loaded = loadDisplayItem(includeOriginalFile = downloaded)
+                item = loaded?.withRecalledOriginalFile(downloaded?.absolutePath)
+                    ?: item?.withRecalledOriginalFile(downloaded?.absolutePath)
                 notifyGridIfNewlyCached(item)
             } else {
                 error = result.exceptionOrNull()?.message
@@ -807,15 +823,19 @@ private fun LabMediaDetailPage(
         try {
             error = null
             val refreshed = loadDisplayItem() ?: liveItem
-            if (refreshed != null) {
+            if (refreshed != null && !itemAlreadyShowsRecalledOriginal(item, refreshed)) {
                 item = refreshed
             }
             loading = false
-            if (refreshed?.showsFromLocalFile() != true) {
+            val current = item
+            if (current?.showsFromLocalFile() != true) {
                 withContext(Dispatchers.IO) {
                     thumbnailCache.ensureThumbnailCached(canonicalPath)
                 }
-                item = loadDisplayItem() ?: item
+                val again = loadDisplayItem()
+                if (again != null && !itemAlreadyShowsRecalledOriginal(item, again)) {
+                    item = again
+                }
             }
             if (isActivePage) notifyGridIfNewlyCached(item)
         } catch (cancelled: kotlinx.coroutines.CancellationException) {

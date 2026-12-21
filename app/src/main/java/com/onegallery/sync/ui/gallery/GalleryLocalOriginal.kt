@@ -6,6 +6,7 @@ import android.provider.MediaStore
 import com.onegallery.sync.data.local.MediaDeleteRequestRouter
 import com.onegallery.sync.data.local.MediaKind
 import com.onegallery.sync.sync.CloudSyncState
+import java.io.File
 
 internal val uriExistsRouter = MediaDeleteRequestRouter()
 
@@ -22,6 +23,34 @@ fun GalleryDisplayItem.hasViewableLocalOriginal(context: Context): Boolean {
     }
     val cached = cachedOriginal
     return cached?.isFile == true && cached.length() > 0L
+}
+
+/**
+ * O original já baixou, mas a sessão da foto ainda guarda o item só na nuvem.
+ * O ícone de nuvem com visto usa este arquivo até o índice reler o Room.
+ */
+fun GalleryDisplayItem.withRecalledOriginalFile(absolutePath: String?): GalleryDisplayItem {
+    if (absolutePath.isNullOrBlank()) return this
+    if (localReleasedForSpace) return this
+    if (cloudState == CloudSyncState.LOCAL_ONLY || cloudState == CloudSyncState.PENDING_UPLOAD) {
+        return this
+    }
+    val file = File(absolutePath)
+    if (!file.isFile || file.length() <= 0L) return this
+    if (cloudState == CloudSyncState.SYNCED && cachedOriginal?.absolutePath == file.absolutePath) {
+        return this
+    }
+    if (cloudState != CloudSyncState.CLOUD_ONLY &&
+        cloudState != CloudSyncState.PENDING_DOWNLOAD &&
+        cloudState != CloudSyncState.SYNCED
+    ) {
+        return this
+    }
+    return copy(
+        cloudState = if (oneDriveItemId != null) CloudSyncState.SYNCED else cloudState,
+        cachedOriginal = file,
+        localReleasedForSpace = false,
+    )
 }
 
 /** Escolhe o item mais atual para badge de nuvem (override do detalhe vs. grade). */
