@@ -32,7 +32,7 @@ No sync bidirecional, cada arquivo do aparelho é fechado de uma vez, no passo *
 | Máx. itens só na nuvem nessa leva | 400 |
 | Continuação em segundo plano | levas de 800, algumas passagens |
 
-Os envios e o índice encerram `isRunning`. Enquanto o preview ainda baixa, inclusive entre uma leva e outra, a tela Sync fica em rodando, **Sincronizar agora** espera e **Parar** continua disponível.
+Os envios e o índice encerram `isRunning` e o status de sync volta ao **IDLE**; o prefetch segue em levas curtas. Entre levas, **`isSyncBusy` fica livre** (novo sync pode iniciar). Durante cada leva, `prefetchingThumbnails` pode aparecer na tela Sync / Ajustes. Com a **galeria ou álbuns abertos**, o prefetch em massa **pausa** (`shouldDeferBulkThumbnailPrefetch`) para não competir com a grade; miniaturas visíveis continuam pelo carregamento da célula.
 
 O app continua até não faltar miniatura. A notificação e o status mostram o total que faltava no início, e a contagem segue somando até o fim. Gerar arquivo novo na rolagem continua uma por vez; com a lista parada segue o paralelismo dos Ajustes. A grade lê a miniatura já salva durante a rolagem. Só entra na grade o item cuja miniatura já está gravada.
 

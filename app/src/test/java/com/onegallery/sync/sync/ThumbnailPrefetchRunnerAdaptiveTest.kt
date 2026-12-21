@@ -37,6 +37,23 @@ class ThumbnailPrefetchRunnerAdaptiveTest {
     }
 
     @Test
+    fun bulkPrefetchDefersWhileGalleryRoutesAreOpen() {
+        GalleryGridScrollGate.isUserScrollingGrid = false
+        GalleryGridScrollGate.galleryInUse = false
+        try {
+            assertFalse(GalleryGridScrollGate.shouldDeferBulkThumbnailPrefetch())
+            GalleryGridScrollGate.galleryInUse = true
+            assertTrue(GalleryGridScrollGate.shouldDeferBulkThumbnailPrefetch())
+            GalleryGridScrollGate.galleryInUse = false
+            GalleryGridScrollGate.isUserScrollingGrid = true
+            assertTrue(GalleryGridScrollGate.shouldDeferBulkThumbnailPrefetch())
+        } finally {
+            GalleryGridScrollGate.isUserScrollingGrid = false
+            GalleryGridScrollGate.galleryInUse = false
+        }
+    }
+
+    @Test
     fun syncScreenAndSettingsKeepTheFastThumbnailPath() {
         assertTrue(routeKeepsSyncQuiet("gallery"))
         assertTrue(routeKeepsSyncQuiet("albums"))

@@ -1486,8 +1486,9 @@ class SyncCoordinator(
 
     private fun galleryPreferences(): GalleryPreferences = GalleryPreferences(appContext)
 
-    /** Continua miniaturas com o app aberto até a galeria ficar pronta. */
-    private fun allowForegroundThumbnailPrefetch(): Boolean = true
+    /** Na galeria/álbuns, prefetch em massa usa levas menores e não compete com a grade. */
+    private fun allowForegroundThumbnailPrefetch(): Boolean =
+        !com.onegallery.sync.ui.gallery.GalleryGridScrollGate.galleryInUse
 
     /**
      * Prefetch pós-sync: com preparar miniaturas ligado, segue até a galeria ficar pronta.
@@ -4487,9 +4488,9 @@ class SyncCoordinator(
             activeItems = emptyList(),
             runQueue = emptyList(),
             pendingOperations = pendingCount,
-            progressPhase = SyncProgressPhase.PREFETCH_THUMBNAILS,
-            activityHeadline = "Baixando miniaturas…",
-            activityDetail = "Seguindo o total que ainda falta no índice.",
+            progressPhase = SyncProgressPhase.IDLE,
+            activityHeadline = "",
+            activityDetail = "",
             operationProgressPercent = _state.value.operationProgressPercent ?: 0,
             lastMessage = coreSyncMessage,
         )
@@ -5869,12 +5870,10 @@ class SyncCoordinator(
         enqueueDurableThumbnailContinuation()
         if (backgroundThumbPrefetchJob?.isActive == true) return
         val scope = backgroundScope ?: return
-        setThumbnailWorkActive(true)
         backgroundThumbPrefetchJob = scope.launch {
             var keepGoingInBackground = true
             try {
             refreshExtraCancellableWork()
-            withThumbnailPrefetchUi {
             backgroundThumbPrefetchDeferred.set(false)
             delay(BACKGROUND_THUMB_PREFETCH_INITIAL_DELAY_MS)
             var stalledPasses = 0
@@ -5917,6 +5916,7 @@ class SyncCoordinator(
                     continue
                 }
                 try {
+                    setThumbnailWorkActive(true)
                     if (!galleryPassDone) {
                         galleryPassDone = true
                         runCatching {
@@ -5939,7 +5939,9 @@ class SyncCoordinator(
                             else -> THUMB_BACKGROUND_MAX_TOTAL_PER_PASS
                         },
                         completeAllPending = false,
-                        parallelSlots = PARALLEL_THUMBNAILS,
+                        parallelSlots = ThumbnailPrefetchRunner.adaptiveParallelSlots(
+                            ThumbnailPostSyncEngine.PARALLEL_THUMBNAILS,
+                        ),
                     )
                     val after = countIndexedMissingThumbnails()
                     if (after == 0) {
@@ -5965,6 +5967,9 @@ class SyncCoordinator(
                     }
                 } finally {
                     longTaskMutex.unlock()
+                    if (!_state.value.isRunning) {
+                        setThumbnailWorkActive(false)
+                    }
                 }
                 delay(
                     if (idleForeground) {
@@ -5985,7 +5990,6 @@ class SyncCoordinator(
                         )
                     }
                 }
-            }
             }
             } finally {
                 backgroundThumbPrefetchJob = null
