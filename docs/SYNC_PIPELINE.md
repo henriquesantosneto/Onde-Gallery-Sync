@@ -127,7 +127,7 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 |---------|--------|
 | `longTaskMutex` | Um sync completo ou enrichment longo por vez |
 | `PARALLEL_UPLOADS` | 5 envios simultâneos |
-| `thumbnailParallelism` | 1 a 8 miniaturas locais ao mesmo tempo, padrão 4 |
+| `ThumbnailPace` | 8 em repouso, 2 enquanto a pessoa usa, 1 na rolagem ou com a foto aberta |
 | `galleryMetadata` | Flow Room com debounce 450 ms para não recomputar UI a cada upsert |
 
 ## Flag de capacidade

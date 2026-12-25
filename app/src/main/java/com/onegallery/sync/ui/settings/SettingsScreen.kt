@@ -79,7 +79,6 @@ import com.onegallery.sync.sync.syncProgressStatusText
 import com.onegallery.sync.system.AppStartupPermissions
 import com.onegallery.sync.system.BatteryOptimization
 import com.onegallery.sync.data.local.MediaAccessPermissions
-import com.onegallery.sync.ui.gallery.GalleryGridScrollGate
 import com.onegallery.sync.ui.gallery.GalleryPreferences
 import com.onegallery.sync.ui.components.LazyColumnScrollbarEndPadding
 import com.onegallery.sync.ui.components.LazyColumnVerticalScrollbar
@@ -131,9 +130,6 @@ fun SettingsScreen(
     }
     var logPerformanceTraces by remember {
         mutableStateOf(galleryPreferences.logPerformanceTraces)
-    }
-    var thumbnailParallelism by remember {
-        mutableStateOf(syncPreferences.thumbnailParallelism.toFloat())
     }
     var autoFreeLocalWhenIdle by remember {
         mutableStateOf(syncPreferences.autoFreeLocalSpaceWhenIdle)
@@ -919,41 +915,6 @@ fun SettingsScreen(
                         }
                     },
                 )
-            }
-
-            item {
-                SettingsSectionTitle(title = "Galeria", icon = Icons.Outlined.PhotoLibrary)
-            }
-            item {
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
-                    Text(
-                        "Paralelismo das miniaturas: ${thumbnailParallelism.toInt()}",
-                        style = MaterialTheme.typography.bodyLarge,
-                    )
-                    Text(
-                        "Quantas miniaturas locais geram ao mesmo tempo. De 1 a 8. O padrão é 4.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Slider(
-                        value = thumbnailParallelism,
-                        onValueChange = { raw ->
-                            thumbnailParallelism = raw.roundToInt().coerceIn(
-                                SyncPreferences.MIN_THUMBNAIL_PARALLELISM,
-                                SyncPreferences.MAX_THUMBNAIL_PARALLELISM,
-                            ).toFloat()
-                        },
-                        onValueChangeFinished = {
-                            val chosen = thumbnailParallelism.toInt()
-                            syncPreferences.thumbnailParallelism = chosen
-                            GalleryGridScrollGate.thumbnailParallelism = chosen
-                        },
-                        valueRange = SyncPreferences.MIN_THUMBNAIL_PARALLELISM.toFloat()..
-                            SyncPreferences.MAX_THUMBNAIL_PARALLELISM.toFloat(),
-                        steps = SyncPreferences.MAX_THUMBNAIL_PARALLELISM -
-                            SyncPreferences.MIN_THUMBNAIL_PARALLELISM - 1,
-                    )
-                }
             }
 
             item {

@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.626**, `versionCode` **653**.
+Em `app/build.gradle.kts`: `versionName` **0.8.627**, `versionCode` **654**.
 
 ## SyncCoordinator
 
@@ -25,16 +25,16 @@ Em `app/build.gradle.kts`: `versionName` **0.8.626**, `versionCode` **653**.
 | `GalleryLargeLibrary.METADATA_PREVIEW_LIMIT` | 1 500 | Prévia da galeria, sem ordenar a tabela inteira. O índice inteiro segue em páginas, numa leitura só |
 | `GALLERY_OPEN_THUMB_BATCH` | 32 | Itens por leva de miniatura com a galeria aberta |
 | `GALLERY_OPEN_THUMB_MAX_PER_PASS` | 64 | Máximo por passagem silenciosa com a galeria aberta |
-| `GALLERY_OPEN_THUMB_PARALLEL` | 2 | Miniaturas em paralelo com a galeria aberta e a lista parada |
+| ritmo da galeria aberta | `ThumbnailPace` | Lista parada segue o celular; rolagem ou foto aberta fica em 1 |
 | `ALBUM_COVER_REVISION_COALESCE_MS` | 280 | Agrupar revisões de capa |
 | `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` | 280 | Throttle das barras de transferência |
 | `NOTIFICATION_STATUS_MIN_INTERVAL_MS` | 400 | Intervalo mínimo para atualizar o texto da notificação quando muda a operação |
 | `RUN_QUEUE_UI_COALESCE_MS` | 250 | Janela fixa para tirar da fila os itens já concluídos. Um item seguinte não reinicia a espera |
 | `PARALLEL_UPLOADS` | 5 | Envios simultâneos |
 | `UPLOAD_SINGLE_FILE_TIMEOUT_MS` | 45 min | Tempo máximo de um envio |
-| `PARALLEL_THUMBNAILS` | 8 | Teto da fila de miniaturas fora da galeria |
+| `PARALLEL_THUMBNAILS` | 8 | Teto. A tela apagada usa 8 |
 | `PARALLEL_THUMBNAILS_FOREGROUND_IDLE` | 6 | Miniaturas com o app aberto, se o modo econômico estiver ativo |
-| `thumbnailParallelism` | 4 | Ajuste de 1 a 8. Quantas miniaturas locais geram ao mesmo tempo |
+| `ThumbnailPace` | 8 / 4 / 3 / 2 / 1 | Tela apagada, app parado, outro app, pessoa usando, rolagem ou foto aberta |
 | `PARALLEL_GPS_BACKFILL` | 5 | Leituras de GPS em paralelo |
 | `PARALLEL_CLOUD_ONLY_REGISTER` | 8 | Registro simultâneo de itens só na nuvem |
 | sessão da grade | 2/3 do large heap, até 384 MB, reserva 160 MB | Miniaturas residentes na memória da grade. O cache não come a reserva |
@@ -72,7 +72,7 @@ Tolerância de timestamp na reconciliação: **2 s**. As datas do índice ficam 
 | `SYNC_MIN_BATTERY_PERCENT` | 30 | Padrão do limite. Ajustável de 5 a 80 em `pauseSyncBatteryPercent` |
 | `pauseSyncOnLowBattery` | ligado | Desligado, o sync ignora o nível da bateria |
 
-Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `syncMode`, `cloudProvider`, `autoFreeLocalSpaceWhenSynced`, `autoFreeLocalSpaceWhenIdle`, `thumbnailParallelism` (1 a 8, padrão 4). A grade só mostra item com miniatura pronta, a rolagem lê a miniatura já salva, e o app prepara as miniaturas até a galeria ficar pronta.
+Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `syncMode`, `cloudProvider`, `autoFreeLocalSpaceWhenSynced`, `autoFreeLocalSpaceWhenIdle`. A grade só mostra item com miniatura pronta, a rolagem lê a miniatura já salva, e o app prepara as miniaturas até a galeria ficar pronta. O ritmo das miniaturas sobe com o celular em repouso e baixa enquanto a pessoa usa.
 
 ## Background
 

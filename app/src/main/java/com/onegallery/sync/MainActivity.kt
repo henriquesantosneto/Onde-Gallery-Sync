@@ -2,6 +2,7 @@ package com.onegallery.sync
 
 import android.content.Intent
 import android.os.Bundle
+import android.view.MotionEvent
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import android.graphics.Color
@@ -13,6 +14,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.onegallery.sync.debug.DebugCrashLog
+import com.onegallery.sync.sync.ThumbnailPace
 import com.onegallery.sync.ui.OneGalleryApp
 import com.onegallery.sync.ui.debug.DebugCrashScreen
 import com.onegallery.sync.ui.theme.OneGalleryTheme
@@ -46,12 +48,20 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         val app = application as OneGalleryApplication
         app.appForegroundState.setForeground(true)
+        ThumbnailPace.appInForeground = true
+        ThumbnailPace.noteInteraction()
         app.syncCoordinator.onAppUiVisibilityChanged(inForeground = true)
+    }
+
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        ThumbnailPace.noteInteraction()
+        return super.dispatchTouchEvent(ev)
     }
 
     override fun onStop() {
         val app = application as OneGalleryApplication
         app.appForegroundState.setForeground(false)
+        ThumbnailPace.appInForeground = false
         // Promove antes de voltar ao looper. Gravar o catálogo aqui travava a thread
         // principal e o serviço de sync não chamava startForeground a tempo.
         app.syncCoordinator.holdForegroundIfBackgrounded()

@@ -2343,8 +2343,6 @@ class SyncCoordinator(
                 }
                 flushLightUpserts()
             } else {
-                val slots = syncPreferences.thumbnailParallelism.coerceIn(1, PARALLEL_THUMBNAILS)
-                val semaphore = Semaphore(slots)
                 val finished = AtomicInteger(0)
                 if (publishQueue) {
                     val pendingWork = items.filter { item ->
@@ -2371,7 +2369,7 @@ class SyncCoordinator(
                     supervisorScope {
                         items.map { item ->
                             async {
-                                semaphore.withPermit {
+                                ThumbnailPace.withPermit {
                                     ensureNotCancelled()
                                     coroutineContext.ensureActive()
                                     val canonical = SyncPaths.canonicalFromLocal(item)
@@ -4760,8 +4758,6 @@ class SyncCoordinator(
                 missing.size,
             )
         }
-        val slots = syncPreferences.thumbnailParallelism.coerceIn(1, PARALLEL_THUMBNAILS)
-        val semaphore = Semaphore(slots)
         val finished = AtomicInteger(0)
         try {
             setSyncProgress(
@@ -4776,7 +4772,7 @@ class SyncCoordinator(
                 supervisorScope {
                     missing.map { row ->
                         async {
-                            semaphore.withPermit {
+                            ThumbnailPace.withPermit {
                                 ensureNotCancelled()
                                 coroutineContext.ensureActive()
                                 try {
@@ -4843,12 +4839,10 @@ class SyncCoordinator(
                     }
             }
         if (rows.isEmpty()) return
-        val slots = syncPreferences.thumbnailParallelism.coerceIn(1, PARALLEL_THUMBNAILS)
-        val semaphore = Semaphore(slots)
         supervisorScope {
             rows.map { row ->
                 async {
-                    semaphore.withPermit {
+                    ThumbnailPace.withPermit {
                         ensureNotCancelled()
                         coroutineContext.ensureActive()
                         if (shouldPublishSyncActivityUi()) {
@@ -6186,13 +6180,9 @@ class SyncCoordinator(
                             else -> THUMB_BACKGROUND_MAX_TOTAL_PER_PASS
                         },
                         completeAllPending = false,
-                        parallelSlots = if (galleryOpen) {
-                            GALLERY_OPEN_THUMB_PARALLEL
-                        } else {
-                            ThumbnailPrefetchRunner.adaptiveParallelSlots(
-                                ThumbnailPostSyncEngine.PARALLEL_THUMBNAILS,
-                            )
-                        },
+                        parallelSlots = ThumbnailPrefetchRunner.adaptiveParallelSlots(
+                            ThumbnailPostSyncEngine.PARALLEL_THUMBNAILS,
+                        ),
                         quietUi = true,
                     )
                     val after = countIndexedMissingThumbnails()
@@ -7685,7 +7675,6 @@ class SyncCoordinator(
         const val THUMB_NOTIFICATION_PERCENT_STEP = 12
         const val GALLERY_OPEN_THUMB_BATCH = 32
         const val GALLERY_OPEN_THUMB_MAX_PER_PASS = 64
-        const val GALLERY_OPEN_THUMB_PARALLEL = 2
         const val ALBUM_COVER_REVISION_COALESCE_MS = 280L
         const val GALLERY_DISPLAY_REFRESH_COALESCE_MS = 2_000L
         const val GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS = 20_000L

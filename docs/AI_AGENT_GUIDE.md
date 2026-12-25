@@ -87,7 +87,7 @@ Arquivo: `SyncCoordinator` — `activeSyncItemsBacking`, `scheduleActiveItemsPub
 
 Throttle progresso: `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` (280 ms).
 
-Paralelismo miniaturas: Ajustes → Galeria, de **1 a 8**, padrão **4** (`thumbnailParallelism`). Na rolagem ou com a foto aberta, **1**.
+Paralelismo das miniaturas é automático (`ThumbnailPace`): **8** com a tela apagada, **4** com o app aberto e parado, **3** com outro app na frente, **2** enquanto a pessoa usa, e **1** na rolagem ou com a foto aberta.
 
 A grade lê a miniatura já salva durante a rolagem e desenha assim que ela entra na memória. A sessão fica em dois terços do large heap, até 384 MB, com 160 MB reservados para o resto do app. O cache não come essa reserva. O índice da galeria e a fila de miniaturas são lidos em páginas.
 
@@ -98,7 +98,7 @@ Ordem em `ensureThumbnailCachedOnIo`: cache → local URI → cached original �
 - Clientes HTTP do Graph e do Dropbox **com timeouts** (connect/read/call) — não remover sem substituir.
 - Miniatura na nuvem: Graph no OneDrive; `files/get_thumbnail_v2` no Dropbox, com prefixo do arquivo se a miniatura falhar.
 - Prefetch limitado por sync: `THUMB_PREFETCH_MAX_TOTAL_PER_SYNC`, `THUMB_PREFETCH_MAX_ROUNDS` — evita ficar preso só em miniaturas.
-- O app prepara as miniaturas até a galeria ficar pronta. A grade só mostra item com miniatura gravada, e na rolagem lê a miniatura já salva. O ritmo da galeria segue o paralelismo escolhido com a lista parada, e fica em 1 na rolagem ou com a foto aberta.
+- O app prepara as miniaturas até a galeria ficar pronta. A grade só mostra item com miniatura gravada, e na rolagem lê a miniatura já salva. O ritmo sobe com o celular em repouso e baixa enquanto a pessoa usa. Na rolagem ou com a foto aberta fica em 1.
 
 ## 5. Invariantes de background
 
@@ -154,7 +154,7 @@ Mapa expandido: [CODE_MAP.md](CODE_MAP.md).
 ## 9. Testes manuais sugeridos (pós-mudança em sync/UI)
 
 1. Sync manual completo — fases na tela Sync.
-2. Pós-sync miniaturas — o paralelismo segue o ajuste de 1 a 8, padrão 4; a fila da tela Sync mostra no máximo 48 linhas; o contador não cresce infinito.
+2. Pós-sync miniaturas — o ritmo sobe com o celular parado e baixa com a pessoa usando; a fila da tela Sync mostra no máximo 48 linhas; o contador não cresce infinito.
 3. Álbum da nuvem enche durante o prefetch, com refresh agrupado.
 4. Background: boot/rede não entram em loop (intervalo dos Ajustes / supressão).
 5. Item cloud-only aparece após thumb; original só no detalhe.

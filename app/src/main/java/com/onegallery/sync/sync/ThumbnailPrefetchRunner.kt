@@ -12,8 +12,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -150,12 +148,11 @@ internal class ThumbnailPrefetchRunner(
     ): Int {
         if (rows.isEmpty()) return 0
         val slots = adaptiveParallelSlots(parallelSlots).coerceIn(1, PARALLEL_THUMBNAILS)
-        val semaphore = Semaphore(slots)
         val completed = AtomicInteger(0)
         return supervisorScope {
             rows.map { row ->
                 async {
-                    semaphore.withPermit {
+                    ThumbnailPace.withPermit(slots) {
                         try {
                             if (honorSyncCancel) {
                                 coroutineContext.ensureActive()
@@ -256,9 +253,7 @@ internal class ThumbnailPrefetchRunner(
     companion object {
         fun adaptiveParallelSlots(requested: Int = PARALLEL_THUMBNAILS): Int {
             val max = requested.coerceIn(1, PARALLEL_THUMBNAILS)
-                .coerceAtMost(GalleryGridScrollGate.galleryIdleParallelSlots())
-            if (GalleryGridScrollGate.shouldUseQuietThumbnailSlot()) return 1
-            return max
+            return ThumbnailPace.currentSlots().coerceAtMost(max)
         }
 
         private const val THUMB_PREFETCH_RUN_CHUNK = 40

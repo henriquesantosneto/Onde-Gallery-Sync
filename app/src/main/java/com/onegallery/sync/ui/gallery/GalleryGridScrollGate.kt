@@ -29,10 +29,6 @@ object GalleryGridScrollGate {
     private val idleLock = Any()
     private var idleActive = 0
 
-    /** Paralelismo escolhido nos Ajustes. Padrão 4, de 1 a 8. */
-    @Volatile
-    var thumbnailParallelism: Int = 4
-
     fun shouldDeferCatalogThumbnailRefresh(): Boolean = isUserScrollingGrid
 
     /** Na rolagem o prefetch espera. Com a galeria parada, segue em levas curtas. */
@@ -46,12 +42,13 @@ object GalleryGridScrollGate {
     fun shouldUseQuietThumbnailSlot(): Boolean =
         isUserScrollingGrid || !inlineVideoPreviewEnabled
 
-    /** Galeria aberta e lista parada: o paralelismo escolhido nos Ajustes. */
-    fun galleryIdleParallelSlots(): Int = thumbnailParallelism.coerceIn(1, 8)
+    /** Galeria aberta e lista parada: o ritmo do momento. */
+    fun galleryIdleParallelSlots(): Int =
+        com.onegallery.sync.sync.ThumbnailPace.currentSlots().coerceIn(1, 8)
 
     /**
      * Na rolagem ou com a foto aberta, uma miniatura por vez.
-     * Com a galeria parada, segue o paralelismo dos Ajustes. Fora dela o bloco segue direto.
+     * Com a galeria parada, segue o ritmo do celular. Fora dela o bloco segue direto.
      */
     suspend fun <T> withGalleryFriendlyThumbnailSlot(block: suspend () -> T): T {
         while (isUserScrollingGrid) {
@@ -139,6 +136,9 @@ fun ProvideGalleryGridScrollState(
                 .distinctUntilChanged()
                 .collect { scrolling ->
                     GalleryGridScrollGate.isUserScrollingGrid = scrolling
+                    if (scrolling) {
+                        com.onegallery.sync.sync.ThumbnailPace.noteInteraction()
+                    }
                     DebugCrashLog.mark(if (scrolling) "rolagem-inicio" else "rolagem-fim")
                     if (!scrolling) {
                         delay(64)

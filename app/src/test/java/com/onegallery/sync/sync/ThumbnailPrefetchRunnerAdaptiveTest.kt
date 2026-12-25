@@ -10,29 +10,35 @@ import org.junit.Test
 class ThumbnailPrefetchRunnerAdaptiveTest {
 
     @Test
-    fun adaptiveParallelSlots_dropsToOneWhileTheGalleryIsInUseOrScrolling() {
+    fun adaptiveParallelSlots_followsWhetherThePhoneIsRestingOrInUse() {
         GalleryGridScrollGate.isUserScrollingGrid = false
         GalleryGridScrollGate.galleryInUse = false
-        GalleryGridScrollGate.thumbnailParallelism = 4
+        GalleryGridScrollGate.inlineVideoPreviewEnabled = true
+        ThumbnailPace.appInForeground = false
+        ThumbnailPace.screenInteractive = false
+        ThumbnailPace.lastInteractionElapsed = 0L
         try {
-            assertEquals(4, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
-            GalleryGridScrollGate.thumbnailParallelism = 8
             assertEquals(8, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
-            GalleryGridScrollGate.thumbnailParallelism = 2
+            ThumbnailPace.screenInteractive = true
+            ThumbnailPace.appInForeground = true
+            ThumbnailPace.lastInteractionElapsed = ThumbnailPace.nowMs()
             assertEquals(2, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
-            GalleryGridScrollGate.thumbnailParallelism = 4
+            ThumbnailPace.lastInteractionElapsed = ThumbnailPace.nowMs() - ThumbnailPace.IDLE_AFTER_MS - 1
+            assertEquals(4, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
+            ThumbnailPace.appInForeground = false
+            assertEquals(3, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
             GalleryGridScrollGate.isUserScrollingGrid = true
             assertEquals(1, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
             GalleryGridScrollGate.isUserScrollingGrid = false
-            GalleryGridScrollGate.galleryInUse = true
-            assertEquals(4, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
             GalleryGridScrollGate.inlineVideoPreviewEnabled = false
             assertEquals(1, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
         } finally {
             GalleryGridScrollGate.isUserScrollingGrid = false
             GalleryGridScrollGate.galleryInUse = false
-            GalleryGridScrollGate.thumbnailParallelism = 4
             GalleryGridScrollGate.inlineVideoPreviewEnabled = true
+            ThumbnailPace.appInForeground = false
+            ThumbnailPace.screenInteractive = true
+            ThumbnailPace.lastInteractionElapsed = 0L
         }
     }
 

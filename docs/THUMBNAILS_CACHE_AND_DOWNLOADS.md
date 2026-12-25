@@ -29,14 +29,14 @@ No sync bidirecional, cada arquivo do aparelho é fechado de uma vez, no passo *
 | Parâmetro | Valor |
 |-----------|--------|
 | Itens por leva | 512 |
-| Paralelismo | ajustável de **1 a 8**, padrão **4** (`thumbnailParallelism`) |
+| Paralelismo | automático: **8** com a tela apagada, **4** com o app parado, **3** com outro app, **2** enquanto a pessoa usa, **1** na rolagem ou com a foto aberta |
 | Máx. fotos locais na leva depois do sync | 1.200 |
 | Máx. itens só na nuvem nessa leva | 400 |
 | Continuação em segundo plano | levas de 800, algumas passagens |
 
 Os envios e o índice encerram `isRunning` e o status de sync volta ao **IDLE**; o prefetch segue em levas curtas e silenciosas, inclusive com a tela Sync aberta. **`isSyncBusy` fica livre** e **Sincronizar agora** pode iniciar. Na **rolagem**, o prefetch espera. Com a **galeria aberta e a lista parada**, as miniaturas que faltam — inclusive as só na nuvem — começam depois que a grade fica usável (`GALLERY_OPEN_THUMB_*`), sem esperar a varredura de capas e sem varrer o índice antes da primeira pintura. Cada leva avisa a grade para o item entrar assim que o JPEG existe. O toque em **Sincronizar agora** interrompe essa continuação e o sync começa em seguida.
 
-O app continua até não faltar miniatura. A notificação e o status mostram o total que faltava no início, e a contagem segue somando até o fim. Gerar arquivo novo na rolagem continua uma por vez; com a lista parada segue o paralelismo dos Ajustes. A grade lê a miniatura já salva durante a rolagem. Só entra na grade o item cuja miniatura já está gravada.
+O app continua até não faltar miniatura. A notificação e o status mostram o total que faltava no início, e a contagem segue somando até o fim. Com o celular em repouso, gera mais ao mesmo tempo. Enquanto a pessoa usa, gera menos. Na rolagem ou com a foto aberta, uma por vez. A grade lê a miniatura já salva durante a rolagem. Só entra na grade o item cuja miniatura já está gravada.
 
 ### UI durante prefetch
 
@@ -48,7 +48,7 @@ O app continua até não faltar miniatura. A notificação e o status mostram o 
 
 - Progresso não lê/escreve `StateFlow` na IO thread para lista ativa — **backing list** + publish coalescido.
 - Refresh de galeria durante o prefetch em massa a cada **20 s** (`GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS`), não a cada miniatura. Fora disso, o agrupamento é **2 s**.
-- Com a galeria aberta e a lista parada, segue o paralelismo dos Ajustes (padrão 4). Na rolagem ou com a foto aberta, **1** por vez.
+- Com a galeria aberta e a lista parada, o ritmo segue o celular. Na rolagem ou com a foto aberta, **1** por vez.
 - Timeouts HTTP no Graph e no Dropbox.
 
 ## Originais completos
