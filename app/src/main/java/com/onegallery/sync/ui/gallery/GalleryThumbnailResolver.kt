@@ -39,7 +39,6 @@ object GalleryThumbnailResolver {
                 }
             }
             cloudVideoCoilKey(item, forFilmstrip = false)?.let { return it }
-            item.localUri?.let { uri -> return uri }
             return null
         }
         if (!filmstripVideo) {
@@ -127,6 +126,9 @@ object GalleryThumbnailResolver {
         diskCacheOnly: Boolean = false,
     ): Any? {
         if (item.kind != MediaKind.VIDEO) return null
+        if (item.canBrowseFromMediaStore()) {
+            GalleryThumbnailModels.loadGridVideoBitmapFast(context, item, sizePx)?.let { return it }
+        }
         cachedDisplayableThumb(item, mediaCacheRepository)?.let { return it }
         if (diskCacheOnly) return null
         thumbnailCache?.ensureThumbnailCached(
@@ -219,6 +221,11 @@ object GalleryThumbnailResolver {
                 diskCacheOnly,
             )
         }
+        if (style == GalleryThumbnailStyle.Grid && item.canBrowseFromMediaStore()) {
+            GalleryThumbnailModels.resolveGridModel(context, item, sizePx)?.let { model ->
+                if (model !is android.net.Uri) return model
+            }
+        }
         cachedDisplayableThumb(item, mediaCacheRepository)?.let { return it }
         if (diskCacheOnly) return null
         if (filmstripVideo && item.localUri != null) {
@@ -250,7 +257,9 @@ object GalleryThumbnailResolver {
             }
         }
         if (item.localUri != null && !filmstripVideo) {
-            GalleryThumbnailModels.resolveGridModel(context, item, sizePx)?.let { return it }
+            GalleryThumbnailModels.resolveGridModel(context, item, sizePx)?.let { model ->
+                if (isVideo || model !is android.net.Uri) return model
+            }
             if (isVideo) {
                 return item.localUri
             }

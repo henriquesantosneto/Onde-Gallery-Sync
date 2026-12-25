@@ -128,7 +128,10 @@ object GalleryMapper {
             videoDurationMs = entity.videoDurationMs,
             localReleasedForSpace = entity.localReleasedForSpace,
             showInBrowseGrid = hasThumb,
-        )
+        ).let { item ->
+            if (item.showInBrowseGrid || !item.canBrowseFromMediaStore()) item
+            else item.copy(showInBrowseGrid = true)
+        }
     }
 
     /** URI local só conta na grade se o arquivo ainda está no aparelho (não só na nuvem). */
@@ -192,7 +195,10 @@ object GalleryMapper {
             videoDurationMs = item.durationMs,
             localReleasedForSpace = false,
             showInBrowseGrid = placeholderThumb != null,
-        )
+        ).let { mapped ->
+            if (mapped.showInBrowseGrid || !mapped.canBrowseFromMediaStore()) mapped
+            else mapped.copy(showInBrowseGrid = true)
+        }
     }
 
     /** Tamanho efetivo por linha: local se existir, senão remoto (evita somar os dois). */

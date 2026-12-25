@@ -27,10 +27,11 @@ Limites em `GalleryLargeLibrary.kt` (`REBUILD_DEFER_ROW_COUNT` ≈ 5 000):
 
 ## Visibilidade na grade (`GalleryBrowseVisibility`)
 
-Regra central: foto, vídeo e item só na nuvem **só aparecem** na galeria e nos álbuns quando a **miniatura já está gravada**. Sem esse JPEG o item fica de fora. A grade não pinta quadrado cinza enquanto a miniatura ainda não entrou na memória.
+Regra central: foto ou vídeo **ainda no aparelho** entra na galeria e nos álbuns com a miniatura do MediaStore (`canBrowseFromMediaStore`). Item **só na nuvem** só aparece quando a miniatura já está gravada em `cache/thumbs`. Sem esse JPEG o item da nuvem fica de fora. A grade não pinta quadrado cinza enquanto a miniatura da nuvem ainda não entrou na memória.
 
 ```kotlin
 // GalleryBrowseVisibility.kt — resumo
+if (canBrowseFromMediaStore()) return true
 return hasCachedThumbnailFile(...)
 ```
 
@@ -40,7 +41,7 @@ Quando o pós-sync baixa milhares de miniaturas:
 
 - **`notifyGalleryDisplayRefresh()`** imediato fora do bulk.
 - **Dentro do bulk:** refresh da galeria **coalescido a cada 20 s** (`GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS`). Fora do prefetch, o agrupamento é **2 s** (`GALLERY_DISPLAY_REFRESH_COALESCE_MS`).
-- **Na indexação com miniaturas** (aparelho e itens só na nuvem) e na data de captura: a grade relê o índice e o cache a cada **450 ms** (`GALLERY_METADATA_DEBOUNCE_MS`). Cada item é fechado por vez, com data e miniatura, e a grade pode mostrá-lo assim que o JPEG entra no cache. O GPS abre um passo final do grupo, **Indexando localização (GPS)…**, para o aparelho e para a nuvem. O item continua aparecendo só com miniatura já gravada. A listagem da nuvem grava o arquivo no índice assim que o encontra; a grade só mostra esse item quando a miniatura entra no cache.
+- **Na indexação com miniaturas** (aparelho e itens só na nuvem) e na data de captura: a grade relê o índice e o cache a cada **450 ms** (`GALLERY_METADATA_DEBOUNCE_MS`). Cada item é fechado por vez, com data e miniatura, e a grade pode mostrá-lo assim que o JPEG entra no cache. O GPS abre um passo final do grupo, **Indexando localização (GPS)…**, para o aparelho e para a nuvem. O item do aparelho pode aparecer com a miniatura do MediaStore. A listagem da nuvem grava o arquivo no índice assim que o encontra; a grade só mostra o item só na nuvem quando a miniatura entra no cache.
 - Quando o GPS ou o rótulo de lugar muda no índice, a grade e a aba Locais remontam. A assinatura do catálogo e o item em memória incluem latitude, longitude e `locationLabel`.
 - **Capas de álbum:** revisão por caminho com debounce **280 ms** (`scheduleAlbumCoverRevisionForPath`).
 
@@ -70,7 +71,7 @@ Ao trazer um arquivo da nuvem, `SyncPaths.galleryFolderFromCanonicalForImport` g
 
 ## Abrir o app
 
-A grade usa a última lista já montada e, em seguida, o índice do Room. Nessa montagem cada foto só entra se a miniatura já existe no disco. A leitura dessa miniatura fica para quando a célula é desenhada. Sem o arquivo, o item não aparece.
+A grade usa a última lista já montada e, em seguida, o índice do Room. Foto ou vídeo ainda no aparelho entra mesmo sem o JPEG do app; a célula pede a miniatura do MediaStore. Item só na nuvem só entra se a miniatura já existe no disco.
 
 ## Abrir a foto
 

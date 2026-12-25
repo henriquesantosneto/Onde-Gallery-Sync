@@ -10,6 +10,25 @@ fun GalleryDisplayItem.isCloudBackedInIndex(): Boolean =
         cloudState == CloudSyncState.CLOUD_ONLY ||
         cloudState == CloudSyncState.PENDING_DOWNLOAD
 
+/**
+ * Foto ou vídeo que ainda está no aparelho.
+ * A grade pode pintar a miniatura do MediaStore sem esperar o JPEG do app.
+ */
+fun GalleryDisplayItem.canBrowseFromMediaStore(): Boolean {
+    if (kind != MediaKind.IMAGE && kind != MediaKind.VIDEO) return false
+    if (localReleasedForSpace || localUri == null) return false
+    if (cloudState == CloudSyncState.CLOUD_ONLY ||
+        cloudState == CloudSyncState.PENDING_DOWNLOAD
+    ) {
+        return false
+    }
+    if (!oneDriveItemId.isNullOrBlank() && cloudState != CloudSyncState.LOCAL_ONLY) {
+        val hasLocalCopy = cachedOriginal?.takeIf { it.isFile && it.length() > 0L } != null
+        if (!hasLocalCopy) return false
+    }
+    return true
+}
+
 /** Foto/vídeo ainda no aparelho (mesmas regras para os dois). */
 fun GalleryDisplayItem.mediaCountsAsLocalBrowseThumb(): Boolean {
     if (localReleasedForSpace) return false

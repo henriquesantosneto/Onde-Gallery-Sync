@@ -25,7 +25,7 @@ fun GalleryDisplayItem.belongsOnBrowseGridWithoutDisk(): Boolean {
     if (GalleryMapper.isAudioFileName(displayName)) return false
     if (kind != MediaKind.IMAGE && kind != MediaKind.VIDEO) return false
     if (!showInBrowseGrid) return false
-    return cachedPlaceholderThumb != null
+    return cachedPlaceholderThumb != null || canBrowseFromMediaStore()
 }
 
 fun GalleryDisplayItem.imageCountsAsLocalBrowseThumb(): Boolean {

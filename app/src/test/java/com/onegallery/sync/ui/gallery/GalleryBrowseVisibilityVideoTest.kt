@@ -5,6 +5,7 @@ import com.onegallery.sync.data.local.MediaCacheRepository
 import com.onegallery.sync.data.local.MediaKind
 import com.onegallery.sync.sync.CloudSyncState
 import com.onegallery.sync.sync.PendingDeleteTarget
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -115,7 +116,7 @@ class GalleryBrowseVisibilityVideoTest {
     }
 
     @Test
-    fun localOnlyPhoto_withUri_staysOutUntilCachedJpeg() {
+    fun localOnlyPhoto_withUri_entersGridFromMediaStore() {
         val item = GalleryDisplayItem(
             canonicalPath = "p.jpg",
             displayName = "p.jpg",
@@ -130,9 +131,10 @@ class GalleryBrowseVisibilityVideoTest {
             sortTimestamp = 1L,
         )
         assertTrue(item.isLocalPhotoOnDevice())
-        assertFalse(item.hasBrowsableThumbnail(repo))
-        assertFalse(recomputeShowInBrowseGrid(item))
-        assertTrue(filterVisibleForGalleryBrowse(listOf(item), repo).isEmpty())
+        assertTrue(item.canBrowseFromMediaStore())
+        assertTrue(item.hasBrowsableThumbnail(repo))
+        assertTrue(recomputeShowInBrowseGrid(item))
+        assertEquals(listOf("p.jpg"), filterVisibleForGalleryBrowse(listOf(item), repo).map { it.canonicalPath })
     }
 
     @Test

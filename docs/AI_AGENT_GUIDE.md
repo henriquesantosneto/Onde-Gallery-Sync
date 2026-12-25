@@ -58,8 +58,8 @@ Alterações em upload/list/download/delete **devem** passar pelos switches cent
 
 Arquivo: `GalleryBrowseVisibility.kt`
 
-- A grade e os álbuns só mostram o item com miniatura já gravada em `cache/thumbs` (`hasCachedThumbnailFile`).
-- Sem esse JPEG o item fica de fora. A célula não pinta cinza enquanto a miniatura carrega.
+- Foto ou vídeo ainda no aparelho entra na grade e nos álbuns com a miniatura do MediaStore (`canBrowseFromMediaStore`).
+- Item só na nuvem só aparece com miniatura já gravada em `cache/thumbs` (`hasCachedThumbnailFile`). Sem esse JPEG o item da nuvem fica de fora. A célula não pinta cinza enquanto a miniatura da nuvem carrega.
 - A célula desenha `cache/thumbs_grid` (até 512 px). A foto aberta usa o JPEG de 1280 px. A visibilidade não depende do arquivo da grade.
 - Miniatura nova atualiza só o caminho gravado. Se a ordem da grade não mudou, não cancelar o decode das outras células.
 - O spill da sessão hidrata fora de `Application.onCreate`. A galeria espera `awaitGallerySpillHydrated()` antes de tratar o cache do processo como vazio. Essa espera só começa depois que `galleryBootstrap`, `loading` e `indexHydrated` já existem: `viewModelScope` na thread principal pode rodar o bloco ainda no construtor.
@@ -143,7 +143,7 @@ Mapa expandido: [CODE_MAP.md](CODE_MAP.md).
 ## 8. Checklist antes de concluir tarefa (IA)
 
 - [ ] Mudança respeita índice Room como fonte da UI?
-- [ ] A grade ainda exige miniatura já gravada para o item aparecer?
+- [ ] Item só na nuvem ainda exige miniatura já gravada, e o item do aparelho pode usar a miniatura do MediaStore?
 - [ ] Mutex/deferral/watcher supression intactos?
 - [ ] `activeItems` usa backing list se tocado?
 - [ ] Constantes alteradas refletidas em `CONFIGURATION_REFERENCE.md`?

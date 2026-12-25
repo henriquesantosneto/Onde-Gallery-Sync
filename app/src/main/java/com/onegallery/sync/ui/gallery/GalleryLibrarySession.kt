@@ -83,7 +83,7 @@ object GalleryLibrarySession {
         if (items.isEmpty()) return false
         val sample = if (items.size <= 8) items else items.take(4) + items.takeLast(4)
         return sample.any { item ->
-            item.cachedPlaceholderThumb?.isFile == true
+            item.cachedPlaceholderThumb?.isFile == true || item.canBrowseFromMediaStore()
         }
     }
 
