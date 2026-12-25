@@ -11,4 +11,4 @@ git remote add github "https://github.com/henriquesantosneto/Onde-Gallery-Sync.g
 git push "https://x-access-token:${GITHUB_TOKEN}@github.com/henriquesantosneto/Onde-Gallery-Sync.git" HEAD:main
 echo ""
 echo "APK:"
-echo "https://github.com/henriquesantosneto/Onde-Gallery-Sync/raw/main/releases/OneGallerySync-debug.apk"
+echo "https://github.com/henriquesantosneto/Onde-Gallery-Sync/raw/main/releases/OneGallerySync-{versionName}-debug.apk"

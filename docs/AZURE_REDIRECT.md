@@ -1,6 +1,6 @@
 # URI de redirecionamento (Android / MSAL)
 
-## Valores do APK GitHub (`OneGallerySync-debug.apk`)
+## Valores do APK GitHub (`OneGallerySync-{versionName}-debug.apk`)
 
 Cada build calcula hash e URI a partir do **keystore de debug** usado na compilação (Gradle → manifest + MSAL). O hash desta build de CI está abaixo. No app, o card **“Registre no Azure”** aparece em **Conectar nuvem** → **OneDrive** quando falta configuração ou a assinatura não confere.
 
@@ -76,7 +76,7 @@ No app → **Conectar nuvem** → **OneDrive** → card **“Cole no Azure → A
 Hash de outro APK (compilado no seu PC):
 
 ```bash
-apksigner verify --print-certs OneGallerySync-debug.apk | grep "SHA-1 digest"
+apksigner verify --print-certs OneGallerySync-{versionName}-debug.apk | grep "SHA-1 digest"
 # Converta o hex para Base64 (ou use o hash no app).
 ```
 

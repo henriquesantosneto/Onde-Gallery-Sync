@@ -65,7 +65,7 @@ Automatiza release debug interna:
 
 1. Lê versão de `app/build.gradle.kts`
 2. `./gradlew :app:assembleDebug`
-3. Copia para `releases/OneGallerySync-debug.apk`
+3. Copia para `releases/OneGallerySync-{versionName}-debug.apk` e tira o APK anterior dessa pasta
 4. Atualiza `releases/LEIA-ME.txt`
 5. Commit/push + GitHub Release `v{version}-debug`
 

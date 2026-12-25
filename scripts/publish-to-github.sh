@@ -21,4 +21,4 @@ fi
 
 echo ""
 echo "Download do APK (repo público):"
-echo "https://github.com/$OWNER/$REPO/raw/main/releases/OneGallerySync-debug.apk"
+echo "https://github.com/$OWNER/$REPO/raw/main/releases/OneGallerySync-{versionName}-debug.apk"
