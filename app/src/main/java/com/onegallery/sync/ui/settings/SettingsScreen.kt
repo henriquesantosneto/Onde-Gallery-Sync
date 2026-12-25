@@ -63,8 +63,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.onegallery.sync.BuildConfig
-import com.onegallery.sync.debug.DebugCrashLog
-import com.onegallery.sync.ui.debug.DebugCrashScreen
+import com.onegallery.sync.ui.debug.DebugCrashHistoryScreen
 import com.onegallery.sync.R
 import com.onegallery.sync.OneGalleryApplication
 import com.onegallery.sync.auth.MsalAuthManager
@@ -143,7 +142,7 @@ fun SettingsScreen(
         mutableStateOf(syncPreferences.localCopyIdleReleaseDays.toFloat())
     }
     var settingsInfo by remember { mutableStateOf<SettingsInfoDialog?>(null) }
-    var debugReport by remember { mutableStateOf<String?>(null) }
+    var showCrashHistory by remember { mutableStateOf(false) }
     var showResetIndexConfirm by remember { mutableStateOf(false) }
     var showReprocessConfirm by remember { mutableStateOf(false) }
     var pendingAutoReleaseAfterSync by remember { mutableStateOf(false) }
@@ -225,11 +224,8 @@ fun SettingsScreen(
         else -> "Reconfigure para escolher OneDrive ou Dropbox"
     }
 
-    debugReport?.let { report ->
-        DebugCrashScreen(
-            report = report,
-            onContinue = { debugReport = null },
-        )
+    if (showCrashHistory) {
+        DebugCrashHistoryScreen(onClose = { showCrashHistory = false })
         return
     }
 
@@ -984,20 +980,15 @@ fun SettingsScreen(
             }
             item {
                 ListItem(
-                    headlineContent = { Text("Erro ao fechar") },
+                    headlineContent = { Text("Erros ao fechar") },
                     supportingContent = {
                         Text(
-                            "Mostra o texto do último fechamento. Abre sozinho na próxima entrada.",
+                            "Histórico dos fechamentos. Dá para abrir um texto antigo e apagar o que não quiser.",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     },
                     trailingContent = {
-                        Button(
-                            onClick = {
-                                debugReport = DebugCrashLog.read(context)
-                                    ?: "Nenhum erro gravado ainda.\n\nSe o app fechar e esta tela não aparecer na próxima abertura, a queda foi nativa (vídeo ou memória)."
-                            },
-                        ) {
+                        Button(onClick = { showCrashHistory = true }) {
                             Text("Ver")
                         }
                     },

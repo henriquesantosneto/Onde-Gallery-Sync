@@ -10,13 +10,15 @@ import java.io.StringWriter
 import java.util.ArrayDeque
 
 /**
- * Guarda o último fechamento inesperado e um rastro curto do que a grade estava fazendo.
+ * Guarda o fechamento inesperado ainda não visto e o histórico dos anteriores.
  * Queda nativa (vídeo/memória fora do Java) não passa por aqui.
  */
 object DebugCrashLog {
     private const val FILE_NAME = "last-crash.txt"
+    private const val HISTORY_DIR = "crash-history"
     private const val MAX_BREADCRUMBS = 30
     private const val MAX_REPORT_CHARS = 80_000
+    internal const val MAX_HISTORY = 40
 
     private val breadcrumbs = ArrayDeque<String>()
     private val breadcrumbLock = Any()
@@ -24,7 +26,14 @@ object DebugCrashLog {
     @Volatile
     private var reporting = false
 
+    @Volatile
+    private var activeHistoryDir: String? = null
+
+    @Volatile
+    private var activeHistoryName: String? = null
+
     fun install(app: Application) {
+        migratePendingIntoHistory(app.filesDir)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             if (reporting) {
@@ -60,11 +69,30 @@ object DebugCrashLog {
 
     fun read(context: Context): String? = read(context.filesDir)
 
+    /** Tira o aviso da próxima abertura. O histórico continua. */
     fun clear(context: Context) {
         clear(context.filesDir)
     }
 
+    fun history(context: Context): List<CrashHistoryEntry> = history(context.filesDir)
+
+    fun readHistory(context: Context, id: String): String? = readHistory(context.filesDir, id)
+
+    fun deleteHistory(context: Context, id: String) {
+        deleteHistory(context.filesDir, id)
+    }
+
+    fun clearHistory(context: Context) {
+        clearHistory(context.filesDir)
+    }
+
+    /** Apaga o erro que está na tela de abertura e o mesmo texto no histórico. */
+    fun deletePending(context: Context) {
+        deletePending(context.filesDir)
+    }
+
     internal fun read(filesDir: File): String? {
+        migratePendingIntoHistory(filesDir)
         val file = File(filesDir, FILE_NAME)
         if (!file.isFile || file.length() <= 0L) return null
         return runCatching { file.readText().take(MAX_REPORT_CHARS) }.getOrNull()
@@ -75,18 +103,58 @@ object DebugCrashLog {
     }
 
     internal fun write(filesDir: File, report: String) {
-        val dest = File(filesDir, FILE_NAME)
-        val tmp = File(filesDir, "$FILE_NAME.tmp")
-        tmp.writeText(report.take(MAX_REPORT_CHARS))
-        if (dest.exists() && !dest.delete()) {
-            dest.writeText(tmp.readText())
-            tmp.delete()
-            return
+        migratePendingIntoHistory(filesDir)
+        val text = report.take(MAX_REPORT_CHARS)
+        writeAtomic(File(filesDir, FILE_NAME), text)
+        val historyFile = File(historyDir(filesDir), currentHistoryName(filesDir))
+        writeAtomic(historyFile, text)
+        trimHistory(filesDir)
+    }
+
+    internal fun history(filesDir: File): List<CrashHistoryEntry> {
+        migratePendingIntoHistory(filesDir)
+        val dir = historyDir(filesDir)
+        val files = dir.listFiles()?.filter { it.isFile && it.name.endsWith(".txt") }.orEmpty()
+        return files.mapNotNull { file ->
+            val report = runCatching { file.readText().take(MAX_REPORT_CHARS) }.getOrNull()
+                ?: return@mapNotNull null
+            if (report.isBlank()) return@mapNotNull null
+            CrashHistoryEntry(
+                id = file.name,
+                whenEpochMs = parseWhen(report) ?: file.lastModified(),
+                summary = summaryOf(report),
+            )
+        }.sortedByDescending { it.whenEpochMs }
+    }
+
+    internal fun readHistory(filesDir: File, id: String): String? {
+        val file = historyFile(filesDir, id) ?: return null
+        if (!file.isFile || file.length() <= 0L) return null
+        return runCatching { file.readText().take(MAX_REPORT_CHARS) }.getOrNull()
+    }
+
+    internal fun deleteHistory(filesDir: File, id: String) {
+        val file = historyFile(filesDir, id) ?: return
+        val report = runCatching { file.takeIf { it.isFile }?.readText() }.getOrNull()
+        runCatching { file.delete() }
+        val pending = pendingText(filesDir)
+        if (report != null && pending == report) clear(filesDir)
+    }
+
+    internal fun clearHistory(filesDir: File) {
+        historyDir(filesDir).listFiles()?.forEach { file ->
+            runCatching { file.delete() }
         }
-        if (!tmp.renameTo(dest)) {
-            dest.writeText(tmp.readText())
-            tmp.delete()
-        }
+        clear(filesDir)
+        activeHistoryName = null
+    }
+
+    internal fun deletePending(filesDir: File) {
+        val pending = pendingText(filesDir) ?: return
+        history(filesDir)
+            .filter { readHistory(filesDir, it.id) == pending }
+            .forEach { deleteHistory(filesDir, it.id) }
+        clear(filesDir)
     }
 
     internal fun buildReport(
@@ -124,7 +192,88 @@ object DebugCrashLog {
         }
     }
 
+    internal fun summaryOf(report: String): String {
+        val lines = report.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        val errorIndex = lines.indexOfFirst { it == "erro:" }
+        if (errorIndex >= 0 && errorIndex + 1 < lines.size) return lines[errorIndex + 1].take(140)
+        val stepIndex = lines.indexOfFirst { it == "Último passo:" }
+        if (stepIndex >= 0 && stepIndex + 1 < lines.size) return lines[stepIndex + 1].take(140)
+        return lines.firstOrNull { !it.startsWith("OneGallery Sync") }.orEmpty().take(140)
+            .ifBlank { "Fechamento inesperado" }
+    }
+
+    internal fun parseWhen(report: String): Long? {
+        val line = report.lineSequence().firstOrNull { it.startsWith("quando:") } ?: return null
+        return line.removePrefix("quando:").trim().toLongOrNull()
+    }
+
+    private fun currentHistoryName(filesDir: File): String {
+        val dirKey = filesDir.absolutePath
+        val existing = activeHistoryName
+        if (existing != null && activeHistoryDir == dirKey) return existing
+        val name = "crash-${System.currentTimeMillis()}-${System.nanoTime()}.txt"
+        activeHistoryDir = dirKey
+        activeHistoryName = name
+        return name
+    }
+
+    private fun migratePendingIntoHistory(filesDir: File) {
+        val pending = pendingText(filesDir) ?: return
+        val dir = historyDir(filesDir)
+        val alreadySaved = dir.listFiles()?.any { file ->
+            file.isFile && runCatching { file.readText() }.getOrNull() == pending
+        } == true
+        if (alreadySaved) return
+        val name = "crash-${parseWhen(pending) ?: System.currentTimeMillis()}-migrated.txt"
+        writeAtomic(File(dir, name), pending)
+        trimHistory(filesDir)
+    }
+
+    private fun pendingText(filesDir: File): String? {
+        val file = File(filesDir, FILE_NAME)
+        if (!file.isFile || file.length() <= 0L) return null
+        return runCatching { file.readText().take(MAX_REPORT_CHARS) }.getOrNull()
+    }
+
+    private fun trimHistory(filesDir: File) {
+        val files = historyDir(filesDir).listFiles()
+            ?.filter { it.isFile && it.name.endsWith(".txt") }
+            .orEmpty()
+            .sortedByDescending { it.lastModified() }
+        files.drop(MAX_HISTORY).forEach { file ->
+            runCatching { file.delete() }
+        }
+    }
+
+    private fun historyDir(filesDir: File): File = File(filesDir, HISTORY_DIR).also { it.mkdirs() }
+
+    private fun historyFile(filesDir: File, id: String): File? {
+        if (id.isBlank() || id.contains('/') || id.contains('\\') || id.contains("..")) return null
+        return File(historyDir(filesDir), id)
+    }
+
+    private fun writeAtomic(dest: File, text: String) {
+        dest.parentFile?.mkdirs()
+        val tmp = File(dest.parentFile, "${dest.name}.tmp")
+        tmp.writeText(text)
+        if (dest.exists() && !dest.delete()) {
+            dest.writeText(tmp.readText())
+            tmp.delete()
+            return
+        }
+        if (!tmp.renameTo(dest)) {
+            dest.writeText(tmp.readText())
+            tmp.delete()
+        }
+    }
+
     private fun snapshotBreadcrumbs(): List<String> = synchronized(breadcrumbLock) {
         breadcrumbs.toList()
     }
+
+    data class CrashHistoryEntry(
+        val id: String,
+        val whenEpochMs: Long,
+        val summary: String,
+    )
 }

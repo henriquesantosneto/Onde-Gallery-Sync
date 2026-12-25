@@ -52,7 +52,7 @@ object SyncProcessMarker {
     }
 
     /**
-     * Se o processo caiu com a tela aberta, grava [DebugCrashLog] e apaga o marcador.
+     * Se o processo caiu com a tela aberta, grava [DebugCrashLog] no aviso e no histórico e apaga o marcador.
      * Devolve o relatório criado, ou null quando não havia queda para mostrar.
      */
     fun promoteUncleanExit(

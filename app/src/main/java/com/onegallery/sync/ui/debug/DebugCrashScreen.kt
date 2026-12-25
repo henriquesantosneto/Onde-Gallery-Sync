@@ -17,6 +17,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +33,12 @@ import com.onegallery.sync.ui.theme.ZeroScaffoldContentInsets
 fun DebugCrashScreen(
     report: String,
     onContinue: () -> Unit,
+    onDelete: (() -> Unit)? = null,
+    title: String = "O app fechou",
+    continueLabel: String = "Continuar",
+    explanation: String = "Este fechamento fica no histórico. Copie e envie se quiser. " +
+        "Se fechar de novo e esta tela não aparecer, a queda foi nativa (vídeo ou memória) " +
+        "e o Android não entrega o texto.",
 ) {
     val context = LocalContext.current
     var copied by rememberSaveable { mutableStateOf(false) }
@@ -45,10 +52,9 @@ fun DebugCrashScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text("O app fechou", style = MaterialTheme.typography.headlineSmall)
+            Text(title, style = MaterialTheme.typography.headlineSmall)
             Text(
-                "Este é o erro da última vez. Copie e envie. Se fechar de novo e esta tela " +
-                    "não aparecer, a queda foi nativa (vídeo ou memória) e o Android não entrega o texto.",
+                explanation,
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -80,7 +86,15 @@ fun DebugCrashScreen(
                     onClick = onContinue,
                     modifier = Modifier.weight(1f),
                 ) {
-                    Text("Continuar")
+                    Text(continueLabel)
+                }
+            }
+            if (onDelete != null) {
+                TextButton(
+                    onClick = onDelete,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text("Apagar este erro")
                 }
             }
         }

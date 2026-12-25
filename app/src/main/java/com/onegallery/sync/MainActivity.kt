@@ -86,6 +86,10 @@ class MainActivity : ComponentActivity() {
                             DebugCrashLog.clear(app)
                             crashReport = null
                         },
+                        onDelete = {
+                            DebugCrashLog.deletePending(app)
+                            crashReport = null
+                        },
                     )
                     return@OneGalleryTheme
                 }
