@@ -190,6 +190,17 @@ class SyncForegroundStartTest {
     }
 
     @Test
+    fun backgroundReturn_doesNotTreatKeepAliveAsANewSync() {
+        assertTrue(
+            shouldReuseRunningForegroundService(
+                foregroundReady = true,
+                latestGeneration = 2,
+                stopAtGeneration = 0,
+            ),
+        )
+    }
+
+    @Test
     fun currentStop_shutsDown() {
         assertTrue(
             shouldShutdownForegroundService(

@@ -80,10 +80,24 @@ class SyncWorker(
             app.syncCoordinator.awaitUiSyncHandoff()
             return Result.success()
         }
-        if (app.syncCoordinator.isLongSyncActive()) {
-            // Outra execução já está no processo. Esperar evita um segundo sync
-            // e mantém o worker vivo se o anterior tiver sido solto pelo sistema.
+        if (app.syncCoordinator.isLongSyncActive() &&
+            com.onegallery.sync.sync.SyncForegroundService.isProcessSyncActive()
+        ) {
+            // O mesmo serviço já está com o sync. Esperar evita recomeçar a nuvem.
             app.syncCoordinator.awaitLongSyncIdle()
+            return Result.success()
+        }
+        if (app.syncPreferences.syncServiceRunActive &&
+            !com.onegallery.sync.sync.SyncForegroundService.isProcessSyncActive()
+        ) {
+            // A marca ficou, mas o serviço foi recriado. Pedir o mesmo serviço retoma sem outra fila.
+            val resumed = com.onegallery.sync.sync.SyncForegroundService.requestSync(
+                context = app,
+                userInitiated = app.syncPreferences.syncServiceUserInitiated,
+                restartAfterStop = false,
+            )
+            if (!resumed) return Result.retry()
+            com.onegallery.sync.sync.SyncForegroundService.awaitSyncFinished(app)
             return Result.success()
         }
         if (!userInitiated && !prefs.backgroundSyncAlwaysEnabled) {

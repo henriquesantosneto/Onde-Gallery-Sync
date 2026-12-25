@@ -22,8 +22,8 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Executa o sync bidirecional. A notificação só acompanha; o trabalho fica neste serviço,
- * então minimizar a tela não interrompe a sincronização.
+ * Segura o processo enquanto o sync bidirecional roda. O trabalho fica no processo,
+ * então minimizar ou trocar de app não recomeça a nuvem.
  * Diálogos do MediaStore para excluir arquivos só funcionam com a UI em primeiro plano.
  *
  * startForeground() acontece antes de qualquer parada. Parar o serviço no meio do
@@ -33,7 +33,6 @@ class SyncForegroundService : Service() {
 
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(serviceJob + Dispatchers.Default)
-    private var syncJob: Job? = null
     private var destroying = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -69,12 +68,14 @@ class SyncForegroundService : Service() {
             app != null &&
             app.isSyncCoordinatorReady() &&
             app.syncPreferences.syncServiceRunActive
-        val runRequested = intent?.action == ACTION_RUN_SYNC || resumeAfterKill
+        val runRequested = intent?.action == ACTION_RUN_SYNC ||
+            resumeAfterKill ||
+            (app != null && app.isSyncCoordinatorReady() && app.syncPreferences.syncServiceRunActive)
         if (runRequested && app != null && app.isSyncCoordinatorReady()) {
             ensureSyncRunning(app)
             return START_STICKY
         }
-        if (syncJob?.isActive == true || app?.syncPreferences?.syncServiceRunActive == true) {
+        if (isProcessSyncActive() || app?.syncPreferences?.syncServiceRunActive == true) {
             return START_STICKY
         }
         val notificationNeeded = app != null &&
@@ -89,23 +90,23 @@ class SyncForegroundService : Service() {
     }
 
     private fun ensureSyncRunning(app: OneGalleryApplication) {
-        if (syncJob?.isActive == true) return
+        if (processSyncJob?.isActive == true) return
         val userInitiated = app.syncPreferences.syncServiceUserInitiated
         val restartAfterStop = app.syncPreferences.syncServiceRestartAfterStop
         app.syncPreferences.syncServiceRunActive = true
-        syncJob = serviceScope.launch {
+        // O sync fica no processo, não no ciclo do serviço. Minimizar ou recriar
+        // o serviço não cancela a etapa da nuvem nem começa outra.
+        processSyncJob = app.applicationScope.launch {
             try {
                 app.syncCoordinator.runBidirectionalSync(
                     userInitiated = userInitiated,
                     restartAfterStop = restartAfterStop,
                 )
             } finally {
-                if (!destroying) {
-                    app.syncPreferences.syncServiceRunActive = false
-                    app.syncCoordinator.endUiSyncHandoff()
-                    app.syncCoordinator.clearAbandonedSyncStart()
-                    app.syncCoordinator.releaseForegroundIfIdle()
-                }
+                app.syncPreferences.syncServiceRunActive = false
+                app.syncCoordinator.endUiSyncHandoff()
+                app.syncCoordinator.clearAbandonedSyncStart()
+                app.syncCoordinator.releaseForegroundIfIdle()
             }
         }
     }
@@ -119,9 +120,9 @@ class SyncForegroundService : Service() {
         if (app != null && (ui?.isRunning == true || app.syncPreferences.syncServiceRunActive)) {
             BackgroundSyncScheduler.enqueueRunningSyncHandoff(app, app.syncPreferences)
         }
-        // O sync continua marcado para o serviço retomar se o sistema recriá-lo.
+        // O sync continua no processo. O serviço só solta a notificação se nada mais segura.
         destroying = true
-        shutdown(removeNotification = !running)
+        shutdown(removeNotification = !running, force = true)
     }
 
     override fun onDestroy() {
@@ -200,7 +201,13 @@ class SyncForegroundService : Service() {
         }
     }
 
-    private fun shutdown(removeNotification: Boolean) {
+    private fun shutdown(removeNotification: Boolean, force: Boolean = false) {
+        val app = applicationContext as? OneGalleryApplication
+        if (!force && app != null && app.isSyncCoordinatorReady() &&
+            (app.syncPreferences.syncServiceRunActive || isProcessSyncActive())
+        ) {
+            return
+        }
         foregroundReady.set(false)
         if (removeNotification) {
             runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
@@ -224,6 +231,10 @@ class SyncForegroundService : Service() {
         private val foregroundReady = AtomicBoolean(false)
         @Volatile
         private var liveService: SyncForegroundService? = null
+        @Volatile
+        private var processSyncJob: Job? = null
+
+        fun isProcessSyncActive(): Boolean = processSyncJob?.isActive == true
 
         /**
          * Pede ao serviço para executar o sync. A flag fica gravada antes do start,
@@ -250,7 +261,7 @@ class SyncForegroundService : Service() {
                 true
             } catch (error: RuntimeException) {
                 Log.w(TAG, "serviço de sync recusado", error)
-                if (liveService?.syncJob?.isActive != true) {
+                if (!isProcessSyncActive()) {
                     app.syncPreferences.syncServiceRunActive = false
                 }
                 false
@@ -262,20 +273,20 @@ class SyncForegroundService : Service() {
             val startedAt = System.currentTimeMillis()
             while (
                 app.syncPreferences.syncServiceRunActive &&
-                liveService?.syncJob?.isActive != true &&
+                !isProcessSyncActive() &&
                 !app.syncCoordinator.state.value.isRunning &&
                 System.currentTimeMillis() - startedAt < 15_000L
             ) {
                 delay(200)
             }
             if (
-                liveService?.syncJob?.isActive != true &&
+                !isProcessSyncActive() &&
                 !app.syncCoordinator.state.value.isRunning
             ) {
                 return
             }
             while (
-                liveService?.syncJob?.isActive == true ||
+                isProcessSyncActive() ||
                 app.syncCoordinator.state.value.isRunning
             ) {
                 delay(300)
@@ -340,6 +351,12 @@ class SyncForegroundService : Service() {
             detachNotification: Boolean = false,
             stillIdle: () -> Boolean = { true },
         ) {
+            val app = context.applicationContext as? OneGalleryApplication
+            if (app != null && app.isSyncCoordinatorReady() &&
+                (app.syncPreferences.syncServiceRunActive || isProcessSyncActive())
+            ) {
+                return
+            }
             if (!stillIdle()) return
             val gen = generation.get()
             if (gen == 0 || !stillIdle()) return
@@ -366,6 +383,7 @@ class SyncForegroundService : Service() {
             generation.set(0)
             stopAtGeneration.set(0)
             foregroundReady.set(false)
+            processSyncJob = null
         }
     }
 }

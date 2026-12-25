@@ -2695,6 +2695,8 @@ class SyncCoordinator(
                 bindActiveLongTaskJob()
                 clearThumbnailOverallProgress()
                 groupedSyncProcess = true
+                val resumeCloudAtStart = syncPreferences.resumeCloudAfterLocalPrep &&
+                    syncMetadataDao.countAll() > 0
                 _state.value = _state.value.copy(
                     isRunning = true,
                     syncStartPending = false,
@@ -2702,10 +2704,22 @@ class SyncCoordinator(
                     runQueue = emptyList(),
                     activeItems = emptyList(),
                     lastMessage = syncingMessage(),
-                    progressPhase = SyncProgressPhase.INDEXING_LOCAL,
-                    activityHeadline = "Indexando arquivos do aparelho…",
-                    activityDetail = "Lendo MediaStore (fotos, vídeos, pastas).",
-                    syncProgressPercent = 0,
+                    progressPhase = if (resumeCloudAtStart) {
+                        SyncProgressPhase.LISTING_REMOTE
+                    } else {
+                        SyncProgressPhase.INDEXING_LOCAL
+                    },
+                    activityHeadline = if (resumeCloudAtStart) {
+                        "Continuando a etapa da nuvem…"
+                    } else {
+                        "Indexando arquivos do aparelho…"
+                    },
+                    activityDetail = if (resumeCloudAtStart) {
+                        "O serviço segue a nuvem de onde parou."
+                    } else {
+                        "Lendo MediaStore (fotos, vídeos, pastas)."
+                    },
+                    syncProgressPercent = if (resumeCloudAtStart) 14 else 0,
                     operationProgressPercent = null,
                 )
                 refreshSyncNotification()
