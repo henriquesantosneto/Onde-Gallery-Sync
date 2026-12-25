@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.630**, `versionCode` **657**.
+Em `app/build.gradle.kts`: `versionName` **0.8.631**, `versionCode` **658**.
 
 ## SyncCoordinator
 
@@ -129,7 +129,7 @@ Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncB
 | VideoThumbnailHelper | MAX_EDGE 512 px |
 | MapMarkerBitmapCache | MAX_ENTRIES 512 |
 | AlbumCoverBitmapCache | MAX_ENTRIES 400 |
-| DebugCrashLog | MAX_HISTORY 40 fechamentos |
+| DebugCrashLog | MAX_HISTORY 80 erros |
 
 ## Capacidade
 

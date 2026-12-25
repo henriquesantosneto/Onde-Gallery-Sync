@@ -356,7 +356,16 @@ class MsalAuthManager(
     }
 
     suspend fun accessTokenForGraph(): Result<String> {
-        return acquireTokenSilent()
+        val result = acquireTokenSilent()
+        result.exceptionOrNull()?.let { error ->
+            val message = error.message.orEmpty()
+            if (!message.contains("cancelado", ignoreCase = true) &&
+                !message.contains("Nenhuma conta Microsoft ativa")
+            ) {
+                com.onegallery.sync.debug.DebugCrashLog.record("Microsoft", error)
+            }
+        }
+        return result
     }
 
     suspend fun acquireTokenSilent(): Result<String> {

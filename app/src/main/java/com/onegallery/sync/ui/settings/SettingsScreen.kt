@@ -940,10 +940,10 @@ fun SettingsScreen(
             }
             item {
                 ListItem(
-                    headlineContent = { Text("Erros ao fechar") },
+                    headlineContent = { Text("Erros") },
                     supportingContent = {
                         Text(
-                            "Histórico dos fechamentos. Dá para abrir um texto antigo e apagar o que não quiser.",
+                            "Fechamentos e outras falhas, como um erro da nuvem. Dá para abrir o texto e apagar.",
                             style = MaterialTheme.typography.bodySmall,
                         )
                     },

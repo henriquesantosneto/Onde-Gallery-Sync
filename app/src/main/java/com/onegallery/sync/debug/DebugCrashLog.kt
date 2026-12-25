@@ -18,7 +18,7 @@ object DebugCrashLog {
     private const val HISTORY_DIR = "crash-history"
     private const val MAX_BREADCRUMBS = 30
     private const val MAX_REPORT_CHARS = 80_000
-    internal const val MAX_HISTORY = 40
+    internal const val MAX_HISTORY = 80
 
     private val breadcrumbs = ArrayDeque<String>()
     private val breadcrumbLock = Any()
@@ -32,7 +32,17 @@ object DebugCrashLog {
     @Volatile
     private var activeHistoryName: String? = null
 
+    @Volatile
+    private var attachedFilesDir: File? = null
+
+    @Volatile
+    private var lastRecordedKey: String? = null
+
+    @Volatile
+    private var lastRecordedAtMs: Long = 0L
+
     fun install(app: Application) {
+        attachedFilesDir = app.filesDir
         migratePendingIntoHistory(app.filesDir)
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
@@ -56,6 +66,102 @@ object DebugCrashLog {
             }
             previous?.uncaughtException(thread, error)
         }
+    }
+
+    fun record(where: String, error: Throwable) {
+        if (!shouldKeepError(error)) return
+        val detail = runCatching { errorDetail(error) }.getOrDefault(error.stackTraceToString())
+        record(where, error.message ?: error.javaClass.simpleName, detail)
+    }
+
+    fun record(where: String, summary: String, detail: String) {
+        runCatching {
+            val dir = attachedFilesDir ?: return
+            val text = summary.trim()
+            if (text.isBlank()) return
+            val key = "$where|$text"
+            val now = System.currentTimeMillis()
+            if (key == lastRecordedKey && now - lastRecordedAtMs < 15_000L) return
+            lastRecordedKey = key
+            lastRecordedAtMs = now
+            appendHistory(
+                dir,
+                buildErrorReport(
+                    versionName = BuildConfig.VERSION_NAME,
+                    versionCode = BuildConfig.VERSION_CODE,
+                    where = where,
+                    summary = text,
+                    detail = detail,
+                    breadcrumbs = snapshotBreadcrumbs(),
+                ),
+            )
+        }
+    }
+
+    internal fun shouldKeepError(error: Throwable): Boolean {
+        if (error is kotlinx.coroutines.CancellationException) return false
+        val message = error.message.orEmpty()
+        if (message.contains("Sincronismo cancelado")) return false
+        if (message.contains("HTTP 429") || message.contains("too_many_requests")) return false
+        if (message.contains("HTTP 404") || message.contains("itemNotFound", ignoreCase = true)) return false
+        return true
+    }
+
+    internal fun errorDetail(error: Throwable): String {
+        val trace = StringWriter()
+        error.printStackTrace(PrintWriter(trace))
+        val http = generateSequence(error) { it.cause }
+            .filterIsInstance<retrofit2.HttpException>()
+            .firstOrNull()
+        val body = http?.response()?.errorBody()?.let { body ->
+            runCatching { body.string() }.getOrNull()
+        }.orEmpty()
+        return buildString {
+            if (http != null) {
+                append("HTTP ")
+                append(http.code())
+                append('\n')
+            }
+            if (body.isNotBlank()) {
+                append(body.take(4_000))
+                append("\n\n")
+            }
+            append(trace)
+        }
+    }
+
+    internal fun buildErrorReport(
+        versionName: String,
+        versionCode: Int,
+        where: String,
+        summary: String,
+        detail: String,
+        breadcrumbs: List<String>,
+    ): String = buildString {
+        append("OneGallery Sync ")
+        append(versionName)
+        append(" (")
+        append(versionCode)
+        append(")\n")
+        append("onde: ")
+        append(where)
+        append('\n')
+        append("quando: ")
+        append(System.currentTimeMillis())
+        append("\n\n")
+        append("rastro:\n")
+        if (breadcrumbs.isEmpty()) {
+            append("(vazio)\n")
+        } else {
+            breadcrumbs.forEach { line ->
+                append(line)
+                append('\n')
+            }
+        }
+        append("\nerro:\n")
+        append(summary)
+        append("\n\n")
+        append(detail)
     }
 
     fun mark(message: String) {
@@ -108,6 +214,13 @@ object DebugCrashLog {
         writeAtomic(File(filesDir, FILE_NAME), text)
         val historyFile = File(historyDir(filesDir), currentHistoryName(filesDir))
         writeAtomic(historyFile, text)
+        trimHistory(filesDir)
+    }
+
+    internal fun appendHistory(filesDir: File, report: String) {
+        val text = report.take(MAX_REPORT_CHARS)
+        val name = "error-${System.currentTimeMillis()}-${System.nanoTime()}.txt"
+        writeAtomic(File(historyDir(filesDir), name), text)
         trimHistory(filesDir)
     }
 

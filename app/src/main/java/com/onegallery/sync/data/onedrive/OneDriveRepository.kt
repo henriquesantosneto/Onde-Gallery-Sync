@@ -983,8 +983,14 @@ class OneDriveRepository(
         bearerAuth: String,
         onProgress: ((bytesCompleted: Long, totalBytes: Long?) -> Unit)?,
     ): Boolean {
+        var lastFailCode = 0
+        var lastFailBody = ""
         fun saveFromResponse(response: okhttp3.Response): Boolean {
-            if (!response.isSuccessful) return false
+            if (!response.isSuccessful) {
+                lastFailCode = response.code
+                lastFailBody = response.body?.string().orEmpty()
+                return false
+            }
             val body = response.body ?: return false
             val totalHint = body.contentLength()
             body.byteStream().use { input ->
@@ -1010,8 +1016,20 @@ class OneDriveRepository(
                 builder.header("Authorization", bearerAuth)
             }
             inFlightCalls.execute(graphHttpClient, builder.build()).use(::saveFromResponse)
-        }.getOrDefault(false)
-        return attempt(useAuth = false) || attempt(useAuth = true)
+        }.getOrElse { error ->
+            lastFailBody = error.message.orEmpty()
+            false
+        }
+        val saved = attempt(useAuth = false) || attempt(useAuth = true)
+        if (!saved && lastFailCode != 404 && lastFailCode != 429) {
+            val summary = if (lastFailCode != 0) "HTTP $lastFailCode" else lastFailBody.ifBlank { "Download falhou" }
+            com.onegallery.sync.debug.DebugCrashLog.record(
+                "OneDrive download",
+                summary,
+                lastFailBody,
+            )
+        }
+        return saved
     }
 
     /**
@@ -1386,6 +1404,7 @@ class OneDriveRepository(
             throw cancelled
         } catch (error: Throwable) {
             error.rethrowIfSyncCanceledHttp()
+            com.onegallery.sync.debug.DebugCrashLog.record("OneDrive", error)
             Result.failure(GraphRateLimit.friendlyError(error))
         }
     }

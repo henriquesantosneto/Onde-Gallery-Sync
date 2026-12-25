@@ -1134,7 +1134,10 @@ class SyncCoordinator(
                         operationProgressPercent = null,
                         lastMessage = when {
                             cancelled -> cancellationResultMessage()
-                            else -> error.message ?: "Falha na manutenção do índice."
+                            else -> {
+                                com.onegallery.sync.debug.DebugCrashLog.record("índice", error)
+                                error.message ?: "Falha na manutenção do índice."
+                            }
                         },
                     )
                     if (cancelled && !userCancelled && shouldResumeWorkAfterInterrupt()) {
@@ -1220,7 +1223,10 @@ class SyncCoordinator(
                                 operationProgressPercent = null,
                                 lastMessage = when {
                                     cancelled -> cancellationResultMessage()
-                                    else -> error.message ?: "Não foi possível zerar o índice."
+                                    else -> {
+                                        com.onegallery.sync.debug.DebugCrashLog.record("zerar índice", error)
+                                        error.message ?: "Não foi possível zerar o índice."
+                                    }
                                 },
                             )
                         }
@@ -2219,7 +2225,10 @@ class SyncCoordinator(
                     lastMessage = if (cancelled) {
                         autoSyncPausedMessage("Indexação cancelada.")
                     } else {
-                        error.message ?: "Falha ao indexar mídia local."
+                        run {
+                            com.onegallery.sync.debug.DebugCrashLog.record("indexação local", error)
+                            error.message ?: "Falha ao indexar mídia local."
+                        }
                     },
                 )
                 if (cancelled && !userCancelled) {
@@ -3219,7 +3228,10 @@ class SyncCoordinator(
                                 deferCloudRateLimitUntilInterval()
                                 rateLimitWaitMessage()
                             }
-                            else -> error.message ?: "Erro na sincronização."
+                            else -> {
+                                com.onegallery.sync.debug.DebugCrashLog.record("sincronismo", error)
+                                error.message ?: "Erro na sincronização."
+                            }
                         },
                     )
                     if (cancelled && !userCancelled) {
@@ -3309,7 +3321,10 @@ class SyncCoordinator(
                         lastMessage = if (cancelled) {
                             cancellationResultMessage()
                         } else {
-                            error.message ?: "Erro ao indexar GPS."
+                            run {
+                                com.onegallery.sync.debug.DebugCrashLog.record("GPS", error)
+                                error.message ?: "Erro ao indexar GPS."
+                            }
                         },
                     )
                     if (cancelled && !userCancelled && shouldResumeWorkAfterInterrupt()) {
@@ -3384,7 +3399,10 @@ class SyncCoordinator(
                         lastMessage = if (cancelled) {
                             cancellationResultMessage()
                         } else {
-                            error.message ?: "Erro na checagem da galeria."
+                            run {
+                                com.onegallery.sync.debug.DebugCrashLog.record("checagem", error)
+                                error.message ?: "Erro na checagem da galeria."
+                            }
                         },
                     )
                     if (cancelled && !userCancelled && shouldResumeWorkAfterInterrupt()) {
@@ -4632,6 +4650,10 @@ class SyncCoordinator(
                             )
                         else -> {
                             propagateCancellation(error)
+                            com.onegallery.sync.debug.DebugCrashLog.record(
+                                "envio ${row.displayName}",
+                                error,
+                            )
                             syncMetadataDao.upsert(
                                 prepared.copy(cloudState = CloudSyncState.ERROR, lastError = error.message),
                             )

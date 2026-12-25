@@ -112,7 +112,14 @@ class GraphResumableTransfer(
                             nextStart = 0L
                         }
                         429 -> throw IOException(GraphRateLimit.MESSAGE)
-                        else -> throw IOException("Upload falhou: HTTP ${response.code} ${response.message}")
+                        else -> {
+                            com.onegallery.sync.debug.DebugCrashLog.record(
+                                "OneDrive upload",
+                                "HTTP ${response.code}",
+                                body,
+                            )
+                            throw IOException("Upload falhou: HTTP ${response.code} ${response.message}")
+                        }
                     }
                 }
             }
@@ -140,6 +147,14 @@ class GraphResumableTransfer(
             .build()
         inFlightCalls.execute(httpClient, request).use { response ->
             if (!response.isSuccessful && response.code != 206) {
+                val detail = response.body?.string().orEmpty()
+                if (response.code != 429 && response.code != 404) {
+                    com.onegallery.sync.debug.DebugCrashLog.record(
+                        "OneDrive download",
+                        "HTTP ${response.code}",
+                        detail,
+                    )
+                }
                 throw IOException(
                     if (response.code == 429) GraphRateLimit.MESSAGE
                     else "Download parcial falhou: HTTP ${response.code} ${response.message}",
@@ -205,6 +220,14 @@ class GraphResumableTransfer(
             val httpResponse = inFlightCalls.execute(httpClient, requestBuilder.get().build())
             httpResponse.use { response ->
                 if (!response.isSuccessful && response.code != 206) {
+                    val detail = response.body?.string().orEmpty()
+                    if (response.code != 429 && response.code != 404) {
+                        com.onegallery.sync.debug.DebugCrashLog.record(
+                            "OneDrive download",
+                            "HTTP ${response.code}",
+                            detail,
+                        )
+                    }
                     throw IOException(
                         if (response.code == 429) GraphRateLimit.MESSAGE
                         else "Download falhou: HTTP ${response.code} ${response.message}",
@@ -280,7 +303,17 @@ class GraphResumableTransfer(
     private fun queryNextByteOffset(uploadUrl: String): Long {
         val response = inFlightCalls.execute(httpClient, Request.Builder().url(uploadUrl).get().build())
         response.use { httpResponse ->
-            if (!httpResponse.isSuccessful) return 0L
+            if (!httpResponse.isSuccessful) {
+                val detail = httpResponse.body?.string().orEmpty()
+                if (httpResponse.code != 429 && httpResponse.code != 404) {
+                    com.onegallery.sync.debug.DebugCrashLog.record(
+                        "OneDrive upload",
+                        "HTTP ${httpResponse.code}",
+                        detail,
+                    )
+                }
+                return 0L
+            }
             return parseNextStart(httpResponse.body?.string().orEmpty(), 0L)
         }
     }

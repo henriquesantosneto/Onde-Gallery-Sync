@@ -51,7 +51,7 @@ fun DebugCrashHistoryScreen(
         val id = openId.orEmpty()
         DebugCrashScreen(
             report = openReport,
-            title = "Erro ao fechar",
+            title = "Erro",
             continueLabel = "Voltar",
             explanation = "Este texto ficou salvo. Pode copiar, voltar para a lista ou apagar.",
             onContinue = { openId = null },
@@ -92,7 +92,7 @@ fun DebugCrashHistoryScreen(
         contentWindowInsets = ZeroScaffoldContentInsets,
         topBar = {
             TopAppBar(
-                title = { Text("Erros ao fechar") },
+                title = { Text("Erros") },
                 navigationIcon = {
                     IconButton(onClick = onClose) {
                         Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = "Voltar")
@@ -118,8 +118,8 @@ fun DebugCrashHistoryScreen(
             ) {
                 Text("Nenhum erro gravado.", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Se o app fechar sozinho, o texto aparece aqui e também na próxima abertura. " +
-                        "Queda nativa de vídeo ou memória pode fechar sem deixar texto.",
+                    "Fechamentos e outras falhas do app ficam aqui, com o código e o texto da nuvem. " +
+                        "Um fechamento também aparece na próxima abertura.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

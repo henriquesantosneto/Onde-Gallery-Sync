@@ -154,6 +154,11 @@ class DropboxAuthManager(
         http.newCall(request).execute().use { response ->
             val text = response.body?.string().orEmpty()
             if (!response.isSuccessful) {
+                com.onegallery.sync.debug.DebugCrashLog.record(
+                    "Dropbox",
+                    "HTTP ${response.code}",
+                    text,
+                )
                 error(text.ifBlank { "Dropbox recusou a entrada (${response.code})." })
             }
             return JSONObject(text)

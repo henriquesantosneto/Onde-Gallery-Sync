@@ -758,6 +758,13 @@ class DropboxRepository(
 
     private fun apiError(code: Int, text: String): DropboxApiException {
         val parsed = DropboxApiError.parse(code, text)
+        if (!parsed.rateLimited && code != 404) {
+            com.onegallery.sync.debug.DebugCrashLog.record(
+                "Dropbox",
+                parsed.userMessage,
+                "HTTP $code\n$text",
+            )
+        }
         return DropboxApiException(
             message = parsed.userMessage,
             resetCursor = text.contains("reset"),

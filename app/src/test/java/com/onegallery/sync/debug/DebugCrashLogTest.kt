@@ -1,6 +1,7 @@
 package com.onegallery.sync.debug
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -75,6 +76,25 @@ class DebugCrashLogTest {
         DebugCrashLog.clearHistory(dir)
         assertTrue(DebugCrashLog.history(dir).isEmpty())
         assertNull(DebugCrashLog.read(dir))
+        dir.deleteRecursively()
+    }
+
+    @Test
+    fun softwareErrorGoesToHistoryWithoutTheReopenWarning() {
+        val dir = tempDir()
+        DebugCrashLog.appendHistory(dir, DebugCrashLog.buildErrorReport(
+            versionName = "0.8.631",
+            versionCode = 658,
+            where = "OneDrive",
+            summary = "HTTP 403",
+            detail = "Forbidden: access denied",
+            breadcrumbs = emptyList(),
+        ))
+        assertNull(DebugCrashLog.read(dir))
+        val entry = DebugCrashLog.history(dir).single()
+        assertEquals("HTTP 403", entry.summary)
+        assertTrue(DebugCrashLog.readHistory(dir, entry.id).orEmpty().contains("access denied"))
+        assertFalse(DebugCrashLog.shouldKeepError(kotlinx.coroutines.CancellationException("Sincronismo cancelado")))
         dir.deleteRecursively()
     }
 

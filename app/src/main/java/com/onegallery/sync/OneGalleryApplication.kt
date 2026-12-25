@@ -114,6 +114,7 @@ class OneGalleryApplication : Application() {
 
     private val applicationCoroutineExceptionHandler = CoroutineExceptionHandler { _, error ->
         Log.e("OneGallerySync", "Erro em segundo plano (app continua)", error)
+        com.onegallery.sync.debug.DebugCrashLog.record("segundo plano", error)
     }
 
     val applicationScope = CoroutineScope(

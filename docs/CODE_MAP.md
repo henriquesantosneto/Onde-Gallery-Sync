@@ -118,7 +118,7 @@ Ver [MULTICLOUD.md](MULTICLOUD.md) e [DROPBOX_INTEGRATION.md](DROPBOX_INTEGRATIO
 |------------------|---------|
 | Aba Sync | `ui/sync/SyncStatusScreen.kt` |
 | Ajustes | `ui/settings/SettingsScreen.kt` |
-| Erro ao fechar e histórico | `debug/DebugCrashLog.kt`, `ui/debug/DebugCrashScreen.kt`, `ui/debug/DebugCrashHistoryScreen.kt` |
+| Erros e histórico | `debug/DebugCrashLog.kt`, `ui/debug/DebugCrashScreen.kt`, `ui/debug/DebugCrashHistoryScreen.kt` |
 | Álbuns grid | `ui/albums/AlbumsScreen.kt` |
 | Welcome | `ui/welcome/WelcomeScreen.kt` |
 | Escolha da nuvem | `ui/cloud/CloudConnectionScreen.kt` |
