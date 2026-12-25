@@ -6,6 +6,8 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
 import com.onegallery.sync.OneGalleryApplication
@@ -40,11 +42,18 @@ class SyncForegroundService : Service() {
     override fun onCreate() {
         super.onCreate()
         liveService = this
+        // startForeground antes de ler o coordinator. Zerar o índice ocupa o processo
+        // e o Android fecha o app se esta chamada atrasar.
+        promoteNow()
         promote(syncNotificationMessage(null))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        promoteNow()
         promote(syncNotificationMessage(intent?.getStringExtra(EXTRA_MESSAGE)))
+        if (!foregroundReady.get()) {
+            promoteNow()
+        }
         if (!foregroundReady.get()) {
             return START_NOT_STICKY
         }
@@ -161,14 +170,19 @@ class SyncForegroundService : Service() {
         return app.syncCoordinator.syncNotificationIndeterminate()
     }
 
-    private fun promote(message: String) {
+    /** Notificação fixa, sem consultar o sync. Cumpre o prazo do startForegroundService. */
+    private fun promoteNow() {
         SyncForegroundNotifications.ensureChannel(this)
-        val immediate = message.ifBlank { getString(R.string.sync_notification_message) }
-        if (!postForeground(immediate, percent = null, indeterminate = true)) {
-            foregroundReady.set(false)
-            return
+        val immediate = getString(R.string.sync_notification_message)
+        if (postForeground(immediate, percent = null, indeterminate = true)) {
+            foregroundReady.set(true)
+            foregroundGate.open()
         }
-        foregroundReady.set(true)
+    }
+
+    private fun promote(message: String) {
+        if (!foregroundReady.get()) promoteNow()
+        if (!foregroundReady.get()) return
         val live = syncNotificationMessage(message)
         postForeground(live, currentSyncPercent(), currentSyncIndeterminate())
     }
@@ -220,6 +234,8 @@ class SyncForegroundService : Service() {
 
     companion object {
         private const val TAG = "SyncForegroundService"
+        /** Espera máxima, fora da thread principal, pelo startForeground depois do start. */
+        internal const val FOREGROUND_READY_WAIT_MS = 4_000L
         private const val EXTRA_MESSAGE = "message"
         private const val EXTRA_GENERATION = "generation"
         private const val ACTION_STOP = "com.onegallery.sync.sync.STOP_FOREGROUND"
@@ -229,6 +245,7 @@ class SyncForegroundService : Service() {
         private val generation = AtomicInteger(0)
         private val stopAtGeneration = AtomicInteger(0)
         private val foregroundReady = AtomicBoolean(false)
+        private val foregroundGate = ForegroundReadyGate()
         @Volatile
         private var liveService: SyncForegroundService? = null
         @Volatile
@@ -258,6 +275,7 @@ class SyncForegroundService : Service() {
             }
             return try {
                 ContextCompat.startForegroundService(context, intent)
+                awaitForegroundReadyOffMain()
                 true
             } catch (error: RuntimeException) {
                 Log.w(TAG, "serviço de sync recusado", error)
@@ -310,8 +328,27 @@ class SyncForegroundService : Service() {
             }
             try {
                 ContextCompat.startForegroundService(context, intent)
+                awaitForegroundReadyOffMain()
             } catch (error: RuntimeException) {
                 Log.w(TAG, "startForegroundService recusado", error)
+            }
+        }
+
+        /**
+         * Fora da thread principal, espera o startForeground antes do trabalho pesado.
+         * Zerar o índice começa nessa thread e em seguida limpa a galeria. Sem esta espera
+         * a thread principal pode ficar ocupada e o serviço não promove a tempo.
+         * Na thread principal não espera: o onCreate precisa dela para chamar startForeground.
+         */
+        private fun awaitForegroundReadyOffMain() {
+            if (Looper.myLooper() == Looper.getMainLooper()) return
+            if (foregroundReady.get()) return
+            foregroundGate.close()
+            val deadline = SystemClock.uptimeMillis() + FOREGROUND_READY_WAIT_MS
+            while (!foregroundReady.get() && SystemClock.uptimeMillis() < deadline) {
+                val remaining = deadline - SystemClock.uptimeMillis()
+                if (remaining <= 0L) break
+                foregroundGate.await(remaining)
             }
         }
 
@@ -383,6 +420,7 @@ class SyncForegroundService : Service() {
             generation.set(0)
             stopAtGeneration.set(0)
             foregroundReady.set(false)
+            foregroundGate.open()
             processSyncJob = null
         }
     }
@@ -447,6 +485,30 @@ internal fun shouldReuseRunningForegroundService(
     latestGeneration: Int,
     stopAtGeneration: Int,
 ): Boolean = foregroundReady && latestGeneration > stopAtGeneration
+
+/** Portão para a thread que pediu o serviço seguir só depois do startForeground. */
+internal class ForegroundReadyGate {
+    private val lock = Object()
+    @Volatile
+    private var open = false
+
+    fun close() {
+        synchronized(lock) { open = false }
+    }
+
+    fun open() {
+        synchronized(lock) {
+            open = true
+            lock.notifyAll()
+        }
+    }
+
+    fun await(timeoutMs: Long) {
+        synchronized(lock) {
+            if (!open) lock.wait(timeoutMs)
+        }
+    }
+}
 
 /**
  * A geração nova (um enter que chegou depois) mantém o serviço.

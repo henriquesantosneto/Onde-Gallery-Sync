@@ -22,8 +22,20 @@ import com.onegallery.sync.sync.CloudSyncState
 import com.onegallery.sync.ui.theme.OneDriveBlue
 import android.content.Context
 
-fun cloudBadgeState(item: GalleryDisplayItem, context: Context? = null): CloudSyncState {
-    if (context != null && item.hasViewableLocalOriginal(context)) {
+fun cloudBadgeState(
+    item: GalleryDisplayItem,
+    context: Context? = null,
+    deviceLibraryOnly: Boolean = false,
+): CloudSyncState {
+    if (deviceLibraryOnly && itemIsOnDevice(item)) {
+        return CloudSyncState.LOCAL_ONLY
+    }
+    if (item.cloudState == CloudSyncState.LOCAL_ONLY ||
+        item.cloudState == CloudSyncState.PENDING_UPLOAD
+    ) {
+        return CloudSyncState.LOCAL_ONLY
+    }
+    if (context != null && item.hasViewableLocalOriginal(context) && item.oneDriveItemId != null) {
         return CloudSyncState.SYNCED
     }
     if (item.localReleasedForSpace && item.localUri == null && item.oneDriveItemId != null) {
@@ -32,11 +44,33 @@ fun cloudBadgeState(item: GalleryDisplayItem, context: Context? = null): CloudSy
     return item.cloudState
 }
 
+/** Galeria só no aparelho: o ícone da grade é o celular, mesmo se o índice ainda guarda o id da nuvem. */
+fun galleryDeviceLibraryOnly(context: Context): Boolean {
+    val app = context.applicationContext as? com.onegallery.sync.OneGalleryApplication
+    return app?.syncPreferencesOrNull()?.syncMode == com.onegallery.sync.sync.SyncMode.LOCAL_ONLY
+}
+
+private fun itemIsOnDevice(item: GalleryDisplayItem): Boolean {
+    if (item.localReleasedForSpace) return false
+    return item.localUri != null || item.cachedOriginal != null || item.localMediaId != null
+}
+
 /**
  * Ícone da grade. Usa só o item já montado — a rolagem não consulta o MediaStore.
  * O detalhe continua em [galleryCloudOverlayState].
+ * [deviceLibraryOnly] é a galeria só no aparelho: foto no celular mostra o ícone do aparelho.
  */
-fun galleryGridCloudBadge(item: GalleryDisplayItem): CloudSyncState? {
+fun galleryGridCloudBadge(
+    item: GalleryDisplayItem,
+    deviceLibraryOnly: Boolean = false,
+): CloudSyncState? {
+    if (deviceLibraryOnly && itemIsOnDevice(item)) return CloudSyncState.LOCAL_ONLY
+    if ((item.cloudState == CloudSyncState.LOCAL_ONLY ||
+            item.cloudState == CloudSyncState.PENDING_UPLOAD) &&
+        itemIsOnDevice(item)
+    ) {
+        return CloudSyncState.LOCAL_ONLY
+    }
     if (item.oneDriveItemId != null) {
         val onDevice = item.localUri != null || item.cachedOriginal != null
         if (!onDevice && item.localReleasedForSpace) return CloudSyncState.CLOUD_ONLY
@@ -71,12 +105,24 @@ fun mergeGalleryGridBadge(
     instant: CloudSyncState?,
     precise: CloudSyncState?,
 ): CloudSyncState? {
+    if (instant == CloudSyncState.LOCAL_ONLY) return CloudSyncState.LOCAL_ONLY
     if (instant == CloudSyncState.SYNCED) return CloudSyncState.SYNCED
     return precise ?: instant
 }
 
 /** Ícone no canto da grade / detalhe: celular (só local), nuvem ou nuvem com ✓. */
-fun galleryCloudOverlayState(item: GalleryDisplayItem, context: Context): CloudSyncState? {
+fun galleryCloudOverlayState(
+    item: GalleryDisplayItem,
+    context: Context,
+    deviceLibraryOnly: Boolean = false,
+): CloudSyncState? {
+    if (deviceLibraryOnly && itemIsOnDevice(item)) return CloudSyncState.LOCAL_ONLY
+    if ((item.cloudState == CloudSyncState.LOCAL_ONLY ||
+            item.cloudState == CloudSyncState.PENDING_UPLOAD) &&
+        item.hasViewableLocalOriginal(context)
+    ) {
+        return CloudSyncState.LOCAL_ONLY
+    }
     if (item.oneDriveItemId != null) {
         if (item.hasViewableLocalOriginal(context)) {
             return CloudSyncState.SYNCED
@@ -94,9 +140,10 @@ fun detailCloudBadgeState(
     item: GalleryDisplayItem,
     recalling: Boolean,
     context: Context,
+    deviceLibraryOnly: Boolean = galleryDeviceLibraryOnly(context),
 ): CloudSyncState? {
     if (recalling) return CloudSyncState.CLOUD_ONLY
-    return galleryCloudOverlayState(item, context)
+    return galleryCloudOverlayState(item, context, deviceLibraryOnly)
         ?: if (item.isDeviceOnlyBadge(context)) CloudSyncState.LOCAL_ONLY else null
 }
 

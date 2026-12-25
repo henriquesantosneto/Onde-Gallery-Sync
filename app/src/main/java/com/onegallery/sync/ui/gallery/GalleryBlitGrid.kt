@@ -1122,8 +1122,12 @@ internal class GalleryBlitGridView(
     }
 
     private fun badgeForDraw(item: GalleryDisplayItem): CloudSyncState? {
-        val instant = galleryGridCloudBadge(item)
-        if (item.canonicalPath !in badgeReady) return instant
+        val deviceOnly = galleryDeviceLibraryOnly(context)
+        val instant = galleryGridCloudBadge(item, deviceOnly)
+        val signature = badgeSignatureOf(item, deviceOnly)
+        if (item.canonicalPath !in badgeReady || badgeSignature[item.canonicalPath] != signature) {
+            return instant
+        }
         return mergeGalleryGridBadge(instant, badgeState[item.canonicalPath])
     }
 
@@ -1140,7 +1144,7 @@ internal class GalleryBlitGridView(
         val signatures = ArrayList<String>()
         for (index in from..to) {
             val item = (entries.getOrNull(slots[index].entryIndex) as? GalleryGridEntry.Photo)?.item ?: continue
-            val signature = badgeSignatureOf(item)
+            val signature = badgeSignatureOf(item, galleryDeviceLibraryOnly(context))
             if (badgeReady.contains(item.canonicalPath) && badgeSignature[item.canonicalPath] == signature) {
                 continue
             }
@@ -1153,13 +1157,14 @@ internal class GalleryBlitGridView(
             for (index in jobs.indices) {
                 if (generation != badgeGeneration || GalleryGridScrollGate.isUserScrollingGrid) return@badgeResolve
                 val item = jobs[index]
+                val deviceOnly = galleryDeviceLibraryOnly(context)
                 val state = try {
                     mergeGalleryGridBadge(
-                        galleryGridCloudBadge(item),
-                        galleryCloudOverlayState(item, context),
+                        galleryGridCloudBadge(item, deviceOnly),
+                        galleryCloudOverlayState(item, context, deviceOnly),
                     )
                 } catch (_: Exception) {
-                    galleryGridCloudBadge(item)
+                    galleryGridCloudBadge(item, deviceOnly)
                 }
                 resolved.add(Triple(item.canonicalPath, signatures[index], state))
             }
@@ -1810,13 +1815,14 @@ private fun drawBadgePath(canvas: Canvas, path: VectorPath, paint: Paint) {
     paint.color = base
 }
 
-private fun badgeSignatureOf(item: GalleryDisplayItem): String {
+private fun badgeSignatureOf(item: GalleryDisplayItem, deviceLibraryOnly: Boolean): String {
     return item.cloudState.ordinal.toString() + '|' +
         item.oneDriveItemId + '|' +
         item.localUri + '|' +
         item.localMediaId + '|' +
         item.localReleasedForSpace + '|' +
-        item.cachedOriginal?.path
+        item.cachedOriginal?.path + '|' +
+        deviceLibraryOnly
 }
 
 private class BlitScrollBridge {

@@ -61,6 +61,29 @@ class GalleryGridFrameTest {
     }
 
     @Test
+    fun localOnlyGalleryShowsThePhoneEvenWhenTheIndexStillHasACloudId() {
+        val stillLinked = photo("a.jpg", null).copy(
+            oneDriveItemId = "remote",
+            cloudState = CloudSyncState.SYNCED,
+            localMediaId = 7L,
+        )
+        assertEquals(
+            CloudSyncState.LOCAL_ONLY,
+            galleryGridCloudBadge(stillLinked, deviceLibraryOnly = true),
+        )
+        assertEquals(
+            CloudSyncState.LOCAL_ONLY,
+            mergeGalleryGridBadge(CloudSyncState.LOCAL_ONLY, CloudSyncState.SYNCED),
+        )
+        val phoneOnly = photo("b.jpg", null).copy(
+            oneDriveItemId = "stale",
+            cloudState = CloudSyncState.LOCAL_ONLY,
+            localMediaId = 3L,
+        )
+        assertEquals(CloudSyncState.LOCAL_ONLY, galleryGridCloudBadge(phoneOnly))
+    }
+
+    @Test
     fun recalledOriginalTurnsTheAlbumGridBadgeToSynced() {
         val cloud = photo("a.jpg", null).copy(
             oneDriveItemId = "remote",

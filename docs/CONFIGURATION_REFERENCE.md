@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.649**, `versionCode` **676**.
+Em `app/build.gradle.kts`: `versionName` **0.8.650**, `versionCode` **677**.
 
 ## SyncCoordinator
 
@@ -30,6 +30,7 @@ Em `app/build.gradle.kts`: `versionName` **0.8.649**, `versionCode` **676**.
 | `ALBUM_COVER_REVISION_COALESCE_MS` | 280 | Agrupar revisões de capa |
 | `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` | 280 | Throttle das barras de transferência |
 | `NOTIFICATION_STATUS_MIN_INTERVAL_MS` | 400 | Intervalo mínimo para atualizar o texto da notificação quando muda a operação |
+| `SyncForegroundService.FOREGROUND_READY_WAIT_MS` | 4 000 | Fora da thread principal, o pedido do serviço espera o `startForeground` antes de zerar o índice ou seguir o trabalho pesado |
 | `RUN_QUEUE_UI_COALESCE_MS` | 250 | Janela fixa para tirar da fila os itens já concluídos. Um item seguinte não reinicia a espera |
 | `PARALLEL_UPLOADS` | 5 | Teto de envios. Na tela da fila, ou com o app minimizado e o celular folgado, sobe para 16. O ritmo do celular pode baixar |
 | `UPLOAD_SINGLE_FILE_TIMEOUT_MS` | 45 min | Tempo máximo de um envio |

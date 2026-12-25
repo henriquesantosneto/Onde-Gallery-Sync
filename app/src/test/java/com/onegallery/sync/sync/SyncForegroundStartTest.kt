@@ -201,6 +201,14 @@ class SyncForegroundStartTest {
     }
 
     @Test
+    fun foregroundGate_opensWhenTheServicePromotes() {
+        val gate = ForegroundReadyGate()
+        gate.close()
+        gate.open()
+        gate.await(50)
+    }
+
+    @Test
     fun currentStop_shutsDown() {
         assertTrue(
             shouldShutdownForegroundService(

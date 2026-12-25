@@ -93,4 +93,19 @@ class GalleryCloudOverlayStateTest {
         )
         assertEquals(CloudSyncState.LOCAL_ONLY, state)
     }
+
+    @Test
+    fun localOnlyGallery_showsPhoneEvenWithCloudId() {
+        val file = File(context.cacheDir, "device.jpg").apply { writeBytes(byteArrayOf(1)) }
+        val state = galleryCloudOverlayState(
+            item(
+                CloudSyncState.SYNCED,
+                oneDriveItemId = "abc",
+                cachedOriginal = file,
+            ),
+            context,
+            deviceLibraryOnly = true,
+        )
+        assertEquals(CloudSyncState.LOCAL_ONLY, state)
+    }
 }
