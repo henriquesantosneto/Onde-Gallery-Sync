@@ -12,8 +12,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
- * Quantas miniaturas geram ao mesmo tempo.
+ * Quantos itens do sync em massa andam ao mesmo tempo.
  * Celular em repouso usa mais. Enquanto a pessoa usa o aparelho, usa menos.
+ * Cada etapa ainda respeita o próprio teto.
  */
 object ThumbnailPace {
     const val RESTING = 8

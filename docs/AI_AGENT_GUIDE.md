@@ -34,7 +34,7 @@ Graph / Dropbox / SAF ├──► SyncCoordinator ──► sync_metadata (Room
 - Disparar `runBidirectionalSync` em **dois lugares** no cold start (ex.: `OneGalleryApp` + `GalleryViewModel.init`).
 - Reagir ao MediaStore **durante** sync sem supressão (`MEDIA_LIBRARY_SUPPRESS_DURING_SYNC_MS`).
 - Reagir ao MediaStore logo após **liberação de espaço local** sem janela de supressão.
-- Atualizar `galleryMetadata` na UI **sem debounce** (450 ms) em mass upsert.
+- Atualizar `galleryMetadata` na UI **sem debounce** (450 ms) em mass upsert. A grade relê o índice quando muda a quantidade, o estado da nuvem, a data ou o GPS.
 - Coletar `galleryMetadata` como fluxo frio: cada coletor releria o índice inteiro e a abertura ficaria na bolinha. O coordinator compartilha uma leitura só.
 
 **Fazer:**
@@ -87,7 +87,7 @@ Arquivo: `SyncCoordinator` — `activeSyncItemsBacking`, `scheduleActiveItemsPub
 
 Throttle progresso: `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` (280 ms).
 
-Paralelismo das miniaturas é automático (`ThumbnailPace`): **8** com a tela apagada, **4** com o app aberto e parado, **3** com outro app na frente, **2** enquanto a pessoa usa, e **1** na rolagem ou com a foto aberta.
+O ritmo do sync em massa é automático (`ThumbnailPace`): miniaturas, envio, GPS e itens só na nuvem. **8** com a tela apagada, **4** com o app aberto e parado, **3** com outro app na frente, **2** enquanto a pessoa usa, e **1** na rolagem ou com a foto aberta. Cada etapa respeita o próprio teto.
 
 A grade lê a miniatura já salva durante a rolagem e desenha assim que ela entra na memória. A sessão fica em dois terços do large heap, até 384 MB, com 160 MB reservados para o resto do app. O cache não come essa reserva. O índice da galeria e a fila de miniaturas são lidos em páginas.
 

@@ -45,6 +45,32 @@ interface SyncMetadataDao {
     @Query("SELECT COUNT(*) FROM sync_metadata")
     fun observeMetadataCount(): Flow<Int>
 
+    /**
+     * Muda quando a grade precisa reler o índice: quantidade, nuvem, estado,
+     * cópia liberada, data de captura ou GPS. Miniatura sozinha não muda isto.
+     */
+    @Query(
+        """
+        SELECT CAST(COUNT(*) AS TEXT) || ':' ||
+            CAST(IFNULL(SUM(CASE WHEN oneDriveItemId IS NOT NULL AND oneDriveItemId != '' THEN 1 ELSE 0 END), 0) AS TEXT) || ':' ||
+            CAST(IFNULL(SUM(CASE cloudState
+                WHEN 'SYNCED' THEN 1
+                WHEN 'LOCAL_ONLY' THEN 3
+                WHEN 'CLOUD_ONLY' THEN 5
+                WHEN 'PENDING_UPLOAD' THEN 7
+                WHEN 'PENDING_DOWNLOAD' THEN 11
+                WHEN 'ERROR' THEN 13
+                WHEN 'CONFLICT' THEN 17
+                ELSE 19
+            END), 0) AS TEXT) || ':' ||
+            CAST(IFNULL(SUM(CASE WHEN localReleasedForSpace THEN 1 ELSE 0 END), 0) AS TEXT) || ':' ||
+            CAST(IFNULL(SUM(IFNULL(capturedAtSeconds, 0)), 0) AS TEXT) || ':' ||
+            CAST(IFNULL(SUM(CASE WHEN latitude IS NOT NULL THEN 1 ELSE 0 END), 0) AS TEXT)
+        FROM sync_metadata
+        """,
+    )
+    fun observeGalleryIndexSignature(): Flow<String>
+
     @Query("SELECT * FROM sync_metadata WHERE localMediaId IS NOT NULL")
     suspend fun getRowsWithLocalCopy(): List<SyncMetadataEntity>
 

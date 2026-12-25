@@ -4,13 +4,13 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.627**, `versionCode` **654**.
+Em `app/build.gradle.kts`: `versionName` **0.8.628**, `versionCode` **655**.
 
 ## SyncCoordinator
 
 | Constante | Valor | Descrição |
 |-----------|-------|-----------|
-| `GALLERY_METADATA_DEBOUNCE_MS` | 450 | Debounce do Flow Room → UI, fora do sync. A releitura do índice só ocorre quando a contagem de linhas muda |
+| `GALLERY_METADATA_DEBOUNCE_MS` | 450 | Debounce do Flow Room → UI, fora do sync. A releitura ocorre quando muda a quantidade, o estado da nuvem, a data de captura ou o GPS |
 | `INDEX_STATS_OPEN_DEFER_MS` | 8 000 | Estatísticas do índice esperam a abertura da galeria |
 | `GALLERY_METADATA_DEBOUNCE_DURING_SYNC_MS` | 4 000 | Debounce da grade nas etapas de nuvem do sync |
 | indexação com miniaturas | 450 | Indexação local, registro só na nuvem, data e GPS do aparelho usam `GALLERY_METADATA_DEBOUNCE_MS` |
@@ -30,13 +30,13 @@ Em `app/build.gradle.kts`: `versionName` **0.8.627**, `versionCode` **654**.
 | `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` | 280 | Throttle das barras de transferência |
 | `NOTIFICATION_STATUS_MIN_INTERVAL_MS` | 400 | Intervalo mínimo para atualizar o texto da notificação quando muda a operação |
 | `RUN_QUEUE_UI_COALESCE_MS` | 250 | Janela fixa para tirar da fila os itens já concluídos. Um item seguinte não reinicia a espera |
-| `PARALLEL_UPLOADS` | 5 | Envios simultâneos |
+| `PARALLEL_UPLOADS` | 5 | Teto de envios. O ritmo do celular pode baixar |
 | `UPLOAD_SINGLE_FILE_TIMEOUT_MS` | 45 min | Tempo máximo de um envio |
 | `PARALLEL_THUMBNAILS` | 8 | Teto. A tela apagada usa 8 |
 | `PARALLEL_THUMBNAILS_FOREGROUND_IDLE` | 6 | Miniaturas com o app aberto, se o modo econômico estiver ativo |
-| `ThumbnailPace` | 8 / 4 / 3 / 2 / 1 | Tela apagada, app parado, outro app, pessoa usando, rolagem ou foto aberta |
-| `PARALLEL_GPS_BACKFILL` | 5 | Leituras de GPS em paralelo |
-| `PARALLEL_CLOUD_ONLY_REGISTER` | 8 | Registro simultâneo de itens só na nuvem |
+| `ThumbnailPace` | 8 / 4 / 3 / 2 / 1 | Ritmo do sync em massa: tela apagada, app parado, outro app, pessoa usando, rolagem ou foto aberta |
+| `PARALLEL_GPS_BACKFILL` | 5 | Teto de leituras de GPS. O ritmo do celular pode baixar |
+| `PARALLEL_CLOUD_ONLY_REGISTER` | 8 | Teto de itens só na nuvem. O ritmo do celular pode baixar |
 | sessão da grade | 2/3 do large heap, até 384 MB, reserva 160 MB | Miniaturas residentes na memória da grade. O cache não come a reserva |
 | `SYNC_METADATA_PAGE_SIZE` | 400 | Página do índice Room na galeria e nas miniaturas |
 | `ROOM_UPSERT_CHUNK` | 64 | Upsert em lote no Room |
@@ -72,7 +72,7 @@ Tolerância de timestamp na reconciliação: **2 s**. As datas do índice ficam 
 | `SYNC_MIN_BATTERY_PERCENT` | 30 | Padrão do limite. Ajustável de 5 a 80 em `pauseSyncBatteryPercent` |
 | `pauseSyncOnLowBattery` | ligado | Desligado, o sync ignora o nível da bateria |
 
-Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `syncMode`, `cloudProvider`, `autoFreeLocalSpaceWhenSynced`, `autoFreeLocalSpaceWhenIdle`. A grade só mostra item com miniatura pronta, a rolagem lê a miniatura já salva, e o app prepara as miniaturas até a galeria ficar pronta. O ritmo das miniaturas sobe com o celular em repouso e baixa enquanto a pessoa usa.
+Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `syncMode`, `cloudProvider`, `autoFreeLocalSpaceWhenSynced`, `autoFreeLocalSpaceWhenIdle`. A grade só mostra item com miniatura pronta, a rolagem lê a miniatura já salva, e o app prepara as miniaturas até a galeria ficar pronta. O ritmo do sync em massa sobe com o celular em repouso e baixa enquanto a pessoa usa.
 
 ## Background
 

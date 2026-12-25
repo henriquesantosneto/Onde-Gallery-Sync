@@ -31,7 +31,7 @@ Caminhos relativos à raiz do repo: `app/src/main/java/com/onegallery/sync/`.
 | Watcher MediaStore | `sync/MediaLibraryChangeWatcher.kt` |
 | Saneamento índice | `sync/SyncIndexMaintenance.kt` |
 | App em foreground | `sync/AppForegroundState.kt` |
-| Ritmo das miniaturas | `sync/ThumbnailPace.kt` |
+| Ritmo do sync em massa | `sync/ThumbnailPace.kt` |
 | Exclusão pending enum | `sync/PendingDeleteTarget.kt` |
 
 ## Background

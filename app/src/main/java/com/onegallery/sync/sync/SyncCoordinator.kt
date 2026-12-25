@@ -62,11 +62,9 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.Executors
 import kotlinx.coroutines.asCoroutineDispatcher
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -457,7 +455,7 @@ class SyncCoordinator(
             // A abertura da galeria lê o mesmo Room. As estatísticas esperam a grade.
             delay(INDEX_STATS_OPEN_DEFER_MS)
             refreshIndexUsageStats()
-            syncMetadataDao.observeMetadataCount()
+            syncMetadataDao.observeGalleryIndexSignature()
                 .distinctUntilChanged()
                 .sample(INDEX_STATS_SAMPLE_MS)
                 .collect { refreshIndexUsageStats() }
@@ -1524,7 +1522,7 @@ class SyncCoordinator(
             }
         }
         if (rowCount > 0) emitFullIndex()
-        syncMetadataDao.observeMetadataCount()
+        syncMetadataDao.observeGalleryIndexSignature()
             .distinctUntilChanged()
             .debounce {
                 when {
@@ -3065,44 +3063,46 @@ class SyncCoordinator(
                                     while (true) {
                                         val next = cloudOnlyFeed.next() ?: break
                                         val (path, remote) = next
-                                        ensureSyncMayContinue()
-                                        coroutineContext.ensureActive()
-                                        if (_state.value.isRunning) {
-                                            upsertActiveSyncItem(
-                                                ActiveSyncItem(
-                                                    canonicalPath = path,
-                                                    displayName = remote.name,
-                                                    operationLabel = "Na nuvem…",
-                                                ),
-                                                force = true,
-                                            )
-                                        }
-                                        try {
-                                            if (completeCloudOnlyItem(path, remote)) {
-                                                cloudOnlyCounted.incrementAndGet()
-                                            }
-                                            scheduleGalleryDisplayRefreshCoalesced()
-                                        } finally {
-                                            cloudOnlyDone.add(path)
-                                            val index = cloudOnlyProcessed.incrementAndGet()
-                                            if (index == 1 ||
-                                                index % 8 == 0 ||
-                                                index == cloudOnlyCandidates
-                                            ) {
-                                                setSyncProgress(
-                                                    SyncProgressPhase.REGISTERING_CLOUD_ONLY,
-                                                    "Indexando arquivos da nuvem…",
-                                                    "$index / $cloudOnlyCandidates na nuvem · " +
-                                                        "${cloudOnlyCounted.get()} já gravados nesta passagem · " +
-                                                        "até $PARALLEL_CLOUD_ONLY_REGISTER em paralelo.",
-                                                    alsoUpdateLastMessage = false,
-                                                    done = index,
-                                                    total = cloudOnlyCandidates,
+                                        ThumbnailPace.withPermit(PARALLEL_CLOUD_ONLY_REGISTER) {
+                                            ensureSyncMayContinue()
+                                            coroutineContext.ensureActive()
+                                            if (_state.value.isRunning) {
+                                                upsertActiveSyncItem(
+                                                    ActiveSyncItem(
+                                                        canonicalPath = path,
+                                                        displayName = remote.name,
+                                                        operationLabel = "Na nuvem…",
+                                                    ),
+                                                    force = true,
                                                 )
                                             }
-                                            removeFromRunQueue(path)
-                                            removeActiveSyncItem(path)
-                                            topUpCloudOnlyQueue()
+                                            try {
+                                                if (completeCloudOnlyItem(path, remote)) {
+                                                    cloudOnlyCounted.incrementAndGet()
+                                                }
+                                                scheduleGalleryDisplayRefreshCoalesced()
+                                            } finally {
+                                                cloudOnlyDone.add(path)
+                                                val index = cloudOnlyProcessed.incrementAndGet()
+                                                if (index == 1 ||
+                                                    index % 8 == 0 ||
+                                                    index == cloudOnlyCandidates
+                                                ) {
+                                                    setSyncProgress(
+                                                        SyncProgressPhase.REGISTERING_CLOUD_ONLY,
+                                                        "Indexando arquivos da nuvem…",
+                                                        "$index / $cloudOnlyCandidates na nuvem · " +
+                                                            "${cloudOnlyCounted.get()} já gravados nesta passagem · " +
+                                                            "até $PARALLEL_CLOUD_ONLY_REGISTER em paralelo.",
+                                                        alsoUpdateLastMessage = false,
+                                                        done = index,
+                                                        total = cloudOnlyCandidates,
+                                                    )
+                                                }
+                                                removeFromRunQueue(path)
+                                                removeActiveSyncItem(path)
+                                                topUpCloudOnlyQueue()
+                                            }
                                         }
                                     }
                                 }
@@ -5568,7 +5568,6 @@ class SyncCoordinator(
 
     private suspend fun runParallelUploads(rows: List<SyncMetadataEntity>): Int {
         if (rows.isEmpty()) return 0
-        val semaphore = Semaphore(PARALLEL_UPLOADS)
         val finished = AtomicInteger(0)
         val total = rows.size
         setSyncProgress(
@@ -5583,7 +5582,7 @@ class SyncCoordinator(
         return supervisorScope {
             rows.map { row ->
                 async {
-                    semaphore.withPermit {
+                    ThumbnailPace.withPermit(PARALLEL_UPLOADS) {
                         val result = uploadLocalRow(row)
                         val done = finished.incrementAndGet()
                         if (done == 1 || done % 8 == 0 || done == total) {
@@ -6522,7 +6521,6 @@ class SyncCoordinator(
         syncPreferences.gpsBackfillCursor = nextCursor
         if (work.isEmpty()) return GpsBackfillBatchOutcome(0, false, 0)
         val candidates = work.size
-        val semaphore = Semaphore(PARALLEL_GPS_BACKFILL)
         val indexedCount = AtomicInteger(0)
         val analyzedCount = AtomicInteger(0)
         var localProbes = 0
@@ -6536,7 +6534,7 @@ class SyncCoordinator(
         supervisorScope {
             work.map { item ->
                 async {
-                    semaphore.withPermit {
+                    ThumbnailPace.withPermit(PARALLEL_GPS_BACKFILL) {
                         try {
                             ensureNotCancelled()
                             coroutineContext.ensureActive()
