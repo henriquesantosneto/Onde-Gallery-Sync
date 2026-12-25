@@ -6,6 +6,7 @@ import android.content.IntentFilter
 import android.os.Build
 import android.os.PowerManager
 import com.onegallery.sync.ui.gallery.GalleryGridScrollGate
+import java.io.File
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.delay
@@ -24,6 +25,10 @@ object ThumbnailPace {
     const val USER_ACTIVE = 2
     const val QUIET = 1
     const val IDLE_AFTER_MS = 8_000L
+    const val LIGHT_CPU_MAX = 40
+    const val BUSY_CPU_MIN = 70
+    const val LIGHT_SAMPLES_NEEDED = 3
+    const val LOAD_SAMPLE_MS = 2_000L
 
     @Volatile
     var appInForeground: Boolean = false
@@ -38,11 +43,20 @@ object ThumbnailPace {
     @Volatile
     var syncQueueScreenVisible: Boolean = false
 
+    /** App minimizado e celular folgado: sobe para o mesmo ritmo da tela da fila. */
+    @Volatile
+    var phoneLightlyUsed: Boolean = false
+
     fun syncScreenBoost(): Boolean =
         syncQueueScreenVisible && appInForeground && screenInteractive
 
+    fun minimizedLightBoost(): Boolean =
+        !appInForeground && screenInteractive && phoneLightlyUsed
+
+    fun highPace(): Boolean = syncScreenBoost() || minimizedLightBoost()
+
     fun stageCap(base: Int): Int =
-        if (syncScreenBoost()) SYNC_SCREEN else base.coerceAtLeast(1)
+        if (highPace()) SYNC_SCREEN else base.coerceAtLeast(1)
 
     private val lock = Any()
     private var active = 0
@@ -54,7 +68,7 @@ object ThumbnailPace {
     }
 
     fun currentSlots(now: Long = nowMs()): Int {
-        if (syncScreenBoost()) return SYNC_SCREEN
+        if (highPace()) return SYNC_SCREEN
         if (GalleryGridScrollGate.shouldUseQuietThumbnailSlot()) return QUIET
         if (!screenInteractive) return RESTING
         val usingNow = now - lastInteractionElapsed < IDLE_AFTER_MS
@@ -120,5 +134,100 @@ object ThumbnailPace {
         } else {
             app.registerReceiver(receiver, filter)
         }
+        startLoadSampler(power)
     }
+
+    private fun startLoadSampler(power: PowerManager?) {
+        if (samplerStarted) return
+        samplerStarted = true
+        Thread({
+            var previous: CpuTimes? = null
+            var lowStreak = 0
+            while (true) {
+                val current = readCpuTimes()
+                val cpu = if (previous != null && current != null) {
+                    cpuUsagePercent(previous, current)
+                } else {
+                    null
+                }
+                if (current != null) previous = current
+                val thermalBusy = thermalBusy(power)
+                val next = nextLightState(phoneLightlyUsed, cpu, thermalBusy, lowStreak, cpuReadable = current != null)
+                phoneLightlyUsed = next.light
+                lowStreak = next.lowStreak
+                try {
+                    Thread.sleep(LOAD_SAMPLE_MS)
+                } catch (_: InterruptedException) {
+                    return@Thread
+                }
+            }
+        }, "OneGalleryPace").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun thermalBusy(power: PowerManager?): Boolean {
+        if (power == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+        return power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
+    }
+
+    private fun readCpuTimes(): CpuTimes? {
+        val line = runCatching { File("/proc/stat").bufferedReader().use { it.readLine() } }.getOrNull()
+            ?: return null
+        return parseProcStat(line)
+    }
+
+    @Volatile
+    private var samplerStarted = false
+}
+
+internal data class CpuTimes(val idle: Long, val total: Long)
+
+internal data class LightSample(val light: Boolean, val lowStreak: Int)
+
+internal fun parseProcStat(line: String): CpuTimes? {
+    val parts = line.trim().split(Regex("\\s+"))
+    if (parts.size < 5 || parts[0] != "cpu") return null
+    val values = parts.drop(1).mapNotNull { it.toLongOrNull() }
+    if (values.size < 4) return null
+    val idle = values[3] + values.getOrElse(4) { 0L }
+    val total = values.sum()
+    if (total <= 0L) return null
+    return CpuTimes(idle = idle, total = total)
+}
+
+internal fun cpuUsagePercent(previous: CpuTimes, current: CpuTimes): Int? {
+    val totalDelta = current.total - previous.total
+    val idleDelta = current.idle - previous.idle
+    if (totalDelta <= 0L) return null
+    val busy = (totalDelta - idleDelta).coerceAtLeast(0L)
+    return ((busy * 100L) / totalDelta).toInt().coerceIn(0, 100)
+}
+
+internal fun nextLightState(
+    currentlyLight: Boolean,
+    cpuPercent: Int?,
+    thermalBusy: Boolean,
+    lowStreak: Int,
+    cpuReadable: Boolean,
+): LightSample {
+    if (thermalBusy) return LightSample(light = false, lowStreak = 0)
+    if (!cpuReadable) {
+        // Sem leitura do processador, o aquecimento já barrado acima libera o reforço.
+        return LightSample(light = true, lowStreak = ThumbnailPace.LIGHT_SAMPLES_NEEDED)
+    }
+    val usage = cpuPercent ?: return LightSample(currentlyLight, lowStreak)
+    if (currentlyLight) {
+        return if (usage >= ThumbnailPace.BUSY_CPU_MIN) {
+            LightSample(light = false, lowStreak = 0)
+        } else {
+            LightSample(light = true, lowStreak = ThumbnailPace.LIGHT_SAMPLES_NEEDED)
+        }
+    }
+    val streak = if (usage <= ThumbnailPace.LIGHT_CPU_MAX) lowStreak + 1 else 0
+    return LightSample(
+        light = streak >= ThumbnailPace.LIGHT_SAMPLES_NEEDED,
+        lowStreak = streak,
+    )
 }

@@ -29,7 +29,7 @@ No sync bidirecional, cada arquivo do aparelho é fechado de uma vez, no passo *
 | Parâmetro | Valor |
 |-----------|--------|
 | Itens por leva | 512 |
-| Paralelismo | automático: **12** na tela da fila, **8** com a tela apagada ou o app minimizado, **4** com o app parado, **2** enquanto a pessoa usa, **1** na rolagem ou com a foto aberta |
+| Paralelismo | automático: **12** na tela da fila, ou com o app minimizado se o celular estiver folgado; **8** com a tela apagada ou o app minimizado, **4** com o app parado, **2** enquanto a pessoa usa, **1** na rolagem ou com a foto aberta |
 | Máx. fotos locais na leva depois do sync | 1.200 |
 | Máx. itens só na nuvem nessa leva | 400 |
 | Continuação em segundo plano | levas de 800, algumas passagens |

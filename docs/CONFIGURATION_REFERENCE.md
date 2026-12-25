@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.634**, `versionCode` **661**.
+Em `app/build.gradle.kts`: `versionName` **0.8.635**, `versionCode` **662**.
 
 ## SyncCoordinator
 
@@ -30,13 +30,13 @@ Em `app/build.gradle.kts`: `versionName` **0.8.634**, `versionCode` **661**.
 | `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` | 280 | Throttle das barras de transferência |
 | `NOTIFICATION_STATUS_MIN_INTERVAL_MS` | 400 | Intervalo mínimo para atualizar o texto da notificação quando muda a operação |
 | `RUN_QUEUE_UI_COALESCE_MS` | 250 | Janela fixa para tirar da fila os itens já concluídos. Um item seguinte não reinicia a espera |
-| `PARALLEL_UPLOADS` | 5 | Teto de envios. Na tela da fila sobe para 12. O ritmo do celular pode baixar |
+| `PARALLEL_UPLOADS` | 5 | Teto de envios. Na tela da fila, ou com o app minimizado e o celular folgado, sobe para 12. O ritmo do celular pode baixar |
 | `UPLOAD_SINGLE_FILE_TIMEOUT_MS` | 45 min | Tempo máximo de um envio |
-| `PARALLEL_THUMBNAILS` | 8 | Teto. A tela apagada e o app minimizado usam 8. A tela da fila usa 12 |
+| `PARALLEL_THUMBNAILS` | 8 | Teto. A tela apagada usa 8. A tela da fila usa 12. O app minimizado usa 8, ou 12 se o celular estiver folgado |
 | `PARALLEL_THUMBNAILS_FOREGROUND_IDLE` | 6 | Miniaturas com o app aberto, se o modo econômico estiver ativo |
-| `ThumbnailPace` | 12 / 8 / 4 / 2 / 1 | Ritmo do sync em massa: tela da fila 12; tela apagada ou app minimizado 8; app parado 4; pessoa usando 2; rolagem ou foto aberta 1 |
-| `PARALLEL_GPS_BACKFILL` | 5 | Teto de leituras de GPS. Na tela da fila sobe para 12. O ritmo do celular pode baixar |
-| `PARALLEL_CLOUD_ONLY_REGISTER` | 8 | Teto de itens só na nuvem. Na tela da fila sobe para 12. O ritmo do celular pode baixar |
+| `ThumbnailPace` | 12 / 8 / 4 / 2 / 1 | Ritmo do sync em massa: tela da fila 12; app minimizado e celular folgado 12; tela apagada ou app minimizado 8; app parado 4; pessoa usando 2; rolagem ou foto aberta 1 |
+| `PARALLEL_GPS_BACKFILL` | 5 | Teto de leituras de GPS. Na tela da fila, ou com o app minimizado e o celular folgado, sobe para 12. O ritmo do celular pode baixar |
+| `PARALLEL_CLOUD_ONLY_REGISTER` | 8 | Teto de itens só na nuvem. Na tela da fila, ou com o app minimizado e o celular folgado, sobe para 12. O ritmo do celular pode baixar |
 | sessão da grade | 2/3 do large heap, até 384 MB, reserva 160 MB | Miniaturas residentes na memória da grade. O cache não come a reserva |
 | `SYNC_METADATA_PAGE_SIZE` | 400 | Página do índice Room na galeria e nas miniaturas |
 | `ROOM_UPSERT_CHUNK` | 64 | Upsert em lote no Room |
@@ -72,7 +72,7 @@ Tolerância de timestamp na reconciliação: **2 s**. As datas do índice ficam 
 | `SYNC_MIN_BATTERY_PERCENT` | 30 | Padrão do limite. Ajustável de 5 a 80 em `pauseSyncBatteryPercent` |
 | `pauseSyncOnLowBattery` | ligado | Desligado, o sync ignora o nível da bateria |
 
-Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `syncMode`, `cloudProvider`, `autoFreeLocalSpaceWhenSynced`, `autoFreeLocalSpaceWhenIdle`. A grade só mostra item com miniatura pronta, a rolagem lê a miniatura já salva, e o app prepara as miniaturas até a galeria ficar pronta. O ritmo do sync em massa sobe com o celular em repouso e baixa enquanto a pessoa usa. Na tela da fila o ritmo sobe para 12. Com o app minimizado fica em 8.
+Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `syncMode`, `cloudProvider`, `autoFreeLocalSpaceWhenSynced`, `autoFreeLocalSpaceWhenIdle`. A grade só mostra item com miniatura pronta, a rolagem lê a miniatura já salva, e o app prepara as miniaturas até a galeria ficar pronta. O ritmo do sync em massa sobe com o celular em repouso e baixa enquanto a pessoa usa. Na tela da fila o ritmo sobe para 12. Com o app minimizado fica em 8, ou sobe para 12 se o celular estiver folgado e sem aquecer.
 
 ## Background
 
