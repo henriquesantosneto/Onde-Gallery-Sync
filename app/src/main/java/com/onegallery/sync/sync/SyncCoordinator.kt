@@ -1160,6 +1160,7 @@ class SyncCoordinator(
                                 percentOverride = 8,
                             )
                             syncPreferences.resetIndexMaintenanceState()
+                            syncPreferences.resumeCloudAfterLocalPrep = false
                             if (syncPreferences.syncMode == SyncMode.ONEDRIVE_GRAPH) {
                                 oneDriveRepository.resetRemoteListingState()
                             } else if (usesDropbox()) {
@@ -2682,6 +2683,11 @@ class SyncCoordinator(
                 refreshSyncNotification()
                 runCatching {
                     var resumeCloud = syncPreferences.resumeCloudAfterLocalPrep
+                    if (resumeCloud && syncMetadataDao.countAll() == 0) {
+                        // Índice vazio: a retomada da nuvem pularia o aparelho e a galeria ficaria sem foto local.
+                        resumeCloud = false
+                        syncPreferences.resumeCloudAfterLocalPrep = false
+                    }
                     var summary: SyncSummary? = null
                     while (summary == null) {
                     ensureNotCancelled()
@@ -6739,6 +6745,7 @@ class SyncCoordinator(
     private suspend fun applyPendingIndexRebuildIfNeeded(): Boolean {
         if (!pendingIndexRebuild.compareAndSet(true, false)) return false
         rebuildSyncMetadataIndex(syncMetadataDao, mediaCacheRepository)
+        syncPreferences.resetIndexMaintenanceState()
         (appContext.applicationContext as? com.onegallery.sync.OneGalleryApplication)
             ?.clearGallerySessionAfterIndexReset()
         if (syncPreferences.syncMode == SyncMode.ONEDRIVE_GRAPH) {

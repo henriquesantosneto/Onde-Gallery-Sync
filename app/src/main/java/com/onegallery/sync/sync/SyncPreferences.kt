@@ -235,6 +235,7 @@ class SyncPreferences(context: Context) {
             .putInt(KEY_GPS_BACKFILL_CURSOR, 0)
             .putInt(KEY_THUMB_PREFETCH_CURSOR, 0)
             .remove(KEY_THUMB_FAIL_COUNTS)
+            .putBoolean(KEY_RESUME_CLOUD_AFTER_LOCAL, false)
             .apply()
     }
 
