@@ -18,7 +18,8 @@ import kotlinx.coroutines.withContext
 /**
  * Quando o Android mata o processo (ex.: fechar nos recentes), grava o último catálogo
  * montado em disco **só ao ir para segundo plano** — não no caminho quente do sync.
- * Na abertura seguinte, hidrata [GalleryProcessCatalogCache] antes da galeria montar de novo.
+ * Na abertura seguinte, hidrata [GalleryProcessCatalogCache] em segundo plano.
+ * A galeria espera essa leitura curta; o processo não trava no `Application.onCreate`.
  */
 object GallerySessionCatalogSpill {
     private const val FILE_NAME = "gallery_session_v1.gz"

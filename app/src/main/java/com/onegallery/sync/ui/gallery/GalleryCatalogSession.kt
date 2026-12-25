@@ -66,29 +66,47 @@ class GalleryCatalogSession {
         return next
     }
 
-    fun publish(bundle: SnapshotBundle, activeSort: GallerySortOrder = GallerySortOrder.DATE_NEWEST) {
+    fun publish(
+        bundle: SnapshotBundle,
+        activeSort: GallerySortOrder = GallerySortOrder.DATE_NEWEST,
+        keepSortOrder: Boolean = false,
+    ) {
         lastBundle = bundle
-        sortedLibraryCache = null
         folderAlbumsCacheKey = null
         placeAlbumsCacheKey = null
         browseFilterCacheKey = null
-        if (bundle.visibleItems !== preSortVisibleRef) {
+        if (keepSortOrder && sameVisiblePaths(preSortVisibleRef, bundle.visibleItems)) {
+            val byPath = bundle.visibleItems.associateBy { it.canonicalPath }
+            if (preSortedDateNewest.isNotEmpty()) {
+                preSortedDateNewest = preSortedDateNewest.map { byPath[it.canonicalPath] ?: it }
+            }
+            if (preSortedDateOldest.isNotEmpty()) {
+                preSortedDateOldest = preSortedDateOldest.map { byPath[it.canonicalPath] ?: it }
+            }
+            if (sortedLibraryItems.isNotEmpty()) {
+                sortedLibraryItems = sortedLibraryItems.map { byPath[it.canonicalPath] ?: it }
+            }
             preSortVisibleRef = bundle.visibleItems
-            val visible = bundle.visibleItems
-            preSortedDateNewest = emptyList()
-            preSortedDateOldest = emptyList()
-            if (visible.size < 400) {
-                preSortedDateNewest = visible.sortedByDescending { it.sortTimestamp }
-                preSortedDateOldest = visible.sortedBy { it.sortTimestamp }
-            } else {
-                when (activeSort) {
-                    GallerySortOrder.DATE_NEWEST -> {
-                        preSortedDateNewest = visible.sortedByDescending { it.sortTimestamp }
+        } else {
+            sortedLibraryCache = null
+            if (bundle.visibleItems !== preSortVisibleRef) {
+                preSortVisibleRef = bundle.visibleItems
+                val visible = bundle.visibleItems
+                preSortedDateNewest = emptyList()
+                preSortedDateOldest = emptyList()
+                if (visible.size < 400) {
+                    preSortedDateNewest = visible.sortedByDescending { it.sortTimestamp }
+                    preSortedDateOldest = visible.sortedBy { it.sortTimestamp }
+                } else {
+                    when (activeSort) {
+                        GallerySortOrder.DATE_NEWEST -> {
+                            preSortedDateNewest = visible.sortedByDescending { it.sortTimestamp }
+                        }
+                        GallerySortOrder.DATE_OLDEST -> {
+                            preSortedDateOldest = visible.sortedBy { it.sortTimestamp }
+                        }
+                        else -> Unit
                     }
-                    GallerySortOrder.DATE_OLDEST -> {
-                        preSortedDateOldest = visible.sortedBy { it.sortTimestamp }
-                    }
-                    else -> Unit
                 }
             }
         }
@@ -104,17 +122,41 @@ class GalleryCatalogSession {
     fun refreshThumbnailFlags(
         mediaCacheRepository: MediaCacheRepository,
         onlyItemsWithThumbnail: Boolean = false,
+        changedPaths: Set<String> = emptySet(),
     ): SnapshotBundle? {
         val current = lastBundle ?: return null
+        val catalogItems = if (changedPaths.isEmpty()) {
+            current.catalogItems
+        } else {
+            current.catalogItems.map { item ->
+                if (item.canonicalPath !in changedPaths) {
+                    item
+                } else {
+                    item.preparedForBrowseGrid(mediaCacheRepository)
+                        ?: item.copy(showInBrowseGrid = false, cachedPlaceholderThumb = null)
+                }
+            }
+        }
         val visible = filterVisibleForGalleryBrowse(
-            current.catalogItems,
+            catalogItems,
             mediaCacheRepository,
             onlyItemsWithThumbnail,
         )
-        if (visible === current.visibleItems) return current
-        val next = current.copy(visibleItems = visible)
-        publish(next)
+        if (catalogItems === current.catalogItems && visible === current.visibleItems) return current
+        val next = current.copy(catalogItems = catalogItems, visibleItems = visible)
+        publish(next, keepSortOrder = sameVisiblePaths(current.visibleItems, visible))
         return next
+    }
+
+    private fun sameVisiblePaths(
+        previous: List<GalleryDisplayItem>?,
+        next: List<GalleryDisplayItem>,
+    ): Boolean {
+        if (previous == null || previous.size != next.size) return false
+        for (index in previous.indices) {
+            if (previous[index].canonicalPath != next[index].canonicalPath) return false
+        }
+        return true
     }
 
     fun sortedLibraryItems(

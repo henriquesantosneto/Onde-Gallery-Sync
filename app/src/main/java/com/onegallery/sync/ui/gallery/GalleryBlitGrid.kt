@@ -493,6 +493,15 @@ internal class GalleryBlitGridView(
 
     fun bindEntries(next: List<GalleryGridEntry>) {
         if (next === entries && slots.isNotEmpty()) return
+        if (slots.isNotEmpty() && sameBlitEntryLayout(entries, next)) {
+            dropChangedThumbs(entries, next)
+            entries = next
+            invalidate()
+            scheduleDecode()
+            scheduleBadgeResolve()
+            maybeLoadMore()
+            return
+        }
         val offset = contentOffset
         prefetchStep = 0
         decodeGeneration++
@@ -1275,6 +1284,8 @@ internal class GalleryBlitGridView(
                         mainHandler.post {
                             if (released || generation != decodeGeneration || bitmap.isRecycled) {
                                 if (!bitmap.isRecycled) bitmap.recycle()
+                            } else if (!decodeStillMatches(job)) {
+                                if (!bitmap.isRecycled) bitmap.recycle()
                             } else {
                                 rememberThumb(job.path, bitmap)
                                 if (!pinchActive) invalidate()
@@ -1378,19 +1389,25 @@ internal class GalleryBlitGridView(
 
     private fun decodeJob(job: DecodeJob): Bitmap? {
         return runCatching {
-            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            if (job.file != null) {
-                BitmapFactory.decodeFile(job.file.absolutePath, bounds)
+            val gridThumb = job.file?.parentFile?.name == MediaCacheRepository.GRID_THUMBS_DIR
+            val sample = if (gridThumb) {
+                1
             } else {
-                val uri = job.uri ?: return null
-                context.contentResolver.openInputStream(uri)?.use { input ->
-                    BitmapFactory.decodeStream(input, null, bounds)
+                val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                if (job.file != null) {
+                    BitmapFactory.decodeFile(job.file.absolutePath, bounds)
+                } else {
+                    val uri = job.uri ?: return null
+                    context.contentResolver.openInputStream(uri)?.use { input ->
+                        BitmapFactory.decodeStream(input, null, bounds)
+                    }
                 }
+                if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+                val edge = blitThumbTargetPx(cellSize.coerceAtLeast(cellMinPx))
+                sampleSize(bounds.outWidth, bounds.outHeight, edge)
             }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-            val edge = blitThumbTargetPx(cellSize.coerceAtLeast(cellMinPx))
             val options = BitmapFactory.Options().apply {
-                inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, edge)
+                inSampleSize = sample
                 inPreferredConfig = blitGridBitmapConfig()
                 inScaled = false
                 inDither = true
@@ -1418,13 +1435,57 @@ internal class GalleryBlitGridView(
      * A célula visível continua no arquivo local, em [blitDecodeSource].
      */
     private fun blitAheadDecodeSource(item: GalleryDisplayItem): Pair<File?, Uri?>? {
-        val thumb = (gridPaintModel(item, mediaCache) as? DiskThumb)?.file?.takeIf { it.isFile }
-        if (thumb != null) return thumb to null
+        savedThumbFile(item)?.let { return it to null }
         return blitDecodeSource(item)
     }
 
-    private fun savedThumbFile(item: GalleryDisplayItem): File? =
-        (gridPaintModel(item, mediaCache) as? DiskThumb)?.file?.takeIf { it.isFile }
+    private fun savedThumbFile(item: GalleryDisplayItem): File? {
+        mediaCache.gridThumbIfReady(item.canonicalPath)?.let { return it }
+        val full = (gridPaintModel(item, mediaCache) as? DiskThumb)?.file?.takeIf { it.isFile }
+            ?: return null
+        mediaCache.scheduleGridThumb(item.canonicalPath, full)
+        return full
+    }
+
+    private fun decodeStillMatches(job: DecodeJob): Boolean {
+        val item = entries.firstNotNullOfOrNull { entry ->
+            (entry as? GalleryGridEntry.Photo)?.item?.takeIf { it.canonicalPath == job.path }
+        } ?: return false
+        val decoded = job.file?.absolutePath ?: return true
+        val grid = mediaCache.gridThumbIfReady(item.canonicalPath)?.absolutePath
+        val full = (gridPaintModel(item, mediaCache) as? DiskThumb)?.file?.absolutePath
+        return decoded == grid ||
+            decoded == full ||
+            decoded == job.fallbackFile?.absolutePath
+    }
+
+    private fun dropChangedThumbs(previous: List<GalleryGridEntry>, next: List<GalleryGridEntry>) {
+        val before = HashMap<String, GalleryDisplayItem>(previous.size)
+        for (entry in previous) {
+            val item = (entry as? GalleryGridEntry.Photo)?.item ?: continue
+            before[item.canonicalPath] = item
+        }
+        for (entry in next) {
+            val item = (entry as? GalleryGridEntry.Photo)?.item ?: continue
+            val old = before[item.canonicalPath] ?: continue
+            if (old.cachedPlaceholderThumb?.path == item.cachedPlaceholderThumb?.path &&
+                old.localUri == item.localUri
+            ) {
+                continue
+            }
+            dropSessionThumb(item.canonicalPath)
+        }
+    }
+
+    private fun dropSessionThumb(path: String) {
+        synchronized(cacheLock) {
+            val previous = session.remove(path) ?: return
+            if (!previous.isRecycled) {
+                sessionByteCount = (sessionByteCount - blitBitmapBytes(previous)).coerceAtLeast(0)
+                GridOpenBitmapPin.retire(previous)
+            }
+        }
+    }
 
     /** A grade lê só a miniatura já gravada. */
     private fun blitDecodeSource(item: GalleryDisplayItem): Pair<File?, Uri?>? {
@@ -1434,6 +1495,28 @@ internal class GalleryBlitGridView(
         if (file == null) return null
         return file to null
     }
+}
+
+/** Mesma ordem de cabeçalhos e fotos. A miniatura pode ter mudado; a grade não remonta. */
+internal fun sameBlitEntryLayout(
+    previous: List<GalleryGridEntry>,
+    next: List<GalleryGridEntry>,
+): Boolean {
+    if (previous.size != next.size) return false
+    for (index in previous.indices) {
+        val left = previous[index]
+        val right = next[index]
+        when {
+            left is GalleryGridEntry.Header && right is GalleryGridEntry.Header -> {
+                if (left.key != right.key || left.header.title != right.header.title) return false
+            }
+            left is GalleryGridEntry.Photo && right is GalleryGridEntry.Photo -> {
+                if (left.item.canonicalPath != right.item.canonicalPath) return false
+            }
+            else -> return false
+        }
+    }
+    return true
 }
 
 private fun sampleSize(width: Int, height: Int, target: Int): Int {

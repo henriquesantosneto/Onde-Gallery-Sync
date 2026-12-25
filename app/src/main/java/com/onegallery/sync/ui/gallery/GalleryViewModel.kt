@@ -197,6 +197,24 @@ class GalleryViewModel(
             syncCoordinator.retryImpossibleThumbnailsAfterGalleryOpen()
         }
         viewModelScope.launch {
+            val app = appContext.applicationContext as OneGalleryApplication
+            app.awaitGallerySpillHydrated()
+            if (galleryBootstrap.value == null) {
+                restoreProcessCatalogSnapshot()?.let { snap ->
+                    galleryBootstrap.value = snap
+                    if (snap.visibleItems.isNotEmpty()) {
+                        loading.value = false
+                        indexHydrated.value = true
+                    }
+                }
+            }
+            if (deferredAlbumLists.value.albums.isEmpty() &&
+                deferredAlbumLists.value.placeAlbums.isEmpty()
+            ) {
+                deferredAlbumLists.value = restoreDeferredAlbumListsFromSession()
+            }
+        }
+        viewModelScope.launch {
             syncCoordinator.galleryMetadata
                 .map { it.size }
                 .distinctUntilChanged()
@@ -446,6 +464,7 @@ class GalleryViewModel(
                 val userAlbums = inputs.userAlbums
                 val localRevision = inputs.localRevision
                 val app = appContext.applicationContext as OneGalleryApplication
+                app.awaitGallerySpillHydrated()
                 val fingerprint = GalleryLibrarySession.fingerprintOf(metadata)
                 if (metadata.isEmpty()) {
                     val resolved = GalleryLibrarySession.resolveFromSessionCacheWhenIndexEmpty(
@@ -580,6 +599,7 @@ class GalleryViewModel(
             catalogSession.refreshThumbnailFlags(
                 mediaCacheRepository,
                 onlyItemsWithThumbnail = true,
+                changedPaths = GalleryThumbRevisionBus.drainCommittedPaths(),
             )?.toLibrarySnapshot() ?: snapshot
         }
     }.distinctUntilChanged { previous, next ->

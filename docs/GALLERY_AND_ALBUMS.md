@@ -17,9 +17,10 @@ Não há ViewModels separados por tela; Sync e Settings falam direto com `SyncCo
 
 Limites em `GalleryLargeLibrary.kt` (`REBUILD_DEFER_ROW_COUNT` ≈ 5 000):
 
-- **Abertura:** restaura spill/sessão e mostra a grade sem remontar o catálogo inteiro na mesma corrida. O rebuild completo vai para um job em segundo plano (~500 ms depois).
+- **Abertura:** o spill da sessão hidrata em segundo plano, sem travar `Application.onCreate`. A galeria espera essa leitura curta e mostra a grade sem remontar o catálogo inteiro na mesma corrida. O rebuild completo vai para um job em segundo plano (~500 ms depois).
+- **Miniatura nova:** a grade relê só os caminhos cujo JPEG acabou de ser gravado. Se a ordem das fotos não mudou, a célula atualiza sem cancelar o decode das outras.
 - **Filtro de miniaturas:** acima de ~3 000 itens, linhas que já têm `showInBrowseGrid` + JPEG conhecido não refazem stat em disco (`belongsOnBrowseGridWithoutDisk`).
-- **Refresh do epoch:** com a lista parada, a grade relê quais miniaturas já estão no disco, inclusive em bibliotecas grandes. Item só na nuvem entra quando o JPEG chega, sem esperar o sync.
+- **Refresh do epoch:** com a lista parada, a grade relê só os caminhos avisados pelo `GalleryThumbRevisionBus`. Item só na nuvem entra quando o JPEG chega, sem esperar o sync. Sem lista de caminhos, a releitura continua no catálogo inteiro.
 - **Room vazio:** varredura do MediaStore para aquecer o índice espera **12 s** para não competir com a primeira pintura da grade.
 - **Índice gigante (≥ ~4 000 linhas):** a abertura não manda lista vazia, então a grade não cai no MediaStore só com o aparelho. O índice é lido **uma vez** para todos os coletores da galeria. Sai a prévia de **1 500** linhas, sem ordenar a tabela inteira, e em seguida o índice completo em páginas. A contagem do Room só relê o índice quando o número de linhas muda. Miniaturas em massa e as estatísticas do índice esperam a grade ficar usável. Se a sessão já tem o catálogo maior, a prévia não remonta a grade e as mídias da nuvem continuam na tela. Se a leitura completa faltar memória, a prévia continua. Spill com miniaturas tira o spinner na abertura.
 

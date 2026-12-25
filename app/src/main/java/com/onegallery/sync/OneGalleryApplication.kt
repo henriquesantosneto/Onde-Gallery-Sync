@@ -52,6 +52,7 @@ import com.onegallery.sync.ui.gallery.GalleryProcessCatalogCache
 import com.onegallery.sync.ui.gallery.GallerySessionAlbumListsSpill
 import com.onegallery.sync.sync.SyncTaskLauncher
 import android.util.Log
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -131,7 +132,13 @@ class OneGalleryApplication : Application() {
 
     val galleryProcessAlbumListsCache = GalleryProcessAlbumListsCache()
 
+    private val gallerySpillHydrated = CompletableDeferred<Unit>()
+
     private var sessionSpillWriteJob: kotlinx.coroutines.Job? = null
+
+    suspend fun awaitGallerySpillHydrated() {
+        gallerySpillHydrated.await()
+    }
 
     lateinit var mediaLibraryChangeWatcher: MediaLibraryChangeWatcher
         private set
@@ -187,8 +194,8 @@ class OneGalleryApplication : Application() {
         galleryPreferences = GalleryPreferences(this).also { prefs ->
             com.onegallery.sync.util.GalleryPerfLogger.enabled = prefs.logPerformanceTraces
         }
-        runBlocking {
-            withContext(Dispatchers.IO) {
+        applicationScope.launch(Dispatchers.IO) {
+            try {
                 GallerySessionCatalogSpill.hydrateProcessCache(
                     this@OneGalleryApplication,
                     galleryProcessCatalogCache,
@@ -197,6 +204,8 @@ class OneGalleryApplication : Application() {
                     this@OneGalleryApplication,
                     galleryProcessAlbumListsCache,
                 )
+            } finally {
+                gallerySpillHydrated.complete(Unit)
             }
         }
         mediaCacheRepository = MediaCacheRepository(this)

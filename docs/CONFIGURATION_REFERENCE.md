@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.612**, `versionCode` **639**.
+Em `app/build.gradle.kts`: `versionName` **0.8.613**, `versionCode` **640**.
 
 ## SyncCoordinator
 
@@ -40,8 +40,10 @@ Em `app/build.gradle.kts`: `versionName` **0.8.612**, `versionCode` **639**.
 | sessão da grade | 2/3 do large heap, até 384 MB, reserva 160 MB | Miniaturas residentes na memória da grade. O cache não come a reserva |
 | `SYNC_METADATA_PAGE_SIZE` | 400 | Página do índice Room na galeria e nas miniaturas |
 | `ROOM_UPSERT_CHUNK` | 64 | Upsert em lote no Room |
-| `THUMB_CACHE_MAX_SIDE_PX` | 1280 | Lado máximo da miniatura local |
+| `THUMB_CACHE_MAX_SIDE_PX` | 1280 | Lado máximo da miniatura local e da foto aberta |
 | `THUMB_CACHE_JPEG_QUALITY` | 88 | Qualidade JPEG da miniatura |
+| `GalleryThumbnailEncodePolicy.GRID_MAX_SIDE_PX` | 512 | Lado máximo do JPEG em `cache/thumbs_grid/`, usado só pela grade |
+| `GalleryThumbnailEncodePolicy.GRID_JPEG_QUALITY` | 80 | Qualidade JPEG da miniatura da grade |
 | `THUMB_PREFETCH_BATCH` | 512 | Itens por leva de miniatura |
 | `LOCAL_PASS_CAP` | 1 200 | Fotos e vídeos locais na leva depois que o status do sync solta |
 | `REMOTE_PASS_CAP` | 400 | Itens só na nuvem nessa mesma leva |

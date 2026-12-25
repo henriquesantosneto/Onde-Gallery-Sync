@@ -1,14 +1,23 @@
 package com.onegallery.sync.data.local
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Color
+import com.onegallery.sync.sync.CloudThumbnailSample
+import com.onegallery.sync.sync.GalleryThumbnailEncodePolicy
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
+import kotlin.math.max
 
 class MediaCacheRepository(context: Context) {
     private val originalsDir = File(context.cacheDir, "originals").apply { mkdirs() }
     private val thumbsDir = File(context.cacheDir, "thumbs").apply { mkdirs() }
+    private val gridThumbsDir = File(context.cacheDir, GRID_THUMBS_DIR).apply { mkdirs() }
+    private val gridThumbWriter = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "gallery-grid-thumb").apply { isDaemon = true }
+    }
     private val thumbExistsCache = ConcurrentHashMap<String, Boolean>()
     /** Nomes de arquivo em `thumbs/` (sem decode) — aquecido na abertura do app. */
     private val thumbOnDiskBySafeName = ConcurrentHashMap<String, Boolean>()
@@ -39,6 +48,25 @@ class MediaCacheRepository(context: Context) {
         return File(thumbsDir, safe)
     }
 
+    /** JPEG perto do tamanho da célula. A foto aberta continua no arquivo de 1280 px. */
+    fun gridThumbFile(canonicalPath: String): File {
+        return File(gridThumbsDir, safeFileName(canonicalPath))
+    }
+
+    fun gridThumbIfReady(canonicalPath: String): File? {
+        val file = gridThumbFile(canonicalPath)
+        return file.takeIf { it.isFile && it.length() >= MIN_DISPLAYABLE_THUMB_BYTES }
+    }
+
+    /** A rolagem pede a miniatura pequena. Se ainda não existe, gera a partir do JPEG grande. */
+    fun scheduleGridThumb(canonicalPath: String, source: File) {
+        if (canonicalPath.isBlank() || !source.isFile || source.length() <= 0L) return
+        if (gridThumbIfReady(canonicalPath) != null) return
+        gridThumbWriter.execute {
+            runCatching { publishGridThumb(canonicalPath, source) }
+        }
+    }
+
     fun thumbStagingFile(canonicalPath: String): File {
         return File(thumbsDir, safeFileName(canonicalPath) + ".new")
     }
@@ -65,7 +93,9 @@ class MediaCacheRepository(context: Context) {
                 dest.outputStream().buffered().use { output -> input.copyTo(output) }
             }
             stagingFile.delete()
-            return dest.takeIf { it.length() > 0L }
+            val copied = dest.takeIf { it.length() > 0L }
+            if (copied != null) publishGridThumb(canonicalPath, copied)
+            return copied
         }
         if (!stagingFile.renameTo(dest)) {
             stagingFile.inputStream().buffered().use { input ->
@@ -79,6 +109,7 @@ class MediaCacheRepository(context: Context) {
             oneDriveItemId?.takeIf { it.isNotBlank() }?.let { itemId ->
                 mirrorThumbToRemoteItemAlias(committed, itemId)
             }
+            publishGridThumb(canonicalPath, committed)
             onThumbnailCommitted?.invoke(canonicalPath)
         }
         return committed
@@ -97,6 +128,7 @@ class MediaCacheRepository(context: Context) {
             if (!isSyncFailurePlaceholderThumbnail(file)) continue
             if (file.delete()) {
                 thumbOnDiskBySafeName.remove(file.name)
+                File(gridThumbsDir, file.name).delete()
                 removed++
             }
         }
@@ -244,6 +276,7 @@ class MediaCacheRepository(context: Context) {
         thumbExistsCache.remove(canonicalPath)
         thumbOnDiskBySafeName.remove(file.name)
         if (file.isFile) file.delete()
+        gridThumbFile(canonicalPath).delete()
         oneDriveItemId?.takeIf { it.isNotBlank() }?.let { itemId ->
             thumbFileByRemoteItemId(itemId).delete()
         }
@@ -329,6 +362,69 @@ class MediaCacheRepository(context: Context) {
         return w >= MIN_DISPLAYABLE_THUMB_EDGE_PX && h >= MIN_DISPLAYABLE_THUMB_EDGE_PX
     }
 
+    private fun publishGridThumb(canonicalPath: String, source: File) {
+        if (!source.isFile || source.length() <= 0L) return
+        val dest = gridThumbFile(canonicalPath)
+        if (dest.isFile && dest.length() >= MIN_DISPLAYABLE_THUMB_BYTES &&
+            dest.lastModified() >= source.lastModified()
+        ) {
+            return
+        }
+        val bounds = decodeBounds(source) ?: return
+        val longest = max(bounds.first, bounds.second)
+        dest.parentFile?.mkdirs()
+        if (longest in 1..GalleryThumbnailEncodePolicy.GRID_MAX_SIDE_PX) {
+            source.inputStream().buffered().use { input ->
+                dest.outputStream().buffered().use { output -> input.copyTo(output) }
+            }
+            return
+        }
+        val sample = CloudThumbnailSample.forSide(bounds.first, bounds.second)
+        val bitmap = BitmapFactory.decodeFile(
+            source.absolutePath,
+            BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.RGB_565
+            },
+        ) ?: return
+        val longestDecoded = max(bitmap.width, bitmap.height)
+        val scaled = if (longestDecoded > GalleryThumbnailEncodePolicy.GRID_MAX_SIDE_PX) {
+            val scale = GalleryThumbnailEncodePolicy.GRID_MAX_SIDE_PX.toFloat() / longestDecoded
+            Bitmap.createScaledBitmap(
+                bitmap,
+                (bitmap.width * scale).toInt().coerceAtLeast(1),
+                (bitmap.height * scale).toInt().coerceAtLeast(1),
+                true,
+            )
+        } else {
+            bitmap
+        }
+        try {
+            val tmp = File(dest.absolutePath + ".new")
+            tmp.outputStream().buffered().use { out ->
+                scaled.compress(
+                    Bitmap.CompressFormat.JPEG,
+                    GalleryThumbnailEncodePolicy.GRID_JPEG_QUALITY,
+                    out,
+                )
+            }
+            if (tmp.isFile && tmp.length() > 0L) {
+                if (dest.exists()) dest.delete()
+                if (!tmp.renameTo(dest)) {
+                    tmp.inputStream().buffered().use { input ->
+                        dest.outputStream().buffered().use { output -> input.copyTo(output) }
+                    }
+                    tmp.delete()
+                }
+            } else {
+                tmp.delete()
+            }
+        } finally {
+            if (scaled !== bitmap && !scaled.isRecycled) scaled.recycle()
+            if (!bitmap.isRecycled) bitmap.recycle()
+        }
+    }
+
     private fun decodeBounds(file: File): Pair<Int, Int>? {
         return runCatching {
             val opts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -353,11 +449,13 @@ class MediaCacheRepository(context: Context) {
     fun clearAll() {
         originalsDir.listFiles()?.forEach { it.delete() }
         thumbsDir.listFiles()?.forEach { it.delete() }
+        gridThumbsDir.listFiles()?.forEach { it.delete() }
         thumbExistsCache.clear()
         thumbOnDiskBySafeName.clear()
     }
 
     companion object {
+        const val GRID_THUMBS_DIR = "thumbs_grid"
         const val MIN_DISPLAYABLE_THUMB_EDGE_PX = 32
         /** JPEG cinza 32×32 fica abaixo deste tamanho; miniaturas reais são maiores. */
         const val SYNC_STUB_PLACEHOLDER_MAX_BYTES = 2_048L

@@ -49,7 +49,7 @@ Caminhos relativos à raiz do repo: `app/src/main/java/com/onegallery/sync/`.
 | DAO metadata | `data/local/db/SyncMetadataDao.kt` |
 | Álbuns usuário | `data/local/db/UserAlbumEntity.kt`, `UserAlbumDao.kt` |
 | MediaStore scan | `data/local/LocalMediaRepository.kt` |
-| Cache thumbs/originals | `data/local/MediaCacheRepository.kt` |
+| Cache thumbs/thumbs_grid/originals | `data/local/MediaCacheRepository.kt` |
 | GPS / label | `data/local/MediaLocationResolver.kt`, `MediaLocation.kt` |
 | Locais na galeria | `ui/gallery/GalleryCatalogFingerprint.kt`, `GalleryDisplayBuildCache.kt`, `GalleryCatalogSession.kt`, `data/local/PlaceAlbumGroups.kt` |
 | Data captura | `data/local/MediaCaptureTimeResolver.kt` |
@@ -102,7 +102,7 @@ Ver [MULTICLOUD.md](MULTICLOUD.md) e [DROPBOX_INTEGRATION.md](DROPBOX_INTEGRATIO
 | Modelo item | `ui/gallery/GalleryDisplayItem.kt` |
 | Visibilidade cloud | `ui/gallery/GalleryBrowseVisibility.kt` |
 | Dedupe | `ui/gallery/GalleryDisplayDedupe.kt` |
-| Grade | `ui/gallery/GalleryScreen.kt` |
+| Grade | `ui/gallery/GalleryScreen.kt`, `ui/gallery/GalleryBlitGrid.kt` |
 | Célula thumb | `ui/gallery/GalleryThumbnailImage.kt` |
 | Detalhe | `ui/gallery/MediaDetailScreen.kt` |
 | Capas álbum | `ui/gallery/AlbumCoverModel.kt`, `AlbumCoverLocalIndex.kt`, `AlbumCoverThumbnailPlanner.kt`, `AlbumCoverBucketKeys.kt` |

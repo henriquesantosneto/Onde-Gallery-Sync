@@ -11,10 +11,12 @@ Ordem em `ensureThumbnailCachedOnIo`:
    - OneDrive: `downloadThumbnailToFile` (large, fallback medium). Se falhar e for imagem: `downloadImagePrefixForThumbnail` (Range 0–2 MiB) + decode. Vídeo tenta pôster e quadro.
    - Dropbox: `files/get_thumbnail_v2`. Se falhar, lê um prefixo de até 2 MiB. Vídeo sem miniatura tenta um quadro a partir do começo do arquivo.
 5. Commit via `MediaCacheRepository.commitThumbnail` → dispara `onThumbnailCommitted`.
+6. O mesmo commit grava uma cópia menor em `cache/thumbs_grid/` (lado máximo **512 px**, JPEG **80%**). A grade lê esse arquivo. A foto aberta continua no JPEG de **1280 px** em `cache/thumbs/`. A visibilidade da grade continua exigindo o arquivo de `cache/thumbs/`.
 
 Parâmetros de qualidade local:
 
 - Lado máximo **1280 px**, JPEG **88%** (`THUMB_CACHE_MAX_SIDE_PX`, `THUMB_CACHE_JPEG_QUALITY`).
+- Grade: **512 px**, JPEG **80%** (`GalleryThumbnailEncodePolicy.GRID_MAX_SIDE_PX`). Biblioteca que ainda só tem o JPEG grande gera o arquivo da grade na primeira leitura da célula, sem tirar o item da tela.
 
 ## Miniaturas locais antes da validação
 
@@ -68,6 +70,9 @@ O app continua até não faltar miniatura. A notificação e o status mostram o 
 ## Armazenamento
 
 Paths relativos ao cache interno do app (não expostos na galeria do sistema). Liberação de espaço local do **original** é política separada ([DELETES_AND_SPACE.md](DELETES_AND_SPACE.md)).
+
+- **`cache/thumbs/`** — JPEG de até 1280 px. É este arquivo que libera o item na grade.
+- **`cache/thumbs_grid/`** — JPEG de até 512 px para a célula. Apagar ou limpar a miniatura também apaga este arquivo.
 
 ## Constantes relacionadas
 

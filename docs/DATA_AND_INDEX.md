@@ -76,7 +76,8 @@ Nada é apagado até confirmação na UI (detalhe em [DELETES_AND_SPACE.md](DELE
 
 Diretórios sob cache do app:
 
-- **`cache/thumbs/`** — miniaturas JPEG derivadas no aparelho ou baixadas do OneDrive ou do Dropbox.
+- **`cache/thumbs/`** — miniaturas JPEG derivadas no aparelho ou baixadas do OneDrive ou do Dropbox. A grade só mostra o item quando este arquivo existe.
+- **`cache/thumbs_grid/`** — cópia de até 512 px para desenhar a célula. A foto aberta usa o arquivo de 1280 px.
 - **`cache/originals/`** — cópias completas baixadas sob demanda.
 
 Commit atômico: arquivo staging → rename; callback `onThumbnailCommitted` avisa o coordinator.
