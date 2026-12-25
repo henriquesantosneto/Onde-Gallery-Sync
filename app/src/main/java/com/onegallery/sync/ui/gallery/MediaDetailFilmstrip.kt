@@ -119,6 +119,7 @@ fun MediaDetailFilmstrip(
             return@LaunchedEffect
         }
         listState.centerFilmstripItem(index, animate = false)
+        listState.revealFilmstripEdgeItems(index, items.lastIndex)
         stripCentered = true
     }
 
@@ -201,9 +202,6 @@ internal suspend fun LazyListState.followFilmstripPager(
     if (layoutInfo.visibleItemsInfo.none { it.index == current }) {
         scrollToItem(current)
     }
-    if (neighbor != null && layoutInfo.visibleItemsInfo.none { it.index == neighbor }) {
-        scrollToItem(neighbor)
-    }
     val currentItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == current } ?: return
     val currentCenter = currentItem.offset + currentItem.size / 2f
     val neighborCenter = neighbor?.let { index ->
@@ -227,6 +225,35 @@ internal fun filmstripFollowCenter(
     if (neighborCenter == null || fraction == 0f) return currentCenter
     val progress = abs(fraction).coerceIn(0f, 1f)
     return currentCenter + (neighborCenter - currentCenter) * progress
+}
+
+/**
+ * Com a foto do centro parada, a vizinha da ponta precisa ficar inteira na faixa.
+ * Sem isso a última foto some quando a penúltima está aberta.
+ */
+internal suspend fun LazyListState.revealFilmstripEdgeItems(index: Int, lastIndex: Int) {
+    revealFilmstripItem(index + 1, lastIndex, towardEnd = true)
+    revealFilmstripItem(index - 1, lastIndex, towardEnd = false)
+}
+
+private suspend fun LazyListState.revealFilmstripItem(
+    index: Int,
+    lastIndex: Int,
+    towardEnd: Boolean,
+) {
+    if (index !in 0..lastIndex) return
+    if (layoutInfo.visibleItemsInfo.none { it.index == index }) {
+        scrollToItem(if (towardEnd) (index - 1).coerceAtLeast(0) else index)
+    }
+    val item = layoutInfo.visibleItemsInfo.firstOrNull { it.index == index } ?: return
+    val overflow = if (towardEnd) {
+        item.offset + item.size - layoutInfo.viewportEndOffset
+    } else {
+        layoutInfo.viewportStartOffset - item.offset
+    }
+    if (overflow > 1) {
+        scroll { scrollBy(if (towardEnd) overflow.toFloat() else -overflow.toFloat()) }
+    }
 }
 
 /** Leva o item já medido até o centro da faixa. */

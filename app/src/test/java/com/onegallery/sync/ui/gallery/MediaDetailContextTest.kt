@@ -114,6 +114,22 @@ class MediaDetailContextTest {
     }
 
     @Test
+    fun penultimateCarouselKeepsTheLastGridPhoto() {
+        val newer = item("newer", "Camera").copy(sortTimestamp = 1_735_689_600L)
+        val older = item("older", "Camera").copy(sortTimestamp = 1_704_067_200L)
+        val grid = listOf(newer, older)
+
+        assertEquals(
+            listOf("newer", "older"),
+            carouselForOpenedGrid(grid, older.canonicalPath).map { it.canonicalPath },
+        )
+        assertEquals(
+            listOf("newer", "older"),
+            carouselForOpenedGrid(grid, newer.canonicalPath).map { it.canonicalPath },
+        )
+    }
+
+    @Test
     fun openedFilmstripPhotoStaysCentered() {
         assertEquals(175, filmstripSidePaddingPx(viewportPx = 400, itemPx = 50))
         assertEquals(0, filmstripSidePaddingPx(viewportPx = 40, itemPx = 50))

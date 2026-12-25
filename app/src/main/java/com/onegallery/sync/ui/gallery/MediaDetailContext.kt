@@ -16,27 +16,15 @@ fun frozenDetailCarousel(
 }
 
 /**
- * Fatia já ordenada da grade: no modo data, o dia ou o mês da foto;
- * nos outros modos, as fotos do mesmo álbum. Não reordena a biblioteca.
+ * Sequência do carrossel: a mesma lista da grade no toque.
+ * A última foto continua na faixa da penúltima, mesmo se o dia mudar.
  */
-fun carouselAroundOpen(
+fun carouselForOpenedGrid(
     items: List<GalleryDisplayItem>,
     openedPath: String,
-    sortOrder: GallerySortOrder,
-    grouping: TimelineGrouping,
 ): List<GalleryDisplayItem> {
-    val index = items.indexOfFirst { it.canonicalPath == openedPath }
-    if (index < 0) return emptyList()
-    if (!isDateTimelineSort(sortOrder)) {
-        val album = items[index].albumName
-        return if (album.isNullOrBlank()) items else items.filter { it.albumName == album }
-    }
-    val key = timelineSectionKeyForItem(items[index], grouping)
-    var start = index
-    while (start > 0 && timelineSectionKeyForItem(items[start - 1], grouping) == key) start--
-    var end = index
-    while (end < items.lastIndex && timelineSectionKeyForItem(items[end + 1], grouping) == key) end++
-    return items.subList(start, end + 1).toList()
+    if (items.none { it.canonicalPath == openedPath }) return emptyList()
+    return items
 }
 
 /**

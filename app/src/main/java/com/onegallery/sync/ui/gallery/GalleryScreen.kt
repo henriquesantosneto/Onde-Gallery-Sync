@@ -411,17 +411,10 @@ fun GalleryScreen(
                     zeroDecodeWhileScrolling = false,
                     scrollToTopToken = galleryScrollToTop,
                     onOpen = { origin ->
-                        val carousel = if (requiresActiveBrowseFilter) {
-                            fullBrowseGridItems
-                        } else {
-                            carouselAroundOpen(
-                                fullBrowseGridItems,
-                                origin.canonicalPath,
-                                activeSort,
-                                timelineGrouping,
-                            )
-                        }
-                        viewModel.beginDetailSession(origin.canonicalPath, carousel)
+                        viewModel.beginDetailSession(
+                            origin.canonicalPath,
+                            carouselForOpenedGrid(fullBrowseGridItems, origin.canonicalPath),
+                        )
                         viewModel.stageGridExpand(origin)
                         onOpenItem(URLEncoder.encode(origin.canonicalPath, StandardCharsets.UTF_8.name()))
                     },
