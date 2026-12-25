@@ -81,6 +81,18 @@ class GalleryGridFrameTest {
             localMediaId = 3L,
         )
         assertEquals(CloudSyncState.LOCAL_ONLY, galleryGridCloudBadge(phoneOnly))
+        val onDeviceBeforeCloud = photo("f.jpg", null).copy(
+            oneDriveItemId = null,
+            cloudState = CloudSyncState.SYNCED,
+            localMediaId = 5L,
+        )
+        assertEquals(CloudSyncState.LOCAL_ONLY, galleryGridCloudBadge(onDeviceBeforeCloud))
+        val linkedAwaitingCross = photo("g.jpg", null).copy(
+            oneDriveItemId = "remote",
+            cloudState = CloudSyncState.PENDING_UPLOAD,
+            localMediaId = 6L,
+        )
+        assertEquals(CloudSyncState.LOCAL_ONLY, galleryGridCloudBadge(linkedAwaitingCross))
     }
 
     @Test

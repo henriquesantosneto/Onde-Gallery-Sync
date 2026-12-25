@@ -68,6 +68,7 @@ Arquivo: `GalleryBrowseVisibility.kt`
 - Zerar o índice, trocar a pasta, trocar o provedor e mudar para galeria local chamam `interruptSyncForConfigurationChange` antes do próximo passo. O sync da nuvem para na hora, sem a pausa do **Parar**.
 - Mudar para galeria local grava `LOCAL_ONLY` antes de recomeçar o índice. A pasta do OneDrive pode continuar salva. Na abertura, `repairPersistedConnection` só restaura a nuvem se o modo nunca foi gravado. Não devolver o app ao OneDrive depois que a pessoa escolheu só o aparelho.
 - Na galeria só no aparelho, o ícone da grade é o celular para foto que está no aparelho. Não mostrar a nuvem com visto só porque o índice ainda guarda o id antigo da nuvem. Foto `LOCAL_ONLY` também fica com o celular.
+- Arquivo no aparelho que ainda não cruzou com a nuvem mostra o ícone do aparelho. A nuvem com visto só aparece depois que a comparação marcou `SYNCED` e o id remoto está no índice. A listagem pode gravar o id antes disso; a indexação do aparelho não promove `LOCAL_ONLY` para `SYNCED` só porque esse id existe.
 - `SyncForegroundService` chama `startForeground` no `onCreate` e no `onStartCommand` antes de qualquer parada ou leitura lenta. Zerar o índice espera essa promoção fora da thread principal. Não começar a limpeza do índice enquanto o serviço ainda não entrou em primeiro plano.
 
 Alterar visibilidade **sem** alterar esta função (ou o mapper) quebra o contrato documentado em `GALLERY_AND_ALBUMS.md`.

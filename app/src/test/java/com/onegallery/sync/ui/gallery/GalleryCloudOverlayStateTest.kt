@@ -108,4 +108,23 @@ class GalleryCloudOverlayStateTest {
         )
         assertEquals(CloudSyncState.LOCAL_ONLY, state)
     }
+
+    @Test
+    fun deviceFileNotCrossedWithCloud_showsPhone() {
+        val file = File(context.cacheDir, "awaiting.jpg").apply { writeBytes(byteArrayOf(1)) }
+        val linked = galleryCloudOverlayState(
+            item(
+                CloudSyncState.PENDING_UPLOAD,
+                oneDriveItemId = "abc",
+                cachedOriginal = file,
+            ),
+            context,
+        )
+        assertEquals(CloudSyncState.LOCAL_ONLY, linked)
+        val syncedWithoutRemoteId = galleryCloudOverlayState(
+            item(CloudSyncState.SYNCED, cachedOriginal = file),
+            context,
+        )
+        assertEquals(CloudSyncState.LOCAL_ONLY, syncedWithoutRemoteId)
+    }
 }

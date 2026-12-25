@@ -55,6 +55,11 @@ private fun itemIsOnDevice(item: GalleryDisplayItem): Boolean {
     return item.localUri != null || item.cachedOriginal != null || item.localMediaId != null
 }
 
+/** Cruzou com a nuvem só quando o índice já marcou Sync e guardou o id remoto. */
+private fun crossedWithCloud(item: GalleryDisplayItem): Boolean {
+    return item.cloudState == CloudSyncState.SYNCED && item.oneDriveItemId != null
+}
+
 /**
  * Ícone da grade. Usa só o item já montado — a rolagem não consulta o MediaStore.
  * O detalhe continua em [galleryCloudOverlayState].
@@ -65,12 +70,8 @@ fun galleryGridCloudBadge(
     deviceLibraryOnly: Boolean = false,
 ): CloudSyncState? {
     if (deviceLibraryOnly && itemIsOnDevice(item)) return CloudSyncState.LOCAL_ONLY
-    if ((item.cloudState == CloudSyncState.LOCAL_ONLY ||
-            item.cloudState == CloudSyncState.PENDING_UPLOAD) &&
-        itemIsOnDevice(item)
-    ) {
-        return CloudSyncState.LOCAL_ONLY
-    }
+    // No aparelho e ainda sem cruzar com a nuvem: celular. O visto só depois do Sync.
+    if (itemIsOnDevice(item) && !crossedWithCloud(item)) return CloudSyncState.LOCAL_ONLY
     if (item.oneDriveItemId != null) {
         val onDevice = item.localUri != null || item.cachedOriginal != null
         if (!onDevice && item.localReleasedForSpace) return CloudSyncState.CLOUD_ONLY
@@ -86,7 +87,6 @@ fun galleryGridCloudBadge(
         }
     }
     if (item.localReleasedForSpace) return null
-    if (item.cloudState == CloudSyncState.SYNCED) return CloudSyncState.SYNCED
     val onDevice = item.localUri != null || item.cachedOriginal != null || item.localMediaId != null
     return when (item.cloudState) {
         CloudSyncState.LOCAL_ONLY,
@@ -117,10 +117,7 @@ fun galleryCloudOverlayState(
     deviceLibraryOnly: Boolean = false,
 ): CloudSyncState? {
     if (deviceLibraryOnly && itemIsOnDevice(item)) return CloudSyncState.LOCAL_ONLY
-    if ((item.cloudState == CloudSyncState.LOCAL_ONLY ||
-            item.cloudState == CloudSyncState.PENDING_UPLOAD) &&
-        item.hasViewableLocalOriginal(context)
-    ) {
+    if (item.hasViewableLocalOriginal(context) && !crossedWithCloud(item)) {
         return CloudSyncState.LOCAL_ONLY
     }
     if (item.oneDriveItemId != null) {

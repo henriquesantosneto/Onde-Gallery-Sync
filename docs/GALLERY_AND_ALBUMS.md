@@ -101,7 +101,7 @@ A miniatura residente é RGB_565 e, quando o aparelho aceita, vira bitmap de har
 
 ## Badges e estados
 
-`GalleryCloudBadge.kt` — overlay conforme `CloudSyncState` e se há original local visível. Na galeria só no aparelho, foto que está no celular mostra o ícone do aparelho, mesmo se o índice ainda tiver o id da nuvem. Foto só no aparelho (`LOCAL_ONLY`) também mostra esse ícone, e a consulta seguinte não troca o celular pela nuvem com visto.
+`GalleryCloudBadge.kt` — overlay conforme `CloudSyncState` e se há original local visível. Na galeria só no aparelho, foto que está no celular mostra o ícone do aparelho, mesmo se o índice ainda tiver o id da nuvem. Arquivo no aparelho que ainda não cruzou com a nuvem mostra o celular, não a nuvem com visto. O visto entra só quando o índice marcou Sync e guardou o id remoto. A listagem pode gravar esse id antes da comparação; a reindexação do aparelho não transforma esse arquivo em Sync.
 
 ## Ordenação
 

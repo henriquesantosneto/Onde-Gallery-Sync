@@ -5932,9 +5932,9 @@ class SyncCoordinator(
             remoteQuickXorHash = existing?.remoteQuickXorHash,
             remoteSizeBytes = existing?.remoteSizeBytes,
             cloudState = when {
-                existing?.oneDriveItemId != null && existing.cloudState != CloudSyncState.LOCAL_ONLY ->
-                    existing.cloudState
-                existing?.oneDriveItemId != null -> CloudSyncState.SYNCED
+                // O id remoto pode ter entrado na listagem. Sync só depois de cruzar o conteúdo.
+                existing?.cloudState == CloudSyncState.LOCAL_ONLY -> CloudSyncState.LOCAL_ONLY
+                existing?.oneDriveItemId != null -> existing.cloudState
                 else -> CloudSyncState.LOCAL_ONLY
             },
             cachedFilePath = existing?.cachedFilePath,
@@ -7040,6 +7040,11 @@ class SyncCoordinator(
     /** Nuvem + original abrível (Galeria ou cache verificado no disco). */
     private fun cloudStateAfterVerifiedLocal(row: SyncMetadataEntity, verifiedFile: File): CloudSyncState {
         if (row.oneDriveItemId == null) return row.cloudState
+        if (row.cloudState == CloudSyncState.LOCAL_ONLY ||
+            row.cloudState == CloudSyncState.PENDING_UPLOAD
+        ) {
+            return row.cloudState
+        }
         if (!verifiedFile.isFile || verifiedFile.length() <= 0L) {
             return if (localOriginalPresent(row)) CloudSyncState.SYNCED else CloudSyncState.CLOUD_ONLY
         }
