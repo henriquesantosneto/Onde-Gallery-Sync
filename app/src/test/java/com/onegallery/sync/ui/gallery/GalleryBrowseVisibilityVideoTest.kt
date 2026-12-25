@@ -154,8 +154,9 @@ class GalleryBrowseVisibilityVideoTest {
         )
         assertFalse(item.videoCountsAsLocalBrowseThumb())
         assertTrue(item.hasLocalVideoCoverOnDevice())
-        assertFalse(item.hasBrowsableThumbnail(repo))
-        assertFalse(recomputeShowInBrowseGrid(item))
+        assertTrue(item.canBrowseFromMediaStore())
+        assertTrue(item.hasBrowsableThumbnail(repo))
+        assertTrue(recomputeShowInBrowseGrid(item))
     }
 
     @Test

@@ -1280,6 +1280,9 @@ internal class GalleryBlitGridView(
                     ?: fullThumbFallback(job)?.let { file ->
                         decodeJob(DecodeJob(job.path, file, null))
                     }
+                    ?: mediaStoreFallback(job)?.let { uri ->
+                        decodeJob(DecodeJob(job.path, null, uri))
+                    }
                 if (bitmap != null) {
                     if (released) {
                         if (!bitmap.isRecycled) bitmap.recycle()
@@ -1471,6 +1474,20 @@ internal class GalleryBlitGridView(
         return full
     }
 
+    private fun mediaStoreFallback(job: DecodeJob): Uri? {
+        if (job.uri != null) return null
+        val item = entries.firstNotNullOfOrNull { entry ->
+            (entry as? GalleryGridEntry.Photo)?.item?.takeIf { it.canonicalPath == job.path }
+        } ?: return null
+        if (item.localReleasedForSpace) return null
+        if (item.cloudState == CloudSyncState.CLOUD_ONLY ||
+            item.cloudState == CloudSyncState.PENDING_DOWNLOAD
+        ) {
+            return null
+        }
+        return item.localUri
+    }
+
     private fun fullThumbFallback(job: DecodeJob): File? {
         val item = entries.firstNotNullOfOrNull { entry ->
             (entry as? GalleryGridEntry.Photo)?.item?.takeIf { it.canonicalPath == job.path }
@@ -1507,6 +1524,9 @@ internal class GalleryBlitGridView(
             ) {
                 continue
             }
+            val stillPaintable = item.cachedPlaceholderThumb?.isFile == true ||
+                (item.localUri != null && !item.localReleasedForSpace)
+            if (stillPaintable) continue
             dropSessionThumb(item.canonicalPath)
         }
     }
@@ -1525,7 +1545,12 @@ internal class GalleryBlitGridView(
     private fun blitDecodeSource(item: GalleryDisplayItem): Pair<File?, Uri?>? {
         savedThumbFile(item)?.let { return it to null }
         val uri = item.localUri
-        if (item.canBrowseFromMediaStore() && uri != null) return null to uri
+        if (uri != null && !item.localReleasedForSpace &&
+            item.cloudState != CloudSyncState.CLOUD_ONLY &&
+            item.cloudState != CloudSyncState.PENDING_DOWNLOAD
+        ) {
+            return null to uri
+        }
         val model = gridPaintModel(item, mediaCache) ?: return null
         val file = (model as? DiskThumb)?.file?.takeIf { it.isFile }
         if (file == null) return null

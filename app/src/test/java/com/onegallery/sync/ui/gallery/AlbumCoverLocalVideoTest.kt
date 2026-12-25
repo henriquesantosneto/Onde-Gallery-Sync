@@ -46,9 +46,9 @@ class AlbumCoverLocalVideoTest {
     @Test
     fun syncedLocalVideo_withoutPoster_staysOutOfGalleryAndCover() {
         val item = syncedLocalVideo("v.mp4")
-        assertFalse(item.hasBrowsableThumbnail(repo))
-        assertFalse(item.isEligibleForAlbumCover(repo))
-        assertEquals(null, resolveAlbumCoverItem(listOf(item), repo))
+        assertTrue(item.hasBrowsableThumbnail(repo))
+        assertTrue(item.isEligibleForAlbumCover(repo))
+        assertEquals(item.canonicalPath, resolveAlbumCoverItem(listOf(item), repo)?.canonicalPath)
     }
 
     @Test
@@ -76,8 +76,9 @@ class AlbumCoverLocalVideoTest {
             sortTimestamp = 50L,
         )
         assertFalse(item.imageCountsAsLocalBrowseThumb())
-        assertFalse(item.isEligibleForAlbumCover(repo))
-        assertEquals(null, resolveAlbumCoverItem(listOf(item), repo))
+        assertTrue(item.canBrowseFromMediaStore())
+        assertTrue(item.isEligibleForAlbumCover(repo))
+        assertEquals(item.canonicalPath, resolveAlbumCoverItem(listOf(item), repo)?.canonicalPath)
     }
 
     @Test

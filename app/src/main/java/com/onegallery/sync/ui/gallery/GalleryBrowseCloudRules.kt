@@ -22,10 +22,6 @@ fun GalleryDisplayItem.canBrowseFromMediaStore(): Boolean {
     ) {
         return false
     }
-    if (!oneDriveItemId.isNullOrBlank() && cloudState != CloudSyncState.LOCAL_ONLY) {
-        val hasLocalCopy = cachedOriginal?.takeIf { it.isFile && it.length() > 0L } != null
-        if (!hasLocalCopy) return false
-    }
     return true
 }
 
