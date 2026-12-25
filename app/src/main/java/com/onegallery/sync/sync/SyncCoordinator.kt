@@ -1708,7 +1708,8 @@ class SyncCoordinator(
                         localMediaRepository.invalidateLocalGallerySnapshot()
                         val items = localMediaRepository.loadLocalGallerySnapshot()
                         if (items.isNotEmpty()) {
-                            applyLocalIndexPass(items, lightMetadataOnly = true)
+                            val pass = applyLocalIndexPass(items, lightMetadataOnly = true)
+                            reconcileMissingLocalItems(pass.seenPaths)
                         }
                         notifyGalleryDisplayRefresh()
                     } finally {

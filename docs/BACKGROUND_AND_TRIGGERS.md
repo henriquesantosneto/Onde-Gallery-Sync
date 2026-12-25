@@ -55,7 +55,7 @@ Miniaturas em andamento, com a notificação ainda visível, não impedem o pró
 ## MediaLibraryChangeWatcher
 
 - Observa URIs de imagens e vídeos no MediaStore enquanto a configuração inicial já terminou, mesmo com o sync em segundo plano desligado.
-- Na hora, invalida a leitura local e grava no Room só o que mudou no aparelho, depois de **400 ms**. A foto nova entra na grade com a miniatura do MediaStore, sem esperar o JPEG do app.
+- Na hora, invalida a leitura local e grava no Room só o que mudou no aparelho, depois de **400 ms**. A foto nova entra na grade com a miniatura do MediaStore, sem esperar o JPEG do app. Foto que sumiu do MediaStore sai do índice nessa mesma leitura, para não ficar célula cinza.
 - **Debounce do sync:** 8 s (`DEBOUNCE_MS`) antes de reagir.
 - Enfileira sync com delay **30 s** (`LIBRARY_CHANGE_DELAY_SEC`) para agrupar imports (WhatsApp, câmera). O `enqueueSyncSoon` padrão, usado por outros gatilhos, também é 30 s.
 - O sync em segundo plano continua **suprimido** enquanto sync está rodando e por janelas após sync / liberação de espaço (evita ciclo infinito). A gravação rápida no Room espera o mutex e tenta de novo.
