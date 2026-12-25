@@ -91,7 +91,7 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 - O passo se chama **Indexando arquivos da nuvem…**. O status e a notificação mostram esse passo geral.
 - Arquivos presentes no drive sem par local → `CloudSyncState.CLOUD_ONLY`. A listagem já gravou esses arquivos no índice.
 - Este passo vem depois do aparelho: índice local, data, GPS e miniaturas locais terminam antes da validação e da listagem da nuvem.
-- Cada item da nuvem é fechado por vez: data de captura, GPS e miniatura. O registro no índice já aconteceu durante a listagem. Só então o item sai da fila e o seguinte sobe. Não baixa o original automaticamente. O que ainda faltar segue no pós-sync. Esse fechamento também roda quando a comparação item a item foi pulada e ainda falta miniatura, data ou GPS.
+- Cada item da nuvem é fechado por vez: data de captura, GPS e miniatura. O registro no índice já aconteceu durante a listagem. Só então o item sai da fila e o seguinte sobe. Não baixa o original automaticamente. Se a miniatura da nuvem ainda faltar, ela é gerada de novo nesse mesmo passo, antes de **Verificando consistência do índice…** e de **Finalizando sincronismo…**. Esse fechamento também roda quando a comparação item a item foi pulada e ainda falta miniatura, data ou GPS. A miniatura dessa indexação não fica para o cache depois de Finalizando.
 
 ### 6. Sanitização (`SANITIZING_INDEX`)
 

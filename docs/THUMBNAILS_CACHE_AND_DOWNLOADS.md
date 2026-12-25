@@ -20,7 +20,7 @@ Parâmetros de qualidade local:
 
 ## Miniaturas locais antes da validação
 
-No sync bidirecional, cada arquivo do aparelho é fechado de uma vez, no passo **Indexando arquivos do aparelho…**, antes de validar conta, rede, Wi‑Fi e bateria. O mesmo item lê a data de captura e o GPS, gera a miniatura e só então sai da fila. Arquivo igual ao índice, com data e GPS já lidos e miniatura pronta, segue sem reabrir o original. Se a miniatura local ainda faltar, ela é gerada de novo nesse mesmo passo, antes da validação da nuvem. Foto que o BitmapFactory não abre tenta o ImageDecoder. A mídia local não volta depois num passo geral de miniaturas, data ou locais. A grade mostra o item assim que o JPEG entra no cache. Na nuvem, cada item só na nuvem também é fechado por vez: registro, data de captura, GPS e miniatura. O que ainda faltar na nuvem segue depois.
+No sync bidirecional, cada arquivo do aparelho é fechado de uma vez, no passo **Indexando arquivos do aparelho…**, antes de validar conta, rede, Wi‑Fi e bateria. O mesmo item lê a data de captura e o GPS, gera a miniatura e só então sai da fila. Arquivo igual ao índice, com data e GPS já lidos e miniatura pronta, segue sem reabrir o original. Se a miniatura local ainda faltar, ela é gerada de novo nesse mesmo passo, antes da validação da nuvem. Foto que o BitmapFactory não abre tenta o ImageDecoder. A mídia local não volta depois num passo geral de miniaturas, data ou locais. A grade mostra o item assim que o JPEG entra no cache. Na nuvem, cada item só na nuvem também é fechado por vez: registro, data de captura, GPS e miniatura. Se a miniatura da nuvem ainda faltar, ela é gerada de novo no mesmo passo **Indexando arquivos da nuvem…**, antes de Finalizando.
 
 ## Prefetch pós-sync
 

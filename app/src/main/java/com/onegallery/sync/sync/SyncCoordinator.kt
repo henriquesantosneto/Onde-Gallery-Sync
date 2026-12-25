@@ -3203,6 +3203,7 @@ class SyncCoordinator(
                     }
                     cloudOnly += cloudOnlyCounted.get()
                     if (cloudOnlyCandidates > 0) clearRunQueueOnly()
+                    finishMissingCloudThumbnailsDuringCloudIndex()
 
                     val pendingCount = syncMetadataDao.countPendingOperations()
                     var freedLocal = 0
@@ -4910,6 +4911,83 @@ class SyncCoordinator(
         }
     }
 
+    /**
+     * Miniatura da nuvem que ainda falta depois da indexação.
+     * Fica no mesmo passo **Indexando arquivos da nuvem…**, antes de Finalizando.
+     */
+    private suspend fun finishMissingCloudThumbnailsDuringCloudIndex() {
+        val missing = ArrayList<SyncMetadataEntity>()
+        syncMetadataDao.forEachPage { page ->
+            page.filterTo(missing) { row ->
+                row.localMediaId == null &&
+                    !row.oneDriveItemId.isNullOrBlank() &&
+                    row.cloudState == CloudSyncState.CLOUD_ONLY &&
+                    row.canonicalPath !in userDeletedPaths &&
+                    rowCanBuildThumbnail(row) &&
+                    rowNeedsThumbnailPrefetch(row)
+            }
+        }
+        if (missing.isEmpty()) return
+        val publishQueue = shouldPublishSyncActivityUi()
+        if (publishQueue) {
+            publishProcessingQueue(
+                missing.map { row ->
+                    SyncQueueDisplayRow(
+                        canonicalPath = row.canonicalPath,
+                        displayName = row.displayName,
+                        statusLabel = "Na nuvem…",
+                    )
+                },
+                missing.size,
+            )
+        }
+        val finished = AtomicInteger(0)
+        try {
+            setSyncProgress(
+                SyncProgressPhase.REGISTERING_CLOUD_ONLY,
+                "Indexando arquivos da nuvem…",
+                "0/${missing.size} miniaturas da nuvem.",
+                alsoUpdateLastMessage = false,
+                done = 0,
+                total = missing.size,
+            )
+            withContext(Dispatchers.IO) {
+                supervisorScope {
+                    missing.map { row ->
+                        async {
+                            ThumbnailPace.withPermit(ThumbnailPace.stageCap(PARALLEL_CLOUD_ONLY_REGISTER)) {
+                                ensureNotCancelled()
+                                coroutineContext.ensureActive()
+                                try {
+                                    generateCloudThumbnailForItem(row.canonicalPath)
+                                    scheduleGalleryDisplayRefreshCoalesced()
+                                } finally {
+                                    val done = finished.incrementAndGet()
+                                    if (done == 1 || done % 8 == 0 || done == missing.size) {
+                                        setSyncProgress(
+                                            SyncProgressPhase.REGISTERING_CLOUD_ONLY,
+                                            "Indexando arquivos da nuvem…",
+                                            "$done/${missing.size} miniaturas da nuvem.",
+                                            alsoUpdateLastMessage = false,
+                                            done = done,
+                                            total = missing.size,
+                                        )
+                                    }
+                                    if (publishQueue) {
+                                        removeActiveSyncItem(row.canonicalPath)
+                                        removeFromRunQueue(row.canonicalPath)
+                                    }
+                                }
+                            }
+                        }
+                    }.awaitAll()
+                }
+            }
+        } finally {
+            if (publishQueue) clearRunQueueAndActiveTransfers()
+        }
+    }
+
     /** Miniatura deste arquivo local, com uma nova tentativa antes de liberar o item. */
     private suspend fun generateLocalThumbnailForItem(canonical: String) {
         generateThumbnailsAlongsideIndex(
@@ -4923,6 +5001,22 @@ class SyncCoordinator(
             paths = listOf(canonical),
             localSourcesOnly = true,
             cloudSourcesOnly = false,
+        )
+    }
+
+    /** Miniatura deste item só na nuvem, com uma nova tentativa antes de liberar o item. */
+    private suspend fun generateCloudThumbnailForItem(canonical: String) {
+        generateThumbnailsAlongsideIndex(
+            paths = listOf(canonical),
+            localSourcesOnly = false,
+            cloudSourcesOnly = true,
+        )
+        val row = syncMetadataDao.getByCanonicalPath(canonical) ?: return
+        if (!rowNeedsThumbnailPrefetch(row) || row.oneDriveItemId.isNullOrBlank()) return
+        generateThumbnailsAlongsideIndex(
+            paths = listOf(canonical),
+            localSourcesOnly = false,
+            cloudSourcesOnly = true,
         )
     }
 
@@ -5247,11 +5341,7 @@ class SyncCoordinator(
                 upsertMetadataRows(listOf(completed))
             }
         }
-        generateThumbnailsAlongsideIndex(
-            paths = listOf(path),
-            localSourcesOnly = false,
-            cloudSourcesOnly = true,
-        )
+        generateCloudThumbnailForItem(path)
         return registration.counted
     }
 
@@ -7204,10 +7294,7 @@ class SyncCoordinator(
             existing = row,
             onDevicePaths = onDevicePaths,
             userDeletedPaths = userDeletedPaths,
-            thumbnailMissing = mediaCacheRepository.thumbnailIfCached(
-                row.canonicalPath,
-                remote.itemId,
-            ) == null,
+            thumbnailMissing = rowNeedsThumbnailPrefetch(row),
         )
         return if (needsRegister || needsFinish) remote else null
     }
