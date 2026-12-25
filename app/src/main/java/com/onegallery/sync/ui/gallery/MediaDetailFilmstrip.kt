@@ -111,12 +111,8 @@ fun MediaDetailFilmstrip(
     LaunchedEffect(items, viewportPx) {
         val index = pagerState.currentPage.coerceIn(0, items.lastIndex)
         snapshotFlow { listState.layoutInfo.viewportSize.width }.first { it > 0 }
-        if (listState.layoutInfo.visibleItemsInfo.none { it.index == index }) {
-            listState.scrollToItem(index)
-        }
-        snapshotFlow { listState.layoutInfo }.first { info ->
-            info.visibleItemsInfo.any { it.index == index && it.size >= selectedPx - 2 }
-        }
+        listState.scrollToItem(index)
+        snapshotFlow { listState.layoutInfo.visibleItemsInfo.any { it.index == index } }.first { it }
         val width = listState.layoutInfo.viewportSize.width
         if (width != viewportPx) {
             viewportPx = width
@@ -142,7 +138,7 @@ fun MediaDetailFilmstrip(
         modifier = modifier
             .zIndex(2f)
             .fillMaxWidth()
-            .graphicsLayer { alpha = if (stripCentered) 1f else 0f }
+            .graphicsLayer { alpha = 1f }
             .background(
                 Brush.verticalGradient(
                     colors = listOf(
