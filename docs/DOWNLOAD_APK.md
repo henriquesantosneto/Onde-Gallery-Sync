@@ -6,9 +6,9 @@ O agent roda `./scripts/ship-apk.sh` e publica no **GitHub Releases**. O arquivo
 
 `https://github.com/henriquesantosneto/Onde-Gallery-Sync/releases/download/v{VERSÃO}-debug/OneGallerySync-{VERSÃO}-debug.apk`
 
-Versão atual em `app/build.gradle.kts`: **0.8.638**. O APK publicado é o **0.8.638**.
+Versão atual em `app/build.gradle.kts`: **0.8.640**. O APK publicado é o **0.8.640**.
 
-https://raw.githubusercontent.com/henriquesantosneto/Onde-Gallery-Sync/main/releases/OneGallerySync-0.8.638-debug.apk
+https://raw.githubusercontent.com/henriquesantosneto/Onde-Gallery-Sync/main/releases/OneGallerySync-0.8.640-debug.apk
 
 A cópia no `main` fica em `releases/OneGallerySync-{VERSÃO}-debug.apk`:
 
@@ -36,7 +36,7 @@ Requer `GITHUB_TOKEN` ou `gh auth login` com permissão de release no repo.
 ## Instalar no telemóvel
 
 ```bash
-adb install -r OneGallerySync-0.8.638-debug.apk
+adb install -r OneGallerySync-0.8.640-debug.apk
 ```
 
 Ou copie o APK para o Samsung e abra-o (permitir instalação de apps desconhecidos).
