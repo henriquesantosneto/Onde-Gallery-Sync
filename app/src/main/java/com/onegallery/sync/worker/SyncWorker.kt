@@ -54,12 +54,20 @@ class SyncWorker(
 
     override suspend fun getForegroundInfo(): ForegroundInfo {
         val app = applicationContext as OneGalleryApplication
-        val message = if (app.isSyncCoordinatorReady()) {
+        val ready = app.isSyncCoordinatorReady()
+        val message = if (ready) {
             app.syncCoordinator.syncNotificationStatusText()
         } else {
             applicationContext.getString(com.onegallery.sync.R.string.sync_notification_message)
         }
-        return SyncForegroundNotifications.foregroundInfo(applicationContext, message)
+        val percent = if (ready) app.syncCoordinator.state.value.syncProgressPercent else null
+        val indeterminate = if (ready) app.syncCoordinator.syncNotificationIndeterminate() else true
+        return SyncForegroundNotifications.foregroundInfo(
+            applicationContext,
+            message,
+            percent = percent,
+            indeterminate = indeterminate,
+        )
     }
 
     private suspend fun doWorkBody(

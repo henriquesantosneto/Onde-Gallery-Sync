@@ -70,16 +70,19 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.sample
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.update
 import java.io.File
@@ -439,8 +442,11 @@ class SyncCoordinator(
             scheduleGalleryDisplayRefreshCoalesced()
         }
         backgroundScope?.launch(Dispatchers.IO) {
+            // A abertura da galeria lê o mesmo Room. As estatísticas esperam a grade.
+            delay(INDEX_STATS_OPEN_DEFER_MS)
             refreshIndexUsageStats()
             syncMetadataDao.observeMetadataCount()
+                .distinctUntilChanged()
                 .sample(INDEX_STATS_SAMPLE_MS)
                 .collect { refreshIndexUsageStats() }
         }
@@ -972,6 +978,7 @@ class SyncCoordinator(
     fun markGalleryUsableForAutoSync() {
         if (!galleryMarkedUsableForAutoSync.compareAndSet(false, true)) return
         deferAutoSyncUntilGalleryUsable.set(false)
+        kickThumbnailPrefetchIfIdle()
         val scope = backgroundScope ?: return
         scope.launch(Dispatchers.IO) {
             if (!syncPreferences.backgroundSyncAlwaysEnabled || !syncPreferences.hasCompletedSetup) return@launch
@@ -1315,18 +1322,36 @@ class SyncCoordinator(
     /** Status da notificação: o passo geral em curso e o percentual. */
     fun syncNotificationStatusText(): String {
         val state = _state.value
-        if (!state.isRunning &&
-            !state.groupedSyncProcess &&
-            !state.prefetchingThumbnails &&
-            !state.thumbnailWorkActive &&
-            !state.indexingCaptureDate &&
-            state.progressPhase == SyncProgressPhase.IDLE
-        ) {
+        if (syncNotificationIdle(state)) {
             return state.lastMessage.lineSequence().firstOrNull()?.trim().orEmpty()
                 .ifBlank { "Pronto para sincronizar." }
         }
         return syncProgressStatusText(state.currentSyncOperationName(), state.syncProgressPercent)
     }
+
+    /** Sem trabalho em curso a notificação não pode ficar com a barra girando. */
+    fun syncNotificationIndeterminate(): Boolean {
+        val state = _state.value
+        return com.onegallery.sync.sync.syncNotificationProgressIndeterminate(
+            percent = state.syncProgressPercent,
+            isRunning = state.isRunning,
+            groupedSyncProcess = state.groupedSyncProcess,
+            prefetchingThumbnails = state.prefetchingThumbnails,
+            thumbnailWorkActive = state.thumbnailWorkActive,
+            indexingCaptureDate = state.indexingCaptureDate,
+            syncStartPending = state.syncStartPending,
+            phaseIdle = state.progressPhase == SyncProgressPhase.IDLE,
+        )
+    }
+
+    private fun syncNotificationIdle(state: SyncUiState): Boolean =
+        !state.isRunning &&
+            !state.groupedSyncProcess &&
+            !state.prefetchingThumbnails &&
+            !state.thumbnailWorkActive &&
+            !state.indexingCaptureDate &&
+            !state.syncStartPending &&
+            state.progressPhase == SyncProgressPhase.IDLE
 
     fun noteWorkerForegroundJob(job: Job?) {
         foregroundWorkerJob.set(job)
@@ -1416,7 +1441,21 @@ class SyncCoordinator(
         }
     }
 
-    val galleryMetadata: Flow<List<SyncMetadataEntity>> = channelFlow {
+    /**
+     * Um único leitor do índice. Cada coletor da galeria recebia o fluxo frio e
+     * relia a biblioteca inteira, e a abertura ficava na bolinha.
+     */
+    val galleryMetadata: Flow<List<SyncMetadataEntity>> = galleryMetadataFlow()
+        .let { upstream ->
+            val scope = backgroundScope
+            if (scope != null) {
+                upstream.shareIn(scope, SharingStarted.Eagerly, replay = 1)
+            } else {
+                upstream
+            }
+        }
+
+    private fun galleryMetadataFlow(): Flow<List<SyncMetadataEntity>> = channelFlow {
         val rowCount = withContext(Dispatchers.IO) {
             runCatching { syncMetadataDao.countAll() }.getOrDefault(0)
         }
@@ -1454,6 +1493,7 @@ class SyncCoordinator(
         }
         if (rowCount > 0) emitFullIndex()
         syncMetadataDao.observeMetadataCount()
+            .distinctUntilChanged()
             .debounce {
                 when {
                     deviceLibraryPrepActive -> GALLERY_METADATA_DEBOUNCE_MS
@@ -1564,6 +1604,7 @@ class SyncCoordinator(
 
     /** Retoma miniaturas pendentes (ex.: ao abrir a tela Sync com milhares no índice). */
     fun kickThumbnailPrefetchIfIdle() {
+        if (automaticSyncDeferredForGalleryStartup()) return
         if (_state.value.isRunning || _state.value.syncStartPending) return
         if (backgroundThumbPrefetchJob?.isActive == true) return
         scheduleBackgroundThumbnailPrefetchIfNeeded()
@@ -7361,6 +7402,7 @@ class SyncCoordinator(
         const val GALLERY_METADATA_DEBOUNCE_DURING_SYNC_MS = 4_000L
         const val RUN_QUEUE_UI_COALESCE_MS = 250L
         const val INDEX_STATS_SAMPLE_MS = 20_000L
+        const val INDEX_STATS_OPEN_DEFER_MS = 8_000L
         /** Espera Coil gravar JPEG antes de reindexar miniaturas na grade. */
         const val GALLERY_DISPLAY_REFRESH_AFTER_SCROLL_MS = 450L
         const val THUMB_BACKGROUND_MAX_TOTAL_PER_PASS = 800

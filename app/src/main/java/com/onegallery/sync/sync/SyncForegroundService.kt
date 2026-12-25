@@ -154,24 +154,36 @@ class SyncForegroundService : Service() {
         return app.syncCoordinator.state.value.syncProgressPercent
     }
 
+    private fun currentSyncIndeterminate(): Boolean {
+        val app = applicationContext as? OneGalleryApplication ?: return true
+        if (!app.isSyncCoordinatorReady()) return true
+        return app.syncCoordinator.syncNotificationIndeterminate()
+    }
+
     private fun promote(message: String) {
         SyncForegroundNotifications.ensureChannel(this)
         val immediate = message.ifBlank { getString(R.string.sync_notification_message) }
-        if (!postForeground(immediate, percent = null)) {
+        if (!postForeground(immediate, percent = null, indeterminate = true)) {
             foregroundReady.set(false)
             return
         }
         foregroundReady.set(true)
         val live = syncNotificationMessage(message)
-        val percent = currentSyncPercent()
-        if (live != immediate || percent != null) {
-            postForeground(live, percent)
-        }
+        postForeground(live, currentSyncPercent(), currentSyncIndeterminate())
     }
 
-    private fun postForeground(message: String, percent: Int?): Boolean {
+    private fun postForeground(
+        message: String,
+        percent: Int?,
+        indeterminate: Boolean = percent == null,
+    ): Boolean {
         return try {
-            val notification = SyncForegroundNotifications.buildNotification(this, message, percent)
+            val notification = SyncForegroundNotifications.buildNotification(
+                this,
+                message,
+                percent,
+                indeterminate,
+            )
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 startForeground(
                     SyncForegroundNotifications.NOTIFICATION_ID,
@@ -307,8 +319,18 @@ class SyncForegroundService : Service() {
             } else {
                 null
             }
+            val indeterminate = if (app != null && app.isSyncCoordinatorReady()) {
+                app.syncCoordinator.syncNotificationIndeterminate()
+            } else {
+                percent == null
+            }
             SyncForegroundNotifications.ensureChannel(context)
-            val notification = SyncForegroundNotifications.buildNotification(context, text, percent)
+            val notification = SyncForegroundNotifications.buildNotification(
+                context,
+                text,
+                percent,
+                indeterminate,
+            )
             context.getSystemService(android.app.NotificationManager::class.java)
                 ?.notify(SyncForegroundNotifications.NOTIFICATION_ID, notification)
         }
@@ -365,6 +387,27 @@ internal fun coreSyncHoldsProcess(
     uiHandoffActive: Boolean,
     serviceRunActive: Boolean,
 ): Boolean = isRunning || uiHandoffActive || serviceRunActive
+
+/** Barra girando só enquanto há percentual ausente e trabalho de sync em curso. */
+internal fun syncNotificationProgressIndeterminate(
+    percent: Int?,
+    isRunning: Boolean,
+    groupedSyncProcess: Boolean,
+    prefetchingThumbnails: Boolean,
+    thumbnailWorkActive: Boolean,
+    indexingCaptureDate: Boolean,
+    syncStartPending: Boolean,
+    phaseIdle: Boolean,
+): Boolean {
+    if (percent != null) return false
+    return isRunning ||
+        groupedSyncProcess ||
+        prefetchingThumbnails ||
+        thumbnailWorkActive ||
+        indexingCaptureDate ||
+        syncStartPending ||
+        !phaseIdle
+}
 
 internal fun shouldHoldSyncNotification(
     syncRunning: Boolean,

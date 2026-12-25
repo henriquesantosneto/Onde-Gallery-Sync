@@ -97,6 +97,46 @@ class SyncForegroundStartTest {
     }
 
     @Test
+    fun idleNotificationDoesNotSpin() {
+        assertFalse(
+            syncNotificationProgressIndeterminate(
+                percent = null,
+                isRunning = false,
+                groupedSyncProcess = false,
+                prefetchingThumbnails = false,
+                thumbnailWorkActive = false,
+                indexingCaptureDate = false,
+                syncStartPending = false,
+                phaseIdle = true,
+            ),
+        )
+        assertTrue(
+            syncNotificationProgressIndeterminate(
+                percent = null,
+                isRunning = true,
+                groupedSyncProcess = false,
+                prefetchingThumbnails = false,
+                thumbnailWorkActive = false,
+                indexingCaptureDate = false,
+                syncStartPending = false,
+                phaseIdle = false,
+            ),
+        )
+        assertFalse(
+            syncNotificationProgressIndeterminate(
+                percent = 40,
+                isRunning = true,
+                groupedSyncProcess = false,
+                prefetchingThumbnails = false,
+                thumbnailWorkActive = false,
+                indexingCaptureDate = false,
+                syncStartPending = false,
+                phaseIdle = false,
+            ),
+        )
+    }
+
+    @Test
     fun notification_onlyWhileSyncOrItsWorker() {
         assertTrue(shouldHoldSyncNotification(syncRunning = true, syncWorkerSession = false))
         assertTrue(shouldHoldSyncNotification(syncRunning = false, syncWorkerSession = true))

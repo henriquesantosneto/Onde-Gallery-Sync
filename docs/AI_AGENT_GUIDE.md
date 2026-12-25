@@ -35,6 +35,7 @@ Graph / Dropbox / SAF ├──► SyncCoordinator ──► sync_metadata (Room
 - Reagir ao MediaStore **durante** sync sem supressão (`MEDIA_LIBRARY_SUPPRESS_DURING_SYNC_MS`).
 - Reagir ao MediaStore logo após **liberação de espaço local** sem janela de supressão.
 - Atualizar `galleryMetadata` na UI **sem debounce** (450 ms) em mass upsert.
+- Coletar `galleryMetadata` como fluxo frio: cada coletor releria o índice inteiro e a abertura ficaria na bolinha. O coordinator compartilha uma leitura só.
 
 **Fazer:**
 

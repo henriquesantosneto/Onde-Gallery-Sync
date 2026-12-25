@@ -4,13 +4,14 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.611**, `versionCode` **638**.
+Em `app/build.gradle.kts`: `versionName` **0.8.612**, `versionCode` **639**.
 
 ## SyncCoordinator
 
 | Constante | Valor | Descrição |
 |-----------|-------|-----------|
-| `GALLERY_METADATA_DEBOUNCE_MS` | 450 | Debounce do Flow Room → UI, fora do sync |
+| `GALLERY_METADATA_DEBOUNCE_MS` | 450 | Debounce do Flow Room → UI, fora do sync. A releitura do índice só ocorre quando a contagem de linhas muda |
+| `INDEX_STATS_OPEN_DEFER_MS` | 8 000 | Estatísticas do índice esperam a abertura da galeria |
 | `GALLERY_METADATA_DEBOUNCE_DURING_SYNC_MS` | 4 000 | Debounce da grade nas etapas de nuvem do sync |
 | indexação com miniaturas | 450 | Indexação local, registro só na nuvem, data e GPS do aparelho usam `GALLERY_METADATA_DEBOUNCE_MS` |
 | `GALLERY_METADATA_DEBOUNCE_DURING_PREFETCH_MS` | 20 000 | Debounce da grade durante prefetch em massa |
@@ -21,7 +22,7 @@ Em `app/build.gradle.kts`: `versionName` **0.8.611**, `versionCode` **638**.
 | `GalleryLargeLibrary.FAST_VISIBLE_FILTER_ROW_COUNT` | 3 000 | Filtro de grade usa flags do índice sem stat em disco |
 | `GalleryLargeLibrary.WARM_LOCAL_INDEX_DEFER_MS` | 12 000 | Atraso antes de varrer MediaStore com Room vazio |
 | `GalleryLargeLibrary.METADATA_PREVIEW_ROW_COUNT` | 4 000 | Usar SELECT LIMIT antes do índice completo |
-| `GalleryLargeLibrary.METADATA_PREVIEW_LIMIT` | 1 500 | Linhas recentes na prévia da galeria. O índice inteiro segue em páginas, sem espera |
+| `GalleryLargeLibrary.METADATA_PREVIEW_LIMIT` | 1 500 | Prévia da galeria, sem ordenar a tabela inteira. O índice inteiro segue em páginas, numa leitura só |
 | `GALLERY_OPEN_THUMB_BATCH` | 32 | Itens por leva de miniatura com a galeria aberta |
 | `GALLERY_OPEN_THUMB_MAX_PER_PASS` | 64 | Máximo por passagem silenciosa com a galeria aberta |
 | `GALLERY_OPEN_THUMB_PARALLEL` | 2 | Miniaturas em paralelo com a galeria aberta e a lista parada |

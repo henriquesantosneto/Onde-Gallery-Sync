@@ -47,6 +47,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.update
@@ -566,7 +567,7 @@ class GalleryViewModel(
                 }
                 emit(snapshot)
             }.flowOn(Dispatchers.IO)
-        }
+        }.shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
 
     /** Lista visível muda quando o sincronismo grava JPEG (não na rolagem). */
     private val librarySnapshotLive = combine(
@@ -587,6 +588,7 @@ class GalleryViewModel(
             previous.fingerprint == next.fingerprint &&
             previous.userAlbums == next.userAlbums
     }.flowOn(Dispatchers.Default)
+        .shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
 
     private val effectiveLibrarySnapshot = combine(
         galleryBootstrap,
@@ -614,7 +616,7 @@ class GalleryViewModel(
             liveVisible > 0 -> liveFiltered
             else -> bootstrapFiltered ?: liveFiltered
         }
-    }
+    }.shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
 
     private fun filterRemovedFromLibrarySnapshot(
         snapshot: LibrarySnapshot,

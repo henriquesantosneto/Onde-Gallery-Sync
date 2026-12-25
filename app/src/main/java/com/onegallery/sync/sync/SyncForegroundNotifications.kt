@@ -45,7 +45,12 @@ object SyncForegroundNotifications {
         manager.createNotificationChannel(channel)
     }
 
-    fun buildNotification(context: Context, message: String, percent: Int? = null): Notification {
+    fun buildNotification(
+        context: Context,
+        message: String,
+        percent: Int? = null,
+        indeterminate: Boolean = percent == null,
+    ): Notification {
         val openApp = PendingIntent.getActivity(
             context,
             0,
@@ -54,28 +59,35 @@ object SyncForegroundNotifications {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        return NotificationCompat.Builder(context, CHANNEL_ID)
+        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_sync)
             .setContentTitle(context.getString(R.string.sync_notification_title))
             .setContentText(message)
             .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setContentIntent(openApp)
             .setOngoing(true)
-            .setProgress(100, percent ?: 0, percent == null)
             .setOnlyAlertOnce(true)
+        if (percent != null) {
+            builder.setProgress(100, percent, false)
+        } else if (indeterminate) {
+            builder.setProgress(0, 0, true)
+        }
+        builder
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-            .build()
+        return builder.build()
     }
 
     fun foregroundInfo(
         context: Context,
         message: String,
         notificationId: Int = NOTIFICATION_ID,
+        percent: Int? = null,
+        indeterminate: Boolean = percent == null,
     ): ForegroundInfo {
         ensureChannel(context)
-        val notification = buildNotification(context, message)
+        val notification = buildNotification(context, message, percent, indeterminate)
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             ForegroundInfo(
                 notificationId,
