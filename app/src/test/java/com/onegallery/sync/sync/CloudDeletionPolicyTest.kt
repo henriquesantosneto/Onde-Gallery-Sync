@@ -15,6 +15,22 @@ class CloudDeletionPolicyTest {
         assertFalse(rowWasOnCloud(row(remoteId = null, state = CloudSyncState.PENDING_UPLOAD)))
     }
 
+    @Test
+    fun phoneCopyStaysWhenCloudCheckIsUncertainOrListingDidNotFinish() {
+        assertFalse(mayDeleteLocalCopyAfterCloudCheck(listingFinished = false, cloudCopyConfirmedGone = true))
+        assertFalse(mayDeleteLocalCopyAfterCloudCheck(listingFinished = true, cloudCopyConfirmedGone = null))
+        assertFalse(mayDeleteLocalCopyAfterCloudCheck(listingFinished = true, cloudCopyConfirmedGone = false))
+        assertTrue(mayDeleteLocalCopyAfterCloudCheck(listingFinished = true, cloudCopyConfirmedGone = true))
+    }
+
+    @Test
+    fun largeSuddenBatchDoesNotDeletePhoneCopies() {
+        assertFalse(cloudDeleteBatchLooksUnsafe(confirmedGone = 2, syncedLocalCopies = 100))
+        assertFalse(cloudDeleteBatchLooksUnsafe(confirmedGone = 10, syncedLocalCopies = 100))
+        assertTrue(cloudDeleteBatchLooksUnsafe(confirmedGone = 30, syncedLocalCopies = 100))
+        assertTrue(cloudDeleteBatchLooksUnsafe(confirmedGone = 40, syncedLocalCopies = 80))
+    }
+
     private fun row(remoteId: String?, state: CloudSyncState) = SyncMetadataEntity(
         canonicalPath = "DCIM/Camera/a.jpg",
         displayName = "a.jpg",

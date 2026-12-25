@@ -77,7 +77,7 @@ A fila da tela Sync, nesta fase, lista cada cópia local ainda por comparar. O i
 Para cada linha local indexada:
 
 - Se não existe remoto e a foto nunca esteve na nuvem → candidato a **upload**.
-- Se o arquivo já estava na nuvem e a listagem confirma que sumiu → apaga também a cópia no aparelho. Não reenvia.
+- Se o arquivo já estava na nuvem e a consulta do item confirma que sumiu → apaga também a cópia no aparelho. Falha de acesso à nuvem não apaga a foto. Não reenvia.
 - Se existe remoto → compara timestamp (tolerância ~2 s), tamanho e o hash da nuvem ativa (**QuickXorHash** no OneDrive, **content_hash** no Dropbox).
 - Sync ocioso (delta vazio e aparelho estável) só pula a comparação se não houver arquivo local ainda sem confirmação na nuvem.
 - Nuvem mais nova → `PENDING_DOWNLOAD` ou placeholder (miniatura primeiro, original sob demanda).

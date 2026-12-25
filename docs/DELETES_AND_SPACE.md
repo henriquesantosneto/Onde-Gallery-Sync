@@ -2,7 +2,7 @@
 
 ## Filosofia
 
-A exclusão é bidirecional. Se o arquivo já estava na nuvem e some de lá, o sync também apaga a cópia no aparelho. Foto que nunca foi enviada não entra nessa regra. Se o Android pedir confirmação e ela não vier, a linha fica com `pendingDeleteTarget` e o próximo sync tenta de novo. Enquanto isso o item não volta a ser enviado.
+A exclusão é bidirecional. Se o arquivo já estava na nuvem e some de lá, o sync também apaga a cópia no aparelho. A listagem sozinha não basta: o app consulta o item na nuvem e só apaga no celular quando essa consulta confirma que ele sumiu. Falha de rede, sessão, listagem incompleta ou item que só mudou de pasta não apagam a foto. Se muitos arquivos parecerem sumidos de uma vez, nada é apagado no aparelho. Foto que nunca foi enviada não entra nessa regra. Se o Android pedir confirmação e ela não vier, a linha fica com `pendingDeleteTarget` e o próximo sync consulta a nuvem de novo antes de tentar apagar.
 
 ## Excluir no aparelho (Android 11+)
 

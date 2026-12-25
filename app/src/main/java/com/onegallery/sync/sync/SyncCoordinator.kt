@@ -1095,7 +1095,7 @@ class SyncCoordinator(
                             remoteListingAvailable = true
                             val listing = listRemoteFiles(userInitiated = userInitiated).getOrThrow()
                             fullListingSeen = !listing.incremental
-                            applyCloudDeletionsToDevice()
+                            applyCloudDeletionsToDevice(listing.unresolvedDeltaSkips)
                             remotePathsFromListing()
                         } else {
                             remoteListingAvailable = false
@@ -2795,7 +2795,7 @@ class SyncCoordinator(
                         syncPreferences.forceRemoteFullListingOnce = false
                     }
                     fullListingSeen = !remoteListing.incremental
-                    applyCloudDeletionsToDevice()
+                    applyCloudDeletionsToDevice(remoteListing.unresolvedDeltaSkips)
                     setSyncProgress(
                         SyncProgressPhase.LISTING_REMOTE,
                         if (remoteListing.incremental) "Nuvem atualizada (delta)" else "Listagem na nuvem concluída",
@@ -5682,6 +5682,12 @@ class SyncCoordinator(
         if (pending.isEmpty()) return
         pending.forEach { row ->
             ensureSyncMayContinue()
+            if (row.pendingDeleteTarget == PendingDeleteTarget.LOCAL && rowWasOnCloud(row)) {
+                val gone = cloudCopyConfirmedGone(row)
+                if (!mayDeleteLocalCopyAfterCloudCheck(cloudListingFinishedCleanly(), gone)) {
+                    return@forEach
+                }
+            }
             runCatching {
                 deleteItemsImmediately(listOf(row.canonicalPath), row.pendingDeleteTarget)
             }
@@ -7147,46 +7153,35 @@ class SyncCoordinator(
     }
 
     private suspend fun forgetRemovedRemoteKeys(keys: List<String>) {
-        val rows = ArrayList<SyncMetadataEntity>()
         for (key in keys) {
             val row = syncMetadataDao.getByOneDriveId(key) ?: syncMetadataDao.getByCanonicalPath(key)
             if (row == null) continue
             if (row.canonicalPath in userDeletedPaths) continue
+            // Só anota o aviso. A cópia do celular só sai depois da consulta confirmar que o item sumiu.
             remoteRemovedCanonicalPaths.add(row.canonicalPath)
-            val onDevice = row.localMediaId != null || !row.localContentUri.isNullOrBlank()
-            rows.add(
-                row.copy(
-                    oneDriveItemId = null,
-                    remoteQuickXorHash = null,
-                    remoteSizeBytes = null,
-                    remoteModifiedAt = null,
-                    cloudState = if (onDevice) CloudSyncState.LOCAL_ONLY else row.cloudState,
-                    pendingDeleteTarget = if (onDevice && rowWasOnCloud(row)) {
-                        PendingDeleteTarget.LOCAL
-                    } else {
-                        row.pendingDeleteTarget
-                    },
-                ),
-            )
         }
-        if (rows.isNotEmpty()) upsertMetadataRows(rows)
     }
 
     /**
      * Arquivo que já estava na nuvem e sumiu de lá também sai do aparelho.
      * Foto que nunca foi enviada continua candidata a upload.
      */
-    private suspend fun applyCloudDeletionsToDevice() {
+    private suspend fun applyCloudDeletionsToDevice(unresolvedDeltaSkips: Int) {
+        if (!cloudListingFinishedCleanly()) return
+        if (!networkMonitor.isOnline()) return
         val candidates = LinkedHashMap<String, SyncMetadataEntity>()
+        var syncedLocalCopies = 0
         var after = ""
         while (true) {
             val page = syncMetadataDao.getLocalCopyPageAfter(after, ROOM_UPSERT_CHUNK)
             if (page.isEmpty()) break
             for (row in page) {
+                if (rowWasOnCloud(row)) syncedLocalCopies++
                 if (row.canonicalPath in userDeletedPaths) continue
                 val pendingLocal = row.pendingDeleteTarget == PendingDeleteTarget.LOCAL
                 val removedInDelta = row.canonicalPath in remoteRemovedCanonicalPaths
                 val missingFromFullList = fullListingSeen &&
+                    unresolvedDeltaSkips == 0 &&
                     rowWasOnCloud(row) &&
                     !remoteListingSeenDao.contains(row.canonicalPath)
                 if (pendingLocal || removedInDelta || missingFromFullList) {
@@ -7200,30 +7195,33 @@ class SyncCoordinator(
         val confirmed = ArrayList<SyncMetadataEntity>()
         for (row in candidates.values) {
             ensureSyncMayContinue()
-            when (remotePresence(row.canonicalPath)) {
-                true -> {
-                    if (row.pendingDeleteTarget == PendingDeleteTarget.LOCAL) {
-                        syncMetadataDao.upsert(
-                            row.copy(
-                                pendingDeleteTarget = PendingDeleteTarget.NONE,
-                                cloudState = CloudSyncState.SYNCED,
-                            ),
-                        )
-                    }
-                }
-                null -> Unit
-                false -> confirmed.add(row)
+            if (!networkMonitor.isOnline()) return
+            val gone = cloudCopyConfirmedGone(row)
+            if (gone == false && row.pendingDeleteTarget == PendingDeleteTarget.LOCAL) {
+                syncMetadataDao.upsert(
+                    row.copy(
+                        pendingDeleteTarget = PendingDeleteTarget.NONE,
+                        cloudState = CloudSyncState.SYNCED,
+                    ),
+                )
+            }
+            if (mayDeleteLocalCopyAfterCloudCheck(listingFinished = true, cloudCopyConfirmedGone = gone)) {
+                confirmed.add(row)
             }
         }
         if (confirmed.isEmpty()) return
+        if (cloudDeleteBatchLooksUnsafe(confirmed.size, syncedLocalCopies)) {
+            setSyncProgress(
+                SyncProgressPhase.LISTING_REMOTE,
+                "Exclusão no aparelho adiada",
+                "Muitos arquivos sumiram da nuvem de uma vez. Nada foi apagado no celular.",
+                alsoUpdateLastMessage = true,
+            )
+            return
+        }
         for (row in confirmed) {
             syncMetadataDao.upsert(
                 row.copy(
-                    oneDriveItemId = null,
-                    remoteQuickXorHash = null,
-                    remoteSizeBytes = null,
-                    remoteModifiedAt = null,
-                    cloudState = CloudSyncState.LOCAL_ONLY,
                     pendingDeleteTarget = PendingDeleteTarget.LOCAL,
                     lastError = null,
                 ),
@@ -7249,18 +7247,63 @@ class SyncCoordinator(
         }
     }
 
-    /** true ainda está na nuvem, false sumiu, null a consulta falhou e não apaga. */
-    private suspend fun remotePresence(canonicalPath: String): Boolean? {
-        if (!usesCloudApi()) return false
-        val result = if (usesDropbox()) {
-            dropboxRepository.lookupRemoteFile(canonicalPath)
+    private fun cloudListingFinishedCleanly(): Boolean {
+        if (!usesCloudApi()) return true
+        val incomplete = if (usesDropbox()) {
+            dropboxRepository.listingWillResume()
         } else {
-            oneDriveRepository.lookupRemoteFileAtCanonicalPath(canonicalPath)
+            oneDriveRepository.listingWillResume()
         }
-        if (result.isFailure) return null
-        val remote = result.getOrNull() ?: return false
-        indexRemoteFilesFoundDuringListing(listOf(remote))
+        return !incomplete
+    }
+
+    /**
+     * true = a nuvem confirmou que o item sumiu.
+     * false = o item ainda existe.
+     * null = a consulta falhou; não apaga no celular.
+     */
+    private suspend fun cloudCopyConfirmedGone(row: SyncMetadataEntity): Boolean? {
+        if (!usesCloudApi()) return null
+        val remoteId = row.oneDriveItemId?.takeIf { it.isNotBlank() }
+        if (remoteId != null) {
+            val byId = if (usesDropbox()) {
+                dropboxRepository.getRemoteFileById(remoteId, row.canonicalPath)
+            } else {
+                oneDriveRepository.getRemoteDriveFileByItemId(remoteId, row.canonicalPath)
+            }
+            when {
+                byId.isSuccess && byId.getOrNull() != null -> {
+                    indexRemoteFilesFoundDuringListing(listOf(byId.getOrNull()!!))
+                    return false
+                }
+                byId.isSuccess && usesDropbox() -> Unit
+                byId.isFailure && cloudLookupMissing(byId.exceptionOrNull()) -> Unit
+                else -> return null
+            }
+        }
+        val byPath = if (usesDropbox()) {
+            dropboxRepository.lookupRemoteFile(row.canonicalPath)
+        } else {
+            oneDriveRepository.lookupRemoteFileAtCanonicalPath(row.canonicalPath)
+        }
+        if (byPath.isFailure) return null
+        val found = byPath.getOrNull()
+        if (found != null) {
+            indexRemoteFilesFoundDuringListing(listOf(found))
+            return false
+        }
         return true
+    }
+
+    private fun cloudLookupMissing(error: Throwable?): Boolean {
+        var current = error
+        while (current != null) {
+            if (current is retrofit2.HttpException && current.code() == 404) return true
+            val message = current.message.orEmpty().lowercase()
+            if (message.contains("itemnotfound") || message.contains("not_found")) return true
+            current = current.cause
+        }
+        return false
     }
 
     private suspend fun listRemoteFiles(
