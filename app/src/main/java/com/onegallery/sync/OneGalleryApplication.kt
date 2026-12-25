@@ -254,7 +254,10 @@ class OneGalleryApplication : Application() {
         mediaLibraryChangeWatcher = MediaLibraryChangeWatcher(
             context = applicationContext,
             syncPreferences = syncPreferences,
-            onLibraryChanged = { localMediaRepository.invalidateLocalGallerySnapshot() },
+            onLibraryChanged = {
+                localMediaRepository.invalidateLocalGallerySnapshot()
+                syncCoordinator.refreshLocalIndexAfterLibraryChange()
+            },
         )
         registerWifiSyncNetworkGuard()
         registerBatterySyncGuard()

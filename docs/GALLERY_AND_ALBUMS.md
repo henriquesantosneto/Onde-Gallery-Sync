@@ -71,7 +71,7 @@ Ao trazer um arquivo da nuvem, `SyncPaths.galleryFolderFromCanonicalForImport` g
 
 ## Abrir o app
 
-A grade usa a última lista já montada e, em seguida, o índice do Room. Foto ou vídeo ainda no aparelho entra mesmo sem o JPEG do app; a célula pede a miniatura do MediaStore. Item só na nuvem só entra se a miniatura já existe no disco.
+A grade usa a última lista já montada e, em seguida, o índice do Room. Foto ou vídeo ainda no aparelho entra mesmo sem o JPEG do app; a célula pede a miniatura do MediaStore. Item só na nuvem só entra se a miniatura já existe no disco. Foto nova no MediaStore entra no índice em cerca de meio segundo e aparece na grade sem esperar o sync da nuvem.
 
 ## Abrir a foto
 

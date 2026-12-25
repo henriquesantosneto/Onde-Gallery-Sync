@@ -36,7 +36,7 @@ No sync bidirecional, cada arquivo do aparelho é fechado de uma vez, no passo *
 
 Os envios e o índice encerram `isRunning` e o status de sync volta ao **IDLE**; o prefetch segue em levas curtas e silenciosas, inclusive com a tela Sync aberta. **`isSyncBusy` fica livre** e **Sincronizar agora** pode iniciar. Na **rolagem**, o prefetch espera. Com a **galeria aberta e a lista parada**, as miniaturas que faltam — inclusive as só na nuvem — começam depois que a grade fica usável (`GALLERY_OPEN_THUMB_*`), sem esperar a varredura de capas e sem varrer o índice antes da primeira pintura. Cada leva avisa a grade para o item entrar assim que o JPEG existe. O toque em **Sincronizar agora** interrompe essa continuação. Enquanto a leva atual ainda segura a vez, a tela Sync mostra o passo das miniaturas, a contagem e a fila. O sync começa quando essa etapa solta.
 
-O app continua até não faltar miniatura. A notificação e o status mostram o total que faltava no início, e a contagem segue somando até o fim. Com o celular em repouso, gera mais ao mesmo tempo. Enquanto a pessoa usa, gera menos. Na rolagem ou com a foto aberta, uma por vez. A grade lê a miniatura do MediaStore no aparelho e a miniatura já salva na nuvem. Item só na nuvem só entra quando essa miniatura já está gravada.
+O app continua até não faltar miniatura. A notificação e o status mostram o total que faltava no início, e a contagem segue somando até o fim. Com o celular em repouso, gera mais ao mesmo tempo. Enquanto a pessoa usa, gera menos. Na rolagem ou com a foto aberta, uma por vez. A grade lê a miniatura do MediaStore no aparelho, inclusive na rolagem, e a miniatura já salva na nuvem. Item só na nuvem só entra quando essa miniatura já está gravada.
 
 ### UI durante prefetch
 

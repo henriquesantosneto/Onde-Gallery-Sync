@@ -37,7 +37,7 @@ object BackgroundSyncScheduler {
     /** Liga ou desliga política “sempre em segundo plano” (WorkManager + observador). */
     fun applyAlwaysOnPolicy(app: OneGalleryApplication) {
         val prefs = app.syncPreferences
-        if (!prefs.backgroundSyncAlwaysEnabled || !prefs.hasCompletedSetup) {
+        if (!prefs.hasCompletedSetup) {
             WorkManager.getInstance(app).cancelUniqueWork(SyncWorker.UNIQUE_NAME)
             WorkManager.getInstance(app).cancelUniqueWork(IMMEDIATE_UNIQUE)
             WorkManager.getInstance(app).cancelUniqueWork(DEFERRED_UNIQUE)
@@ -45,8 +45,15 @@ object BackgroundSyncScheduler {
             app.mediaLibraryChangeWatcher.stop()
             return
         }
-        enqueuePeriodic(app)
         app.mediaLibraryChangeWatcher.start()
+        if (!prefs.backgroundSyncAlwaysEnabled) {
+            WorkManager.getInstance(app).cancelUniqueWork(SyncWorker.UNIQUE_NAME)
+            WorkManager.getInstance(app).cancelUniqueWork(IMMEDIATE_UNIQUE)
+            WorkManager.getInstance(app).cancelUniqueWork(DEFERRED_UNIQUE)
+            cancelThumbnailContinuation(app)
+            return
+        }
+        enqueuePeriodic(app)
     }
 
     fun enqueuePeriodic(app: OneGalleryApplication) {

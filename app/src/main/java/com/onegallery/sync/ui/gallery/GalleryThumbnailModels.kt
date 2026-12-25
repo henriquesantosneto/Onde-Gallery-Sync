@@ -106,6 +106,14 @@ object GalleryThumbnailModels {
         return item.thumbnailModel
     }
 
+    fun loadGridSystemThumbnail(
+        context: Context,
+        uri: Uri,
+        localMediaId: Long?,
+        kind: MediaKind,
+        sizePx: Int,
+    ): Bitmap? = loadSystemThumbnail(context, uri, localMediaId, kind, sizePx)
+
     private fun loadSystemThumbnail(
         context: Context,
         uri: Uri,

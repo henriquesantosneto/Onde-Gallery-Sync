@@ -350,6 +350,7 @@ class SyncCoordinator(
     private val uiSyncHandoff = UiSyncHandoffGate()
     private val foregroundWorkerJob = AtomicReference<Job?>(null)
     private var albumCoverRevisionJob: Job? = null
+    private var libraryChangeIndexJob: Job? = null
     private var bulkGalleryDisplayRefreshJob: Job? = null
     private var backgroundThumbPrefetchJob: Job? = null
     private val backgroundThumbPrefetchDeferred = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1687,6 +1688,35 @@ class SyncCoordinator(
                 indexLocalLibrary(manageRunningState = false, userInitiated = false)
             } finally {
                 longTaskMutex.unlock()
+            }
+        }
+    }
+
+    /**
+     * Foto nova no MediaStore entra no Room sem esperar o sync da nuvem.
+     * A grade já pode pintar a miniatura do sistema.
+     */
+    fun refreshLocalIndexAfterLibraryChange() {
+        val scope = backgroundScope ?: return
+        libraryChangeIndexJob?.cancel()
+        libraryChangeIndexJob = scope.launch(Dispatchers.IO) {
+            delay(LIBRARY_CHANGE_INDEX_DEBOUNCE_MS)
+            if (!syncPreferences.hasCompletedSetup) return@launch
+            repeat(4) { attempt ->
+                if (longTaskMutex.tryLock()) {
+                    try {
+                        localMediaRepository.invalidateLocalGallerySnapshot()
+                        val items = localMediaRepository.loadLocalGallerySnapshot()
+                        if (items.isNotEmpty()) {
+                            applyLocalIndexPass(items, lightMetadataOnly = true)
+                        }
+                        notifyGalleryDisplayRefresh()
+                    } finally {
+                        longTaskMutex.unlock()
+                    }
+                    return@launch
+                }
+                if (attempt < 3) delay(LIBRARY_CHANGE_INDEX_RETRY_MS)
             }
         }
     }
@@ -7881,6 +7911,8 @@ class SyncCoordinator(
 
     private companion object {
         const val GALLERY_METADATA_DEBOUNCE_MS = 450L
+        const val LIBRARY_CHANGE_INDEX_DEBOUNCE_MS = 400L
+        const val LIBRARY_CHANGE_INDEX_RETRY_MS = 1_500L
         const val GALLERY_METADATA_DEBOUNCE_DURING_PREFETCH_MS = 20_000L
         /** Enquanto o sync grava o índice, a grade não remonta a cada lote (evita “fechar ou aguardar”). */
         const val GALLERY_METADATA_DEBOUNCE_DURING_SYNC_MS = 4_000L

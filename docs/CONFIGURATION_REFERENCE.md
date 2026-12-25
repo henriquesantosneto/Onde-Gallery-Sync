@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.645**, `versionCode` **672**.
+Em `app/build.gradle.kts`: `versionName` **0.8.646**, `versionCode` **673**.
 
 ## SyncCoordinator
 
@@ -85,6 +85,7 @@ Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncB
 | Rede (Application) | ~25 s |
 | Boot | 90 s |
 | MediaStore debounce | 8 s |
+| MediaStore → índice da grade | 400 ms |
 | MediaStore → sync delay | 30 s |
 | Bateria liberada de novo | sync em 5 s |
 | Serviço de sync | `SyncForegroundService` segura o processo; o sync continua no processo se o serviço for recriado. `syncServiceRunActive` só retoma se o processo tiver morrido |

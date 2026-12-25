@@ -107,7 +107,7 @@ Ordem em `ensureThumbnailCachedOnIo`: cache → local URI → cached original �
 | Periodic work | `SyncWorker.UNIQUE_NAME`, intervalo dos Ajustes (15 min a 12 h, padrão 15 min) |
 | One-shot | `IMMEDIATE_UNIQUE`, delay típico 30 s |
 | Boot delay | ~90 s |
-| Watcher debounce | 8 s; delay sync 30 s |
+| Watcher debounce | índice da grade 400 ms; sync em segundo plano 8 s e delay 30 s |
 
 Work só se `backgroundSyncAlwaysEnabled && hasCompletedSetup && !isAutoSyncPaused()`.
 

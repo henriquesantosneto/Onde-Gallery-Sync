@@ -456,7 +456,8 @@ class GalleryViewModel(
         .distinctUntilChanged { previous, next ->
             previous.rebuildGeneration == next.rebuildGeneration &&
                 previous.fingerprint.matchesIndex(next.fingerprint) &&
-                previous.userAlbums == next.userAlbums
+                previous.userAlbums == next.userAlbums &&
+                previous.localRevision == next.localRevision
         }
         .flowOn(Dispatchers.IO)
         .flatMapLatest { inputs ->
@@ -506,17 +507,27 @@ class GalleryViewModel(
                     app.syncCoordinator.warmLocalIndexIfEmpty()
                     return@flow
                 }
-                val sessionResolved = GalleryLibrarySession.resolveFromSessionCache(
-                    metadata = metadata,
-                    userAlbums = userAlbums,
-                    localRevision = localRevision,
-                    processCache = app.galleryProcessCatalogCache,
-                )
-                val preview = sessionResolved ?: GalleryLibrarySession.peekAnyRestorable(
-                    userAlbums = userAlbums,
-                    localRevision = localRevision,
-                    processCache = app.galleryProcessCatalogCache,
-                )
+                val localRevisionChanged = catalogSession.lastBundle?.localRevision
+                    ?.let { it != localRevision } == true
+                val sessionResolved = if (localRevisionChanged) {
+                    null
+                } else {
+                    GalleryLibrarySession.resolveFromSessionCache(
+                        metadata = metadata,
+                        userAlbums = userAlbums,
+                        localRevision = localRevision,
+                        processCache = app.galleryProcessCatalogCache,
+                    )
+                }
+                val preview = sessionResolved ?: if (localRevisionChanged) {
+                    null
+                } else {
+                    GalleryLibrarySession.peekAnyRestorable(
+                        userAlbums = userAlbums,
+                        localRevision = localRevision,
+                        processCache = app.galleryProcessCatalogCache,
+                    )
+                }
                 preview?.let { resolved ->
                     catalogSession.publish(resolved.bundle, activeSort = sortOrder.value)
                     if (sessionResolved != null) {
@@ -544,7 +555,7 @@ class GalleryViewModel(
                         return@flow
                     }
                 }
-                GalleryLibrarySession.resolveFromInMemorySession(
+                if (!localRevisionChanged) GalleryLibrarySession.resolveFromInMemorySession(
                     metadata = metadata,
                     userAlbums = userAlbums,
                     localRevision = localRevision,
@@ -750,7 +761,9 @@ class GalleryViewModel(
         fingerprint: GalleryCatalogFingerprint,
     ): LibrarySnapshot {
         val indexed = dedupeGalleryDisplayItems(displayBuildCache.mapIndexed(metadata))
-        val overlay = if (metadata.size >= 1_500) {
+        val revisionChanged = catalogSession.lastBundle?.localRevision
+            ?.let { it != localRevision } == true
+        val overlay = if (metadata.size >= 1_500 && !revisionChanged) {
             emptyList()
         } else {
             localOverlayCache.overlayItems(

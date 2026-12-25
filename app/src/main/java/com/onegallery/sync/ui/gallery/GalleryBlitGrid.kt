@@ -1333,8 +1333,15 @@ internal class GalleryBlitGridView(
             return
         }
         if (savedThumbOnly) {
-            val thumb = savedThumbFile(item) ?: return
-            jobs.add(DecodeJob(item.canonicalPath, thumb, null))
+            val thumb = savedThumbFile(item)
+            if (thumb != null) {
+                jobs.add(DecodeJob(item.canonicalPath, thumb, null))
+                return
+            }
+            val uri = item.localUri
+            if (item.canBrowseFromMediaStore() && uri != null) {
+                jobs.add(DecodeJob(item.canonicalPath, null, uri))
+            }
             return
         }
         val source = (if (visible) blitDecodeSource(item) else blitAheadDecodeSource(item)) ?: return
@@ -1392,6 +1399,20 @@ internal class GalleryBlitGridView(
 
     private fun decodeJob(job: DecodeJob): Bitmap? {
         return runCatching {
+            if (job.file == null) {
+                val uri = job.uri ?: return null
+                val item = entries.firstNotNullOfOrNull { entry ->
+                    (entry as? GalleryGridEntry.Photo)?.item?.takeIf { it.canonicalPath == job.path }
+                }
+                val system = GalleryThumbnailModels.loadGridSystemThumbnail(
+                    context = context,
+                    uri = uri,
+                    localMediaId = item?.localMediaId,
+                    kind = item?.kind ?: MediaKind.IMAGE,
+                    sizePx = blitThumbTargetPx(cellSize.coerceAtLeast(cellMinPx)),
+                )
+                if (system != null) return asBlitGridBitmap(system)
+            }
             val gridThumb = job.file?.parentFile?.name == MediaCacheRepository.GRID_THUMBS_DIR
             val sample = if (gridThumb) {
                 1
@@ -1500,9 +1521,11 @@ internal class GalleryBlitGridView(
         }
     }
 
-    /** A grade lê só a miniatura já gravada. */
+    /** JPEG da grade, ou a miniatura do MediaStore enquanto esse arquivo não existe. */
     private fun blitDecodeSource(item: GalleryDisplayItem): Pair<File?, Uri?>? {
         savedThumbFile(item)?.let { return it to null }
+        val uri = item.localUri
+        if (item.canBrowseFromMediaStore() && uri != null) return null to uri
         val model = gridPaintModel(item, mediaCache) ?: return null
         val file = (model as? DiskThumb)?.file?.takeIf { it.isFile }
         if (file == null) return null

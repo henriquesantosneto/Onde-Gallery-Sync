@@ -43,7 +43,7 @@ class MediaLibraryChangeWatcher(
     }
 
     fun start() {
-        if (registered || !syncPreferences.backgroundSyncAlwaysEnabled) return
+        if (registered || !syncPreferences.hasCompletedSetup) return
         val resolver = context.contentResolver
         resolver.registerContentObserver(
             MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
