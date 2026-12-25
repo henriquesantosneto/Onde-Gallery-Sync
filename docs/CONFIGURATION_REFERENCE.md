@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.650**, `versionCode` **677**.
+Em `app/build.gradle.kts`: `versionName` **0.8.651**, `versionCode` **678**.
 
 ## SyncCoordinator
 
@@ -95,7 +95,7 @@ Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncB
 
 | Constante | Valor |
 |-----------|-------|
-| `FULL_REMOTE_LISTING_INTERVAL_MS` | 24 h, sem disparar a listagem sozinho. A varredura completa fica para a primeira vez, marcador inválido, contagem diferente ou item do delta sem caminho |
+| `FULL_REMOTE_LISTING_INTERVAL_MS` | 24 h, sem disparar a listagem sozinho. O primeiro sync lista a pasta uma vez pelo delta. A varredura recursiva fica para item do delta sem caminho, ou índice claramente menor que a última contagem da pasta. A conta de alterações do delta não dispara essa varredura |
 | `PARENT_WALK_MAX_DEPTH` | 48 |
 | `EXIF_PROBE_BYTES` | 512 KiB |
 | `STREAM_BUFFER_BYTES` | 64 KiB |

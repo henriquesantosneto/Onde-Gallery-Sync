@@ -59,28 +59,14 @@ internal fun removeGraphPathAndChildren(
 
 /**
  * Listagem recursiva só quando o delta não basta.
- * O dia a dia fica no delta; a varredura completa não volta só porque passaram 24 h.
+ * A quantidade de alterações do delta não é o total da pasta, então essa conta
+ * sozinha não manda varrer de novo. Item sem caminho ainda pede a varredura.
  */
 internal fun shouldRunRecursiveRemoteComplement(
     forceRecursiveComplement: Boolean,
-    indexBaselineSize: Int,
-    mergedFileCount: Int,
     unresolvedDeltaSkips: Int,
-    lastRecursiveRemoteFileCount: Int,
-    completedFullListing: Boolean,
 ): Boolean {
     if (forceRecursiveComplement) return true
-    if (!completedFullListing) return true
-    if (indexBaselineSize == 0 && mergedFileCount == 0) return true
     if (unresolvedDeltaSkips > 0) return true
-    if (lastRecursiveRemoteFileCount > 0 && mergedFileCount + 64 < lastRecursiveRemoteFileCount) {
-        return true
-    }
-    if (indexBaselineSize > 0 &&
-        mergedFileCount <= indexBaselineSize &&
-        lastRecursiveRemoteFileCount > indexBaselineSize
-    ) {
-        return true
-    }
     return false
 }

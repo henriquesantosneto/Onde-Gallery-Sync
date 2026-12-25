@@ -29,10 +29,10 @@
 
 Implementação em `OneDriveRepository`:
 
-1. **Delta query** quando possível (rápido, incremental).
+1. **Delta query** quando possível (rápido, incremental). No primeiro sync, e quando o marcador cai, o delta começa na pasta de sync, lista a árvore uma vez e grava o `deltaLink`. Essa passagem já basta; a pasta não é listada de novo em seguida.
 2. Cada id do OneDrive guarda o caminho na pasta de sync. O delta traz o id e o pai; o caminho sai dessa memória, sem relistar a pasta.
 3. Pasta renomeada reescreve o caminho dos filhos, porque o delta não reenvia esses arquivos.
-4. **Listagem recursiva** só na primeira vez, quando o marcador do delta é invalidado, quando a contagem de arquivos não bate, ou quando um item do delta continua sem caminho.
+4. **Listagem recursiva** só quando um item do delta continua sem caminho, ou quando o índice está claramente menor que a última contagem da pasta. A quantidade de alterações do delta não é comparada com o total da pasta para mandar varrer de novo.
 5. Se o pai ainda for desconhecido, um GET desse item resolve o caminho (`PARENT_WALK_MAX_DEPTH` = 48).
 6. Vincula linhas Room existentes ao `oneDriveItemId` remoto quando o path bate.
 7. Cada página da listagem pede até 999 itens, entra no índice e sai da memória. O ponto da página fica gravado. Se o sync parar, a próxima passagem continua dali. Data e miniatura ficam para o passo seguinte. O GPS fica no passo final do grupo. O arquivo que já terminou não é refeito. O Dropbox faz o mesmo.

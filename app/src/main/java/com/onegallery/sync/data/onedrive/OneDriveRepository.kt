@@ -234,8 +234,8 @@ class OneDriveRepository(
     }
 
     /**
-     * Varredura recursiva completa quando o índice Room está claramente menor que a última
-     * contagem na pasta de sync (delta sozinho não descobre arquivos nunca indexados).
+     * Varredura recursiva quando o índice Room está claramente menor que a última
+     * contagem na pasta de sync. A quantidade de alterações do delta não entra nesta conta.
      */
     fun shouldForceRecursiveRemoteListing(indexRowCount: Int, userInitiated: Boolean): Boolean {
         val lastRecursive = graphFolderPreferences.lastRecursiveRemoteFileCount
@@ -296,8 +296,6 @@ class OneDriveRepository(
                 var supplemental = 0
                 if (shouldRunRecursiveRemoteComplement(
                         unresolvedDeltaSkips = delta.unresolvedDeltaSkips,
-                        indexBaselineSize = 0,
-                        mergedFileCount = delta.changedCount,
                         forceRecursiveComplement = forceRecursiveComplement,
                     )
                 ) {
@@ -336,7 +334,9 @@ class OneDriveRepository(
         onListed: (suspend (listedCount: Int, files: List<RemoteDriveFile>) -> Unit)? = null,
         onRemoved: (suspend (itemIds: List<String>) -> Unit)? = null,
     ): RemoteDriveListing {
-        graphFolderPreferences.beginListingProgress(incremental = false, needsRecursive = true)
+        // O delta a partir da pasta já lista a árvore e grava o marcador.
+        // A varredura recursiva só entra se algum arquivo continuar sem caminho.
+        graphFolderPreferences.beginListingProgress(incremental = false, needsRecursive = false)
         val delta = collectDriveDeltaPages(
             token = token,
             start = rootId,
@@ -346,11 +346,17 @@ class OneDriveRepository(
             onRemoved = onRemoved,
         )
         finishDeltaProgress(delta)
-        val recursiveCount = listFilesRecursive(token, rootId, knownByItemId, onListed)
+        val recursiveCount = if (delta.unresolvedDeltaSkips > 0) {
+            graphFolderPreferences.listingNeedsRecursive = true
+            listFilesRecursive(token, rootId, knownByItemId, onListed)
+        } else {
+            0
+        }
         graphFolderPreferences.driveDeltaLink = delta.deltaLink
         graphFolderPreferences.clearListingProgress()
         graphFolderPreferences.lastFullRemoteListingAtMs = System.currentTimeMillis()
-        graphFolderPreferences.lastRecursiveRemoteFileCount = recursiveCount
+        graphFolderPreferences.lastRecursiveRemoteFileCount =
+            if (recursiveCount > 0) recursiveCount else delta.changedCount
         rememberListedPaths(rootId, knownByItemId, emptyList())
         return RemoteDriveListing(
             files = emptyList(),
@@ -363,17 +369,11 @@ class OneDriveRepository(
 
     private fun shouldRunRecursiveRemoteComplement(
         unresolvedDeltaSkips: Int,
-        indexBaselineSize: Int,
-        mergedFileCount: Int,
         forceRecursiveComplement: Boolean,
     ): Boolean {
         return shouldRunRecursiveRemoteComplement(
             forceRecursiveComplement = forceRecursiveComplement,
-            indexBaselineSize = indexBaselineSize,
-            mergedFileCount = mergedFileCount,
             unresolvedDeltaSkips = unresolvedDeltaSkips,
-            lastRecursiveRemoteFileCount = graphFolderPreferences.lastRecursiveRemoteFileCount,
-            completedFullListing = graphFolderPreferences.lastFullRemoteListingAtMs > 0L,
         )
     }
 
@@ -1334,8 +1334,6 @@ class OneDriveRepository(
         if (!graphFolderPreferences.listingNeedsRecursive &&
             shouldRunRecursiveRemoteComplement(
                 unresolvedDeltaSkips = graphFolderPreferences.listingUnresolvedSkips,
-                indexBaselineSize = 0,
-                mergedFileCount = graphFolderPreferences.listingDeltaChangeCount,
                 forceRecursiveComplement = forceRecursiveComplement,
             )
         ) {

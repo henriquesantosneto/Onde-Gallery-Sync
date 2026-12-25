@@ -57,31 +57,29 @@ class GraphDeltaPathsTest {
         assertFalse(
             shouldRunRecursiveRemoteComplement(
                 forceRecursiveComplement = false,
-                indexBaselineSize = 800,
-                mergedFileCount = 800,
                 unresolvedDeltaSkips = 0,
-                lastRecursiveRemoteFileCount = 800,
-                completedFullListing = true,
             ),
         )
         assertTrue(
             shouldRunRecursiveRemoteComplement(
                 forceRecursiveComplement = false,
-                indexBaselineSize = 800,
-                mergedFileCount = 800,
                 unresolvedDeltaSkips = 1,
-                lastRecursiveRemoteFileCount = 800,
-                completedFullListing = true,
             ),
         )
-        assertTrue(
+        assertFalse(
             shouldRunRecursiveRemoteComplement(
                 forceRecursiveComplement = false,
-                indexBaselineSize = 10,
-                mergedFileCount = 10,
                 unresolvedDeltaSkips = 0,
-                lastRecursiveRemoteFileCount = 0,
-                completedFullListing = false,
+            ),
+        )
+    }
+
+    @Test
+    fun deltaChangeCountDoesNotRelistTheFolder() {
+        assertFalse(
+            shouldRunRecursiveRemoteComplement(
+                forceRecursiveComplement = false,
+                unresolvedDeltaSkips = 0,
             ),
         )
     }
