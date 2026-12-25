@@ -197,24 +197,6 @@ class GalleryViewModel(
             syncCoordinator.retryImpossibleThumbnailsAfterGalleryOpen()
         }
         viewModelScope.launch {
-            val app = appContext.applicationContext as OneGalleryApplication
-            app.awaitGallerySpillHydrated()
-            if (galleryBootstrap.value == null) {
-                restoreProcessCatalogSnapshot()?.let { snap ->
-                    galleryBootstrap.value = snap
-                    if (snap.visibleItems.isNotEmpty()) {
-                        loading.value = false
-                        indexHydrated.value = true
-                    }
-                }
-            }
-            if (deferredAlbumLists.value.albums.isEmpty() &&
-                deferredAlbumLists.value.placeAlbums.isEmpty()
-            ) {
-                deferredAlbumLists.value = restoreDeferredAlbumListsFromSession()
-            }
-        }
-        viewModelScope.launch {
             syncCoordinator.galleryMetadata
                 .map { it.size }
                 .distinctUntilChanged()
@@ -325,6 +307,24 @@ class GalleryViewModel(
     }
 
     init {
+        viewModelScope.launch {
+            val app = appContext.applicationContext as OneGalleryApplication
+            app.awaitGallerySpillHydrated()
+            if (galleryBootstrap.value == null) {
+                restoreProcessCatalogSnapshot()?.let { snap ->
+                    galleryBootstrap.value = snap
+                    if (snap.visibleItems.isNotEmpty()) {
+                        loading.value = false
+                        indexHydrated.value = true
+                    }
+                }
+            }
+            if (deferredAlbumLists.value.albums.isEmpty() &&
+                deferredAlbumLists.value.placeAlbums.isEmpty()
+            ) {
+                deferredAlbumLists.value = restoreDeferredAlbumListsFromSession()
+            }
+        }
         val bootstrapSnap = galleryBootstrap.value
         if (bootstrapSnap?.visibleItems?.isNotEmpty() == true) {
             loading.value = false
