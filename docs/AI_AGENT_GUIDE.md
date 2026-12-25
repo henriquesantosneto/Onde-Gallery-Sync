@@ -87,7 +87,7 @@ Arquivo: `SyncCoordinator` — `activeSyncItemsBacking`, `scheduleActiveItemsPub
 
 Throttle progresso: `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` (280 ms).
 
-O ritmo do sync em massa é automático (`ThumbnailPace`): miniaturas, envio, GPS e itens só na nuvem. **8** com a tela apagada, **4** com o app aberto e parado, **3** com outro app na frente, **2** enquanto a pessoa usa, e **1** na rolagem ou com a foto aberta. Cada etapa respeita o próprio teto.
+O ritmo do sync em massa é automático (`ThumbnailPace`): miniaturas, envio, GPS e itens só na nuvem. **8** com a tela apagada ou com a tela da fila aberta, **4** com o app aberto e parado, **3** com outro app na frente, **2** enquanto a pessoa usa, e **1** na rolagem ou com a foto aberta. Cada etapa respeita o próprio teto.
 
 A grade lê a miniatura já salva durante a rolagem e desenha assim que ela entra na memória. A sessão fica em dois terços do large heap, até 384 MB, com 160 MB reservados para o resto do app. O cache não come essa reserva. O índice da galeria e a fila de miniaturas são lidos em páginas.
 

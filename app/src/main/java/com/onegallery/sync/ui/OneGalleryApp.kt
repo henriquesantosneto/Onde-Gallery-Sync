@@ -429,9 +429,13 @@ fun OneGalleryApp(
     SideEffect {
         GalleryGridScrollGate.galleryInUse = routeKeepsSyncQuiet(currentRoute)
         GalleryGridScrollGate.inlineVideoPreviewEnabled = openMediaPath == null
+        com.onegallery.sync.sync.ThumbnailPace.syncQueueScreenVisible = currentRoute == SYNC_STATUS_ROUTE
     }
     DisposableEffect(Unit) {
-        onDispose { GalleryGridScrollGate.galleryInUse = false }
+        onDispose {
+            GalleryGridScrollGate.galleryInUse = false
+            com.onegallery.sync.sync.ThumbnailPace.syncQueueScreenVisible = false
+        }
     }
 
     fun openMedia(encoded: String) {

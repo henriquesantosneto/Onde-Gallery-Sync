@@ -17,12 +17,16 @@ class ThumbnailPrefetchRunnerAdaptiveTest {
         ThumbnailPace.appInForeground = false
         ThumbnailPace.screenInteractive = false
         ThumbnailPace.lastInteractionElapsed = 0L
+        ThumbnailPace.syncQueueScreenVisible = false
         try {
             assertEquals(8, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
             ThumbnailPace.screenInteractive = true
             ThumbnailPace.appInForeground = true
             ThumbnailPace.lastInteractionElapsed = ThumbnailPace.nowMs()
             assertEquals(2, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
+            ThumbnailPace.syncQueueScreenVisible = true
+            assertEquals(8, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
+            ThumbnailPace.syncQueueScreenVisible = false
             ThumbnailPace.lastInteractionElapsed = ThumbnailPace.nowMs() - ThumbnailPace.IDLE_AFTER_MS - 1
             assertEquals(4, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
             ThumbnailPace.appInForeground = false
@@ -39,6 +43,7 @@ class ThumbnailPrefetchRunnerAdaptiveTest {
             ThumbnailPace.appInForeground = false
             ThumbnailPace.screenInteractive = true
             ThumbnailPace.lastInteractionElapsed = 0L
+            ThumbnailPace.syncQueueScreenVisible = false
         }
     }
 

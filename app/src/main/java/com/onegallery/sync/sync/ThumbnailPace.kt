@@ -33,6 +33,10 @@ object ThumbnailPace {
     @Volatile
     var lastInteractionElapsed: Long = 0L
 
+    /** Tela da fila aberta: o sync em massa usa o ritmo máximo. */
+    @Volatile
+    var syncQueueScreenVisible: Boolean = false
+
     private val lock = Any()
     private var active = 0
 
@@ -43,6 +47,7 @@ object ThumbnailPace {
     }
 
     fun currentSlots(now: Long = nowMs()): Int {
+        if (syncQueueScreenVisible && appInForeground && screenInteractive) return RESTING
         if (GalleryGridScrollGate.shouldUseQuietThumbnailSlot()) return QUIET
         if (!screenInteractive) return RESTING
         val usingNow = now - lastInteractionElapsed < IDLE_AFTER_MS

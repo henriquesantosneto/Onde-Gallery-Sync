@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.632**, `versionCode` **659**.
+Em `app/build.gradle.kts`: `versionName` **0.8.633**, `versionCode` **660**.
 
 ## SyncCoordinator
 
@@ -34,7 +34,7 @@ Em `app/build.gradle.kts`: `versionName` **0.8.632**, `versionCode` **659**.
 | `UPLOAD_SINGLE_FILE_TIMEOUT_MS` | 45 min | Tempo máximo de um envio |
 | `PARALLEL_THUMBNAILS` | 8 | Teto. A tela apagada usa 8 |
 | `PARALLEL_THUMBNAILS_FOREGROUND_IDLE` | 6 | Miniaturas com o app aberto, se o modo econômico estiver ativo |
-| `ThumbnailPace` | 8 / 4 / 3 / 2 / 1 | Ritmo do sync em massa: tela apagada, app parado, outro app, pessoa usando, rolagem ou foto aberta |
+| `ThumbnailPace` | 8 / 4 / 3 / 2 / 1 | Ritmo do sync em massa: tela apagada ou tela da fila aberta usa 8; app parado 4; outro app 3; pessoa usando 2; rolagem ou foto aberta 1 |
 | `PARALLEL_GPS_BACKFILL` | 5 | Teto de leituras de GPS. O ritmo do celular pode baixar |
 | `PARALLEL_CLOUD_ONLY_REGISTER` | 8 | Teto de itens só na nuvem. O ritmo do celular pode baixar |
 | sessão da grade | 2/3 do large heap, até 384 MB, reserva 160 MB | Miniaturas residentes na memória da grade. O cache não come a reserva |
@@ -72,7 +72,7 @@ Tolerância de timestamp na reconciliação: **2 s**. As datas do índice ficam 
 | `SYNC_MIN_BATTERY_PERCENT` | 30 | Padrão do limite. Ajustável de 5 a 80 em `pauseSyncBatteryPercent` |
 | `pauseSyncOnLowBattery` | ligado | Desligado, o sync ignora o nível da bateria |
 
-Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `syncMode`, `cloudProvider`, `autoFreeLocalSpaceWhenSynced`, `autoFreeLocalSpaceWhenIdle`. A grade só mostra item com miniatura pronta, a rolagem lê a miniatura já salva, e o app prepara as miniaturas até a galeria ficar pronta. O ritmo do sync em massa sobe com o celular em repouso e baixa enquanto a pessoa usa.
+Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `syncMode`, `cloudProvider`, `autoFreeLocalSpaceWhenSynced`, `autoFreeLocalSpaceWhenIdle`. A grade só mostra item com miniatura pronta, a rolagem lê a miniatura já salva, e o app prepara as miniaturas até a galeria ficar pronta. O ritmo do sync em massa sobe com o celular em repouso e baixa enquanto a pessoa usa. Na tela da fila o ritmo fica no máximo.
 
 ## Background
 
