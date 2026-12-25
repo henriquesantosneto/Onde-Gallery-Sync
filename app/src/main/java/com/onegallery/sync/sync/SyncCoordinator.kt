@@ -7411,11 +7411,17 @@ class SyncCoordinator(
         if (files.isEmpty()) return
         val rows = ArrayList<SyncMetadataEntity>(files.size)
         val seen = ArrayList<RemoteListingSeenEntity>(files.size)
+        val existingByPath = HashMap<String, SyncMetadataEntity>(files.size)
+        files.map { it.canonicalPath }.distinct().chunked(ROOM_UPSERT_CHUNK).forEach { chunk ->
+            syncMetadataDao.getByCanonicalPaths(chunk).forEach { row ->
+                existingByPath[row.canonicalPath] = row
+            }
+        }
         for (remote in files) {
             val path = remote.canonicalPath
             if (path in userDeletedPaths) continue
             seen.add(RemoteListingSeenEntity(path))
-            val existing = syncMetadataDao.getByCanonicalPath(path)
+            val existing = existingByPath[path]
             if (existing == null) {
                 val created = registerOneCloudOnlyItem(path, remote, emptyMap()).row ?: continue
                 rows.add(created)

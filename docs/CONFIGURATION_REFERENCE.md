@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.635**, `versionCode` **662**.
+Em `app/build.gradle.kts`: `versionName` **0.8.636**, `versionCode` **663**.
 
 ## SyncCoordinator
 
@@ -98,6 +98,7 @@ Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncB
 | OkHttp connect / read / call | 30 s / 90 s / 120 s |
 | `SIMPLE_UPLOAD_MAX_BYTES` | 4 MiB |
 | Fragmento da sessão de upload | 3,125 MiB (`320 KiB × 10`) |
+| `GRAPH_LIST_PAGE_SIZE` | 999 | Itens por página da listagem e do delta |
 | `GraphRateLimit.MAX_ATTEMPTS` | 5 | Tentativas no total após HTTP 429 |
 | Espera do `Retry-After` | 1–20 s | Pausa pedida pelo OneDrive antes de continuar |
 
@@ -106,6 +107,7 @@ Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncB
 | Constante | Valor |
 |-----------|-------|
 | Envio simples | até 8 MiB |
+| `DROPBOX_LIST_PAGE_SIZE` | 2000 | Itens por página da listagem da pasta de sync |
 | `RATE_LIMIT_RETRIES` | 6 | Novas tentativas após `too_many_write_operations` ou HTTP 429 |
 | Espera do `retry_after` | 1–20 s | Pausa pedida pelo Dropbox antes de gravar de novo |
 | Gravações simultâneas | 1 | Envio, pasta e exclusão não correm juntos |

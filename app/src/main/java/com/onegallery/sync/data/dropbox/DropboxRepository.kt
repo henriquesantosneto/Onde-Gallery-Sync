@@ -353,7 +353,8 @@ class DropboxRepository(
                     JSONObject()
                         .put("path", root)
                         .put("recursive", true)
-                        .put("include_deleted", false),
+                        .put("include_deleted", false)
+                        .put("limit", DROPBOX_LIST_PAGE_SIZE),
                 )
             } else {
                 rpc("files/list_folder/continue", JSONObject().put("cursor", cursor))
@@ -779,6 +780,7 @@ class DropboxRepository(
         private const val SESSION_CHUNK_BYTES = 8 * 1024 * 1024
         private const val EXIF_PROBE_BYTES = 512 * 1024L
         private const val RATE_LIMIT_RETRIES = 6
+        private const val DROPBOX_LIST_PAGE_SIZE = 2000
 
         fun asciiApiArg(json: String): String = buildString(json.length) {
             json.forEach { ch ->

@@ -13,6 +13,9 @@ import retrofit2.http.Query
 import retrofit2.http.Streaming
 import retrofit2.http.Url
 
+/** Página da listagem Graph. O máximo aceito pelo OneDrive é 999. */
+const val GRAPH_LIST_PAGE_SIZE = 999
+
 interface GraphApiService {
     @GET("v1.0/me/drive/root")
     suspend fun getDriveRoot(
@@ -22,21 +25,21 @@ interface GraphApiService {
     @GET("v1.0/me/drive/root/children")
     suspend fun listDriveRootChildren(
         @Header("Authorization") authorization: String,
-        @Query("\$top") top: Int = 200,
+        @Query("\$top") top: Int = GRAPH_LIST_PAGE_SIZE,
     ): DriveItemCollection
 
     @GET("v1.0/me/drive/items/{itemId}/children")
     suspend fun listFolderChildren(
         @Header("Authorization") authorization: String,
         @Path("itemId") itemId: String,
-        @Query("\$top") top: Int = 200,
+        @Query("\$top") top: Int = GRAPH_LIST_PAGE_SIZE,
     ): DriveItemCollection
 
     @GET("v1.0/me/drive/items/{itemId}/delta")
     suspend fun listFolderDeltaInitial(
         @Header("Authorization") authorization: String,
         @Path("itemId") itemId: String,
-        @Query("\$top") top: Int = 200,
+        @Query("\$top") top: Int = GRAPH_LIST_PAGE_SIZE,
     ): DriveItemCollection
 
     @GET

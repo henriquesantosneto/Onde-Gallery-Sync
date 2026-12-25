@@ -169,6 +169,9 @@ interface SyncMetadataDao {
     @Query("SELECT * FROM sync_metadata WHERE canonicalPath = :canonicalPath LIMIT 1")
     suspend fun getByCanonicalPath(canonicalPath: String): SyncMetadataEntity?
 
+    @Query("SELECT * FROM sync_metadata WHERE canonicalPath IN (:canonicalPaths)")
+    suspend fun getByCanonicalPaths(canonicalPaths: List<String>): List<SyncMetadataEntity>
+
     @Query("SELECT * FROM sync_metadata WHERE localMediaId = :localMediaId LIMIT 1")
     suspend fun getByLocalId(localMediaId: Long): SyncMetadataEntity?
 

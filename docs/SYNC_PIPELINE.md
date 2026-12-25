@@ -66,7 +66,7 @@ Depende de `SyncPreferences.syncMode` (ver [ONEDRIVE_INTEGRATION.md](ONEDRIVE_IN
 - **SAF / espelho local:** listagem no backend correspondente.
 - Se a bateria cair no limite sem carregador, a listagem para na hora. A tela e a notificação saem do estado rodando. Com o carregador, **Sincronizar agora** volta e o sync automático é agendado.
 
-Resultado: a listagem não devolve a pasta inteira. Cada página grava id, hash, tamanho e data no índice e sai da memória. No Dropbox o hash é o `content_hash`.
+Resultado: a listagem não devolve a pasta inteira. Cada página do OneDrive pede até 999 itens e a do Dropbox até 2000. Cada página grava id, hash, tamanho e data no índice e sai da memória. No Dropbox o hash é o `content_hash`.
 
 Enquanto a pasta é listada, cada página entra no índice e sai da memória. O OneDrive e o Dropbox guardam o ponto da listagem. Se o sync for cancelado, a próxima passagem continua desse ponto e não refaz o arquivo que já tem miniatura, data e GPS. A exclusão só é marcada depois que a lista termina. Data de captura, GPS e miniatura continuam no passo **Indexando arquivos da nuvem…**.
 
