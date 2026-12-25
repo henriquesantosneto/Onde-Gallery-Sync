@@ -1,5 +1,6 @@
 package com.onegallery.sync.ui.gallery
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -15,6 +16,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -56,10 +58,11 @@ internal val FilmstripBarHeight = 62.dp
 private val FilmstripGap = 4.dp
 
 /** Miniaturas do álbum / local / lista atual (estilo faixa Samsung). */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun MediaDetailFilmstrip(
     items: List<GalleryDisplayItem>,
-    currentCanonicalPath: String?,
+    pagerState: PagerState,
     onSelectPath: (String) -> Unit,
     syncCoordinator: SyncCoordinator,
     modifier: Modifier = Modifier,
@@ -71,8 +74,8 @@ fun MediaDetailFilmstrip(
     val estimatedViewportPx = with(density) {
         LocalConfiguration.current.screenWidthDp.dp.roundToPx()
     }
-    val selectedIndex = items.indexOfFirst { it.canonicalPath == currentCanonicalPath }
-        .coerceAtLeast(0)
+    val selectedIndex = pagerState.currentPage.coerceIn(0, items.lastIndex)
+    val currentCanonicalPath = items[selectedIndex].canonicalPath
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = selectedIndex)
     val thumbPx = remember { 120 }
     val context = LocalContext.current
@@ -105,9 +108,8 @@ fun MediaDetailFilmstrip(
         filmstripThumbNonce++
     }
 
-    LaunchedEffect(currentCanonicalPath, items, viewportPx) {
-        val index = items.indexOfFirst { it.canonicalPath == currentCanonicalPath }
-        if (index < 0) return@LaunchedEffect
+    LaunchedEffect(items, viewportPx) {
+        val index = pagerState.currentPage.coerceIn(0, items.lastIndex)
         snapshotFlow { listState.layoutInfo.viewportSize.width }.first { it > 0 }
         if (listState.layoutInfo.visibleItemsInfo.none { it.index == index }) {
             listState.scrollToItem(index)
@@ -122,6 +124,15 @@ fun MediaDetailFilmstrip(
         }
         listState.centerFilmstripItem(index, animate = false)
         stripCentered = true
+    }
+
+    LaunchedEffect(stripCentered, items, pagerState) {
+        if (!stripCentered) return@LaunchedEffect
+        snapshotFlow {
+            pagerState.currentPage to pagerState.currentPageOffsetFraction
+        }.collect { (page, fraction) ->
+            listState.followFilmstripPager(page, fraction, items.lastIndex)
+        }
     }
 
     val sidePadding = with(density) { filmstripSidePaddingPx(viewportPx, selectedPx).toDp() }
@@ -174,6 +185,52 @@ fun MediaDetailFilmstrip(
 internal fun filmstripSidePaddingPx(viewportPx: Int, itemPx: Int): Int {
     if (viewportPx <= itemPx || itemPx <= 0) return 0
     return (viewportPx - itemPx) / 2
+}
+
+/**
+ * A faixa anda junto com o deslize da foto, como na galeria Samsung.
+ * [fraction] positivo vai para a foto seguinte; negativo, para a anterior.
+ */
+internal suspend fun LazyListState.followFilmstripPager(
+    page: Int,
+    fraction: Float,
+    lastIndex: Int,
+) {
+    val current = page.coerceIn(0, lastIndex)
+    val neighbor = when {
+        fraction > 0f -> (current + 1).takeIf { it <= lastIndex }
+        fraction < 0f -> (current - 1).takeIf { it >= 0 }
+        else -> null
+    }
+    if (layoutInfo.visibleItemsInfo.none { it.index == current }) {
+        scrollToItem(current)
+    }
+    if (neighbor != null && layoutInfo.visibleItemsInfo.none { it.index == neighbor }) {
+        scrollToItem(neighbor)
+    }
+    val currentItem = layoutInfo.visibleItemsInfo.firstOrNull { it.index == current } ?: return
+    val currentCenter = currentItem.offset + currentItem.size / 2f
+    val neighborCenter = neighbor?.let { index ->
+        layoutInfo.visibleItemsInfo.firstOrNull { it.index == index }?.let { item ->
+            item.offset + item.size / 2f
+        }
+    }
+    val targetCenter = filmstripFollowCenter(currentCenter, neighborCenter, fraction)
+    val viewportCenter = (layoutInfo.viewportStartOffset + layoutInfo.viewportEndOffset) / 2f
+    val delta = targetCenter - viewportCenter
+    if (abs(delta) < 1f) return
+    scroll { scrollBy(delta) }
+}
+
+/** Centro da faixa entre a foto atual e a vizinha, na mesma fração do deslize. */
+internal fun filmstripFollowCenter(
+    currentCenter: Float,
+    neighborCenter: Float?,
+    fraction: Float,
+): Float {
+    if (neighborCenter == null || fraction == 0f) return currentCenter
+    val progress = abs(fraction).coerceIn(0f, 1f)
+    return currentCenter + (neighborCenter - currentCenter) * progress
 }
 
 /** Leva o item já medido até o centro da faixa. */

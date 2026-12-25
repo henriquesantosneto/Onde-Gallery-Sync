@@ -117,5 +117,8 @@ class MediaDetailContextTest {
     fun openedFilmstripPhotoStaysCentered() {
         assertEquals(175, filmstripSidePaddingPx(viewportPx = 400, itemPx = 50))
         assertEquals(0, filmstripSidePaddingPx(viewportPx = 40, itemPx = 50))
+        assertEquals(100f, filmstripFollowCenter(100f, 180f, 0f))
+        assertEquals(140f, filmstripFollowCenter(100f, 180f, 0.5f))
+        assertEquals(60f, filmstripFollowCenter(100f, 20f, -0.5f))
     }
 }
