@@ -9,7 +9,7 @@ A **fonte da verdade da UI** é a tabela Room `sync_metadata`, não o MediaStore
 
 ### `remote_listing_seen`
 
-Só o caminho canônico. A listagem completa marca aqui cada arquivo encontrado. No fim, caminho do índice que não está nesta tabela não conta mais como presente na nuvem. A exclusão continua passando por `pendingDeleteTarget`.
+Só o caminho canônico. A listagem completa marca aqui cada arquivo encontrado. No fim, caminho do índice que não está nesta tabela não conta mais como presente na nuvem. Se esse arquivo já estava na nuvem e ainda tem cópia no aparelho, o sync apaga também no celular.
 
 ### `SyncMetadataEntity`
 

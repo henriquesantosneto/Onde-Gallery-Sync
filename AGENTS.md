@@ -17,7 +17,7 @@ Este repositório **OneGallery Sync** tem documentação pensada para humanos e 
 |---|--------|
 | 1 | A UI da galeria deriva de **`sync_metadata` (Room)**, não diretamente de MediaStore ou Graph. |
 | 2 | Item entra na grade/álbuns só com **miniatura já em cache** (`GalleryBrowseVisibility`). Sem esse JPEG, fica de fora. |
-| 3 | Exclusões usam **`pendingDeleteTarget`** — nunca apagar local/remoto sem confirmação do fluxo existente. |
+| 3 | Exclusão na grade usa o fluxo de confirmação existente. Arquivo que já estava na nuvem e sumiu de lá também sai do aparelho. Se o Android não deixar apagar agora, marcar **`pendingDeleteTarget`** e não reenviar. |
 | 4 | Um sync longo por vez: **`longTaskMutex`**; não iniciar segundo `runBidirectionalSync` concorrente. |
 | 5 | **`activeItems`** de progresso: usar **`activeSyncItemsBacking`**, nunca ler/escrever `_state.activeItems` a partir de threads IO para upsert/remove. |
 | 6 | Background sync: respeitar **`shouldDeferBackgroundSyncByTime`**, **`shouldDeferAutomaticBidirectionalSync`**, supressão do **MediaLibraryChangeWatcher** durante sync/release. |

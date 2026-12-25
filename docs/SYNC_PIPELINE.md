@@ -76,12 +76,13 @@ A fila da tela Sync, nesta fase, lista cada cópia local ainda por comparar. O i
 
 Para cada linha local indexada:
 
-- Se não existe remoto → candidato a **upload**, inclusive quando a linha ainda tem um id de outra nuvem.
+- Se não existe remoto e a foto nunca esteve na nuvem → candidato a **upload**.
+- Se o arquivo já estava na nuvem e a listagem confirma que sumiu → apaga também a cópia no aparelho. Não reenvia.
 - Se existe remoto → compara timestamp (tolerância ~2 s), tamanho e o hash da nuvem ativa (**QuickXorHash** no OneDrive, **content_hash** no Dropbox).
 - Sync ocioso (delta vazio e aparelho estável) só pula a comparação se não houver arquivo local ainda sem confirmação na nuvem.
 - Nuvem mais nova → `PENDING_DOWNLOAD` ou placeholder (miniatura primeiro, original sob demanda).
 - Local mais novo → upload. No Graph, envio simples até 4 MiB e sessão acima disso. No Dropbox, envio simples até 8 MiB e sessão em blocos de 8 MiB.
-- Detecção de arquivo removido de um lado → `pendingDeleteTarget` (LOCAL / REMOTE / BOTH) **sem apagar até confirmação**.
+- Arquivo que já estava na nuvem e sumiu de lá → apaga a cópia no aparelho. Se o Android pedir confirmação e ela não vier, fica `pendingDeleteTarget` e o próximo sync tenta de novo.
 
 Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Sync (`activeItems`). No Dropbox, a gravação em si fica em série e um limite de escrita espera e tenta de novo, sem gravar o JSON do Dropbox na lista de erros.
 

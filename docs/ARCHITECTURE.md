@@ -104,7 +104,7 @@ Referência: [BACKGROUND_AND_TRIGGERS.md](BACKGROUND_AND_TRIGGERS.md).
 
 ## Segurança e exclusões
 
-Exclusões usam `pendingDeleteTarget` + confirmação. Android 11+ delete scoped via `MediaDeleteRequestRouter`.
+Exclusão na grade usa confirmação. Arquivo que já estava na nuvem e sumiu de lá também sai do aparelho. Se o Android não deixar apagar agora, a linha fica com `pendingDeleteTarget`. Android 11+ delete scoped via `MediaDeleteRequestRouter`.
 
 Referência: [DELETES_AND_SPACE.md](DELETES_AND_SPACE.md).
 

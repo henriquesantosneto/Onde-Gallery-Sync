@@ -2,7 +2,7 @@
 
 ## Filosofia
 
-Exclusões detectadas durante sync **não são aplicadas automaticamente** em ambos os lados. O usuário confirma na UI; até lá, `pendingDeleteTarget` marca a intenção.
+A exclusão é bidirecional. Se o arquivo já estava na nuvem e some de lá, o sync também apaga a cópia no aparelho. Foto que nunca foi enviada não entra nessa regra. Se o Android pedir confirmação e ela não vier, a linha fica com `pendingDeleteTarget` e o próximo sync tenta de novo. Enquanto isso o item não volta a ser enviado.
 
 ## Excluir no aparelho (Android 11+)
 
@@ -15,8 +15,8 @@ Sem esse acesso, cada lote de exclusão ainda exige confirmação do Android —
 ## Fluxo de exclusão
 
 1. **Reconciliação** detecta: arquivo sumiu localmente ou remotamente, ou usuário pediu delete na UI.
-2. Linha atualizada com `PendingDeleteTarget` adequado.
-3. Item aparece em **Sync → aguardando confirmação** (e fluxos de diálogo no detalhe/grade).
+2. Se sumiu da nuvem e a cópia ainda está no aparelho, o sync marca `PendingDeleteTarget.LOCAL` e apaga no aparelho.
+3. Se o Android exigir o diálogo e a exclusão não concluir, a linha continua marcada e o item some da grade até o próximo sync.
 4. `resolvePendingDelete` executa:
    - Remoção MediaStore (com `MediaDeleteRequestRouter` / intent sender em Android 11+)
    - exclusão remota no OneDrive (Graph, SAF ou espelho) ou no Dropbox, conforme o `SyncMode`

@@ -33,6 +33,7 @@ Caminhos relativos à raiz do repo: `app/src/main/java/com/onegallery/sync/`.
 | App em foreground | `sync/AppForegroundState.kt` |
 | Ritmo do sync em massa | `sync/ThumbnailPace.kt` |
 | Exclusão pending enum | `sync/PendingDeleteTarget.kt` |
+| Exclusão na nuvem espelhada no aparelho | `sync/CloudDeletionPolicy.kt` |
 
 ## Background
 

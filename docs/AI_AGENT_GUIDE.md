@@ -46,7 +46,7 @@ Graph / Dropbox / SAF ├──► SyncCoordinator ──► sync_metadata (Room
 
 - Upload se ausente/desatualizado no remoto; comparação usa timestamp em segundos (+ tolerância ~2 s), tamanho e o hash da nuvem ativa (**QuickXorHash** no OneDrive, **content_hash** no Dropbox).
 - Nuvem mais nova → `PENDING_DOWNLOAD` / placeholder; **original completo não** no prefetch em massa.
-- Remoção detectada → **`pendingDeleteTarget`**, não delete imediato bilateral.
+- Arquivo que já estava na nuvem e sumiu de lá → apagar também no aparelho. Foto nunca enviada continua para upload. Se o Android não deixar apagar agora, marcar **`pendingDeleteTarget`** e não reenviar.
 
 ### 2.4 Modos (`SyncMode`)
 
