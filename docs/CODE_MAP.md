@@ -47,6 +47,7 @@ Caminhos relativos à raiz do repo: `app/src/main/java/com/onegallery/sync/`.
 | Room DB | `data/local/db/AppDatabase.kt` |
 | Entidade índice | `data/local/db/SyncMetadataEntity.kt` |
 | DAO metadata | `data/local/db/SyncMetadataDao.kt` |
+| Caminhos já vistos na listagem | `data/local/db/RemoteListingSeenDao.kt` |
 | Álbuns usuário | `data/local/db/UserAlbumEntity.kt`, `UserAlbumDao.kt` |
 | MediaStore scan | `data/local/LocalMediaRepository.kt` |
 | Cache thumbs/thumbs_grid/originals | `data/local/MediaCacheRepository.kt` |

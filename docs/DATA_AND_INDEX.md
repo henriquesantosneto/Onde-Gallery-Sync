@@ -4,8 +4,12 @@ A **fonte da verdade da UI** é a tabela Room `sync_metadata`, não o MediaStore
 
 ## Room
 
-- **Database:** `onegallery_sync.db`, versão **13** (`AppDatabase.kt`).
-- **Migração:** da 12 para a 13 acrescenta as leituras já feitas de data e GPS. Outro upgrade de schema ainda usa o fallback destrutivo.
+- **Database:** `onegallery_sync.db`, versão **14** (`AppDatabase.kt`).
+- **Migração:** da 12 para a 13 acrescenta as leituras já feitas de data e GPS. Da 13 para a 14 cria `remote_listing_seen`, a marca dos caminhos já vistos na listagem em curso. Outro upgrade de schema ainda usa o fallback destrutivo.
+
+### `remote_listing_seen`
+
+Só o caminho canônico. A listagem completa marca aqui cada arquivo encontrado. No fim, caminho do índice que não está nesta tabela não conta mais como presente na nuvem. A exclusão continua passando por `pendingDeleteTarget`.
 
 ### `SyncMetadataEntity`
 

@@ -26,8 +26,8 @@ class SyncEnumConverters {
 }
 
 @Database(
-    entities = [SyncMetadataEntity::class, UserAlbumEntity::class],
-    version = 13,
+    entities = [SyncMetadataEntity::class, UserAlbumEntity::class, RemoteListingSeenEntity::class],
+    version = 14,
     exportSchema = false,
 )
 @TypeConverters(SyncEnumConverters::class)
@@ -36,13 +36,15 @@ abstract class AppDatabase : RoomDatabase() {
 
     abstract fun userAlbumDao(): UserAlbumDao
 
+    abstract fun remoteListingSeenDao(): RemoteListingSeenDao
+
     companion object {
         fun create(context: Context): AppDatabase {
             return Room.databaseBuilder(
                 context.applicationContext,
                 AppDatabase::class.java,
                 "onegallery_sync.db",
-            ).addMigrations(MIGRATION_12_13)
+            ).addMigrations(MIGRATION_12_13, MIGRATION_13_14)
                 .fallbackToDestructiveMigration()
                 .build()
         }
@@ -62,6 +64,15 @@ abstract class AppDatabase : RoomDatabase() {
                 db.execSQL(
                     "UPDATE sync_metadata SET localGpsProbed = 1 " +
                         "WHERE latitude IS NOT NULL AND longitude IS NOT NULL",
+                )
+            }
+        }
+
+        private val MIGRATION_13_14 = object : Migration(13, 14) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS remote_listing_seen (" +
+                        "canonicalPath TEXT NOT NULL PRIMARY KEY)",
                 )
             }
         }

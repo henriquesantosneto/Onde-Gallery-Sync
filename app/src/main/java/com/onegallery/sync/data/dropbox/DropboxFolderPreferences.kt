@@ -21,6 +21,11 @@ class DropboxFolderPreferences(context: Context) {
         get() = prefs.getString(KEY_CURSOR, null)
         set(value) = prefs.edit().putString(KEY_CURSOR, value?.ifBlank { null }).apply()
 
+    /** A listagem completa parou no meio. A próxima continua do cursor já gravado. */
+    var listingIncomplete: Boolean
+        get() = prefs.getBoolean(KEY_LISTING_INCOMPLETE, false)
+        set(value) = prefs.edit().putBoolean(KEY_LISTING_INCOMPLETE, value).apply()
+
     fun isConfigured(): Boolean = syncRootPath != null
 
     fun matchesRoot(path: String): Boolean =
@@ -37,7 +42,7 @@ class DropboxFolderPreferences(context: Context) {
     }
 
     fun clearCursor() {
-        prefs.edit().remove(KEY_CURSOR).apply()
+        prefs.edit().remove(KEY_CURSOR).remove(KEY_LISTING_INCOMPLETE).apply()
     }
 
     fun clear() {
@@ -53,5 +58,6 @@ class DropboxFolderPreferences(context: Context) {
         private const val KEY_PATH = "sync_root_path"
         private const val KEY_LABEL = "sync_root_label"
         private const val KEY_CURSOR = "list_cursor"
+        private const val KEY_LISTING_INCOMPLETE = "list_incomplete"
     }
 }

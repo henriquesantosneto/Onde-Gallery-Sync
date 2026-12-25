@@ -67,6 +67,8 @@ class DropboxRepository(
         folders.setSyncRoot(path, label)
     }
 
+    fun listingWillResume(): Boolean = folders.listingIncomplete && !folders.cursor.isNullOrBlank()
+
     fun resetRemoteListingState() {
         folders.clearCursor()
         mountPrefix = null
@@ -75,19 +77,23 @@ class DropboxRepository(
     suspend fun ensureSession(): Result<Unit> = auth.ensureAccessToken().map { }
 
     suspend fun listRemoteFiles(
-        indexBaseline: List<RemoteDriveFile>,
+        @Suppress("UNUSED_PARAMETER") indexBaseline: List<RemoteDriveFile>,
         forceFullListing: Boolean,
         onListed: (suspend (listedCount: Int, files: List<RemoteDriveFile>) -> Unit)? = null,
+        onRemoved: (suspend (keys: List<String>) -> Unit)? = null,
     ): Result<RemoteDriveListing> = withContext(Dispatchers.IO) {
         try {
             val root = folders.syncRootPath ?: error("Escolha a pasta do Dropbox.")
             ensureMountPrefix()
             val cursor = folders.cursor
+            if (folders.listingIncomplete && !cursor.isNullOrBlank()) {
+                return@withContext Result.success(fullListing(root, onListed, resume = true))
+            }
             if (!forceFullListing && !cursor.isNullOrBlank()) {
-                val delta = continueListing(cursor, root, indexBaseline, onListed)
+                val delta = continueListing(cursor, root, onListed, onRemoved)
                 if (delta != null) return@withContext Result.success(delta)
             }
-            Result.success(fullListing(root, onListed))
+            Result.success(fullListing(root, onListed, resume = false))
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -330,13 +336,15 @@ class DropboxRepository(
     private suspend fun fullListing(
         root: String,
         onListed: (suspend (listedCount: Int, files: List<RemoteDriveFile>) -> Unit)? = null,
+        resume: Boolean = false,
     ): RemoteDriveListing {
-        val files = mutableListOf<RemoteDriveFile>()
-        var emitted = 0
-        var cursor: String? = null
+        var listed = 0
+        if (!resume) folders.cursor = null
+        var cursor: String? = if (resume) folders.cursor else null
         var hasMore = true
-        var first = true
+        var first = !resume
         var changes = 0
+        folders.listingIncomplete = true
         while (hasMore) {
             coroutineContext.ensureActive()
             val json = if (first) {
@@ -351,15 +359,17 @@ class DropboxRepository(
                 rpc("files/list_folder/continue", JSONObject().put("cursor", cursor))
             }
             first = false
-            changes += collectFiles(json, root, files)
-            onListed?.invoke(files.size, files.subList(emitted, files.size).toList())
-            emitted = files.size
+            val pageFiles = mutableListOf<RemoteDriveFile>()
+            changes += collectFiles(json, root, pageFiles)
+            listed += pageFiles.size
+            onListed?.invoke(listed, pageFiles)
             cursor = json.optString("cursor")
+            folders.cursor = cursor
             hasMore = json.optBoolean("has_more")
         }
-        folders.cursor = cursor
+        folders.listingIncomplete = false
         return RemoteDriveListing(
-            files = files,
+            files = emptyList(),
             incremental = false,
             deltaChangeCount = changes,
         )
@@ -368,13 +378,13 @@ class DropboxRepository(
     private suspend fun continueListing(
         cursor: String,
         root: String,
-        baseline: List<RemoteDriveFile>,
         onListed: (suspend (listedCount: Int, files: List<RemoteDriveFile>) -> Unit)? = null,
+        onRemoved: (suspend (keys: List<String>) -> Unit)? = null,
     ): RemoteDriveListing? {
-        val byPath = baseline.associateBy { it.canonicalPath }.toMutableMap()
         var next = cursor
         var hasMore = true
         var changes = 0
+        var listed = 0
         try {
             while (hasMore) {
                 coroutineContext.ensureActive()
@@ -384,24 +394,21 @@ class DropboxRepository(
                 )
                 val entries = json.optJSONArray("entries") ?: JSONArray()
                 val pageFiles = ArrayList<RemoteDriveFile>()
+                val removed = ArrayList<String>()
                 for (index in 0 until entries.length()) {
                     val entry = entries.getJSONObject(index)
                     changes++
                     when (entry.optString(".tag")) {
-                        "deleted" -> {
-                            val relative = relativePath(entry, root) ?: continue
-                            byPath.keys.filter { it == relative || it.startsWith("$relative/") }
-                                .forEach { byPath.remove(it) }
-                        }
-                        "file" -> fileFromMetadata(entry, root)?.let {
-                            byPath[it.canonicalPath] = it
-                            pageFiles.add(it)
-                        }
+                        "deleted" -> relativePath(entry, root)?.let { removed.add(it) }
+                        "file" -> fileFromMetadata(entry, root)?.let { pageFiles.add(it) }
                     }
                 }
                 next = json.optString("cursor")
                 hasMore = json.optBoolean("has_more")
-                onListed?.invoke(byPath.size, pageFiles)
+                listed += pageFiles.size
+                if (removed.isNotEmpty()) onRemoved?.invoke(removed)
+                onListed?.invoke(listed, pageFiles)
+                folders.cursor = next
             }
         } catch (failure: DropboxApiException) {
             if (failure.resetCursor) {
@@ -412,7 +419,7 @@ class DropboxRepository(
         }
         folders.cursor = next
         return RemoteDriveListing(
-            files = byPath.values.toList(),
+            files = emptyList(),
             incremental = true,
             deltaChangeCount = changes,
         )

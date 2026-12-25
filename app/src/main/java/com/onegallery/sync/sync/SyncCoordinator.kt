@@ -27,6 +27,8 @@ import com.onegallery.sync.data.local.MediaDeleteRequestRouter
 import com.onegallery.sync.data.local.MediaDeleteResult
 import com.onegallery.sync.data.local.MediaStorageAccess
 import com.onegallery.sync.data.local.db.SyncIndexStatsRow
+import com.onegallery.sync.data.local.db.RemoteListingSeenDao
+import com.onegallery.sync.data.local.db.RemoteListingSeenEntity
 import com.onegallery.sync.data.local.db.SyncMetadataDao
 import com.onegallery.sync.data.local.db.SyncMetadataEntity
 import com.onegallery.sync.data.local.db.forEachPage
@@ -197,6 +199,7 @@ class SyncCoordinator(
     private val saOneDriveRepository: SaOneDriveRepository,
     private val localMirrorRepository: LocalMirrorRepository,
     private val syncMetadataDao: SyncMetadataDao,
+    private val remoteListingSeenDao: RemoteListingSeenDao,
     private val userAlbumDao: UserAlbumDao,
     private val mediaCacheRepository: MediaCacheRepository,
     private val mediaLocationResolver: MediaLocationResolver,
@@ -1090,7 +1093,9 @@ class SyncCoordinator(
                         }
                         else -> if (networkMonitor.isOnline()) {
                             remoteListingAvailable = true
-                            listRemoteFiles(userInitiated = userInitiated).getOrThrow().files.map { it.canonicalPath }.toSet()
+                            val listing = listRemoteFiles(userInitiated = userInitiated).getOrThrow()
+                            fullListingSeen = !listing.incremental
+                            remotePathsFromListing()
                         } else {
                             remoteListingAvailable = false
                             emptySet()
@@ -2062,14 +2067,13 @@ class SyncCoordinator(
         setRunQueueDisplayRows(rows, total)
     }
 
-    private fun planUploadsForSync(
+    private suspend fun planUploadsForSync(
         localRows: List<SyncMetadataEntity>,
-        remoteByPath: Map<String, RemoteDriveFile>,
     ): List<SyncMetadataEntity> {
         val planned = mutableListOf<SyncMetadataEntity>()
         for (row in localRows) {
             if (row.pendingDeleteTarget != PendingDeleteTarget.NONE) continue
-            val remote = remoteByPath[row.canonicalPath]
+            val remote = indexedRemoteFile(row.canonicalPath)
             when {
                 remote == null -> planned.add(row)
                 else -> {
@@ -2768,17 +2772,16 @@ class SyncCoordinator(
                         publishListingProgress = true,
                     ).getOrThrow()
                     ensureNotCancelled()
-                    val remoteFiles = remoteListing.files
+                    val remoteFileCount = remoteListing.fileCount
                     if (syncPreferences.forceRemoteFullListingOnce &&
                         (
-                            remoteFiles.size > indexBeforeRemote + 32 ||
+                            remoteFileCount > indexBeforeRemote + 32 ||
                                 remoteListing.supplementalFromRecursive > 0
                             )
                     ) {
                         syncPreferences.forceRemoteFullListingOnce = false
                     }
-                    val remoteByPath = remoteFiles.associateBy { it.canonicalPath }
-                    val remoteByContentKey = buildRemoteContentIndex(remoteFiles)
+                    fullListingSeen = !remoteListing.incremental
                     setSyncProgress(
                         SyncProgressPhase.LISTING_REMOTE,
                         if (remoteListing.incremental) "Nuvem atualizada (delta)" else "Listagem na nuvem concluída",
@@ -2789,7 +2792,7 @@ class SyncCoordinator(
                             if (remoteListing.incremental) {
                                 append("${remoteListing.changedCount} alteração(ões) · ")
                             }
-                            append("${remoteFiles.size} arquivo(s) na pasta de sync.")
+                            append("$remoteFileCount arquivo(s) na pasta de sync.")
                             if (remoteListing.supplementalFromRecursive > 0) {
                                 append(
                                     " (+${remoteListing.supplementalFromRecursive} via varredura completa " +
@@ -2800,8 +2803,8 @@ class SyncCoordinator(
                                 append(" · ${remoteListing.unresolvedDeltaSkips} ignorado(s) no delta (sem caminho)")
                             }
                         },
-                        done = remoteFiles.size.coerceAtLeast(1),
-                        total = remoteFiles.size.coerceAtLeast(1),
+                        done = remoteFileCount.coerceAtLeast(1),
+                        total = remoteFileCount.coerceAtLeast(1),
                     )
 
                     var uploaded = 0
@@ -2825,7 +2828,7 @@ class SyncCoordinator(
                             "Biblioteca e nuvem sem alterações",
                             "Nada novo no aparelho nem no delta. A comparação item a item foi pulada.",
                         )
-                        healStalePendingDownloads(remoteByPath)
+                        healStalePendingDownloads()
                         pendingDownloadPlaceholders = syncMetadataDao.countPendingDownloadStates()
                     } else {
                     val allRows = syncMetadataDao.getAll()
@@ -2833,10 +2836,10 @@ class SyncCoordinator(
                     setSyncProgress(
                         SyncProgressPhase.RECONCILING_LOCAL,
                         "Montando fila de sincronismo…",
-                        "${allRows.size} no índice · ${rows.size} com cópia local · " +
-                            "${remoteFiles.size} na nuvem.",
+                            "${allRows.size} no índice · ${rows.size} com cópia local · " +
+                            "${remoteFileCount} na nuvem.",
                     )
-                    val plannedUploads = planUploadsForSync(rows, remoteByPath)
+                    val plannedUploads = planUploadsForSync(rows)
                     val priorityRows = buildSyncRunQueueEntities(plannedUploads, allRows)
                     val queuePathOrder = priorityRows.mapIndexed { index, entity ->
                         entity.canonicalPath to index
@@ -2905,8 +2908,8 @@ class SyncCoordinator(
                         }
                         knownPaths.add(row.canonicalPath)
                         if (row.pendingDeleteTarget != PendingDeleteTarget.NONE) continue
-                        var remote = remoteByPath[row.canonicalPath]
-                            ?: resolveRemoteForUploadCandidate(row, remoteByPath)
+                        var remote = indexedRemoteFile(row.canonicalPath)
+                            ?: resolveRemoteForUploadCandidate(row)
                         when {
                             remote == null -> {
                                 var workRow = ensureLocalContentFingerprint(row)
@@ -2915,9 +2918,13 @@ class SyncCoordinator(
                                         ContentFingerprint.key(hash, size)
                                     }
                                 }
-                                val contentRemote = contentKey
-                                    ?.let { remoteByContentKey[it] }
-                                    ?.takeIf { it.canonicalPath == row.canonicalPath }
+                                val contentRemote = contentKey?.let { key ->
+                                    val hash = workRow.localQuickXorHash
+                                    val size = workRow.localSizeBytes
+                                    if (hash == null || size == null) null
+                                    else syncMetadataDao.getByRemoteContent(hash, size)
+                                        ?.let { indexedRemoteFile(it.canonicalPath) }
+                                }?.takeIf { it.canonicalPath == row.canonicalPath }
                                 val syncedByHash = contentRemote?.let {
                                     markSyncedIfContentMatchesRemote(workRow, it)
                                 }
@@ -2950,7 +2957,7 @@ class SyncCoordinator(
                         }
                     }
                     flushReconcileUpserts()
-                    healStalePendingDownloads(remoteByPath)
+                    healStalePendingDownloads()
                     healAllStaleLocalCopyMetadata()
                     pendingDownloadPlaceholders = syncMetadataDao.countPendingDownloadStates()
 
@@ -2970,8 +2977,8 @@ class SyncCoordinator(
                         clearRunQueueOnly()
                     }
                     uploaded += runParallelUploads(uploadQueue)
-                    uploaded += applyPendingUploadRetries(remoteByPath)
-                    healStalePendingUploads(remoteByPath)
+                    uploaded += applyPendingUploadRetries()
+                    healStalePendingUploads()
                     clearRunQueueAndActiveTransfers()
                     val uploadStillPending = syncMetadataDao.countPendingUploadOperations()
                     setSyncProgress(
@@ -2987,49 +2994,17 @@ class SyncCoordinator(
                     )
                     }
 
-                    val existingByPath = syncMetadataDao.getAll().associateBy { it.canonicalPath }
-                    val onDevicePaths = syncMetadataDao.getRowsWithLocalCopy()
-                        .map { it.canonicalPath }
-                        .toSet()
-                    val cloudOnlyWork = remoteByPath.entries.filter { (path, remote) ->
-                        val existing = existingByPath[path]
-                        shouldRegisterCloudOnlyItem(
-                            path = path,
-                            remote = remote,
-                            existing = existing,
-                            onDevicePaths = onDevicePaths,
-                            userDeletedPaths = userDeletedPaths,
-                        ) || cloudOnlyItemStillNeedsFinish(
-                            path = path,
-                            existing = existing,
-                            onDevicePaths = onDevicePaths,
-                            userDeletedPaths = userDeletedPaths,
-                            thumbnailMissing = mediaCacheRepository.thumbnailIfCached(
-                                path,
-                                remote.itemId,
-                            ) == null,
-                        )
-                    }
-                    val cloudOnlyCandidates = cloudOnlyWork.size
+                    val onDevicePaths = localCopyPathsFromIndex()
+                    val cloudOnlyCandidates = countCloudOnlyWork(onDevicePaths)
                     val cloudOnlyProcessed = AtomicInteger(0)
-                    val semaphoreCloudOnly = Semaphore(PARALLEL_CLOUD_ONLY_REGISTER)
                     val cloudOnlyDone = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
                     val cloudOnlyCounted = AtomicInteger(0)
                     val cloudOnlyQueueMutex = Mutex()
                     val cloudOnlyQueueLabel = "Na nuvem…"
-                    var cloudOnlyQueueCursor = 0
+                    val cloudOnlyFeed = CloudOnlyWorkFeed(onDevicePaths)
+                    var cloudOnlyDisplayAfter = ""
                     if (cloudOnlyCandidates > 0) {
-                        val initialQueue = cloudOnlyWork
-                            .take(CLOUD_ONLY_RUN_QUEUE_UI_CAP)
-                            .map { (path, remote) ->
-                                SyncQueueDisplayRow(
-                                    canonicalPath = path,
-                                    displayName = remote.name,
-                                    statusLabel = cloudOnlyQueueLabel,
-                                )
-                            }
-                        cloudOnlyQueueCursor = initialQueue.size
-                        setRunQueueDisplayRows(initialQueue, cloudOnlyCandidates)
+                        setRunQueueDisplayRows(emptyList(), cloudOnlyCandidates)
                         setSyncProgress(
                             SyncProgressPhase.REGISTERING_CLOUD_ONLY,
                             "Indexando arquivos da nuvem…",
@@ -3041,32 +3016,43 @@ class SyncCoordinator(
                     }
                     suspend fun topUpCloudOnlyQueue() {
                         cloudOnlyQueueMutex.withLock {
-                            if (cloudOnlyQueueCursor >= cloudOnlyWork.size) return
                             val queued = _state.value.runQueue.size
                             if (queued >= 80) return
-                            val room = CLOUD_ONLY_RUN_QUEUE_UI_CAP - queued
+                            val room = (CLOUD_ONLY_RUN_QUEUE_UI_CAP - queued).coerceAtMost(80 - queued)
                             if (room <= 0) return
                             val more = ArrayList<SyncQueueDisplayRow>(room)
-                            while (more.size < room && cloudOnlyQueueCursor < cloudOnlyWork.size) {
-                                val (path, remote) = cloudOnlyWork[cloudOnlyQueueCursor]
-                                cloudOnlyQueueCursor++
-                                if (path in cloudOnlyDone) continue
-                                more.add(
-                                    SyncQueueDisplayRow(
-                                        canonicalPath = path,
-                                        displayName = remote.name,
-                                        statusLabel = cloudOnlyQueueLabel,
-                                    ),
+                            while (more.size < room) {
+                                val page = syncMetadataDao.getCloudOnlyPageAfter(
+                                    cloudOnlyDisplayAfter,
+                                    ROOM_UPSERT_CHUNK,
                                 )
+                                if (page.isEmpty()) break
+                                for (row in page) {
+                                    cloudOnlyDisplayAfter = row.canonicalPath
+                                    if (row.canonicalPath in cloudOnlyDone) continue
+                                    val remote = cloudOnlyRemoteIfNeeded(row, onDevicePaths) ?: continue
+                                    more.add(
+                                        SyncQueueDisplayRow(
+                                            canonicalPath = row.canonicalPath,
+                                            displayName = remote.name,
+                                            statusLabel = cloudOnlyQueueLabel,
+                                        ),
+                                    )
+                                    if (more.size >= room) break
+                                }
+                                if (page.size < ROOM_UPSERT_CHUNK) break
                             }
                             appendRunQueueDisplayRows(more, cloudOnlyDone)
                         }
                     }
+                    if (cloudOnlyCandidates > 0) topUpCloudOnlyQueue()
                     withContext(Dispatchers.IO) {
                         supervisorScope {
-                            cloudOnlyWork.map { (path, remote) ->
+                            List(PARALLEL_CLOUD_ONLY_REGISTER) {
                                 async {
-                                    semaphoreCloudOnly.withPermit {
+                                    while (true) {
+                                        val next = cloudOnlyFeed.next() ?: break
+                                        val (path, remote) = next
                                         ensureSyncMayContinue()
                                         coroutineContext.ensureActive()
                                         if (_state.value.isRunning) {
@@ -3080,7 +3066,7 @@ class SyncCoordinator(
                                             )
                                         }
                                         try {
-                                            if (completeCloudOnlyItem(path, remote, existingByPath)) {
+                                            if (completeCloudOnlyItem(path, remote)) {
                                                 cloudOnlyCounted.incrementAndGet()
                                             }
                                             scheduleGalleryDisplayRefreshCoalesced()
@@ -3141,7 +3127,7 @@ class SyncCoordinator(
                     val sanitized = runIndexSanitizePass(
                         seenLocalCanonicalPaths = seenLocalPaths,
                         seenLocalMediaIds = seenLocalIds,
-                        remoteCanonicalPaths = remoteByPath.keys,
+                        remoteCanonicalPaths = remotePathsFromListing(),
                         remoteListingAvailable = true,
                     )
                     setSyncProgress(
@@ -4690,7 +4676,7 @@ class SyncCoordinator(
     private suspend fun finishBidirectionalSyncAndRelease(coreSyncMessage: String) {
         drainConfirmedDeletesFromRunQueue()
         flushLegacyPendingDeletes()
-        healStalePendingDownloads(remoteByPath = null)
+        healStalePendingDownloads()
         healAllStaleLocalCopyMetadata()
         indexPassLocalItemsById = emptyMap()
         val pendingCount = syncMetadataDao.countPendingOperations()
@@ -5135,11 +5121,12 @@ class SyncCoordinator(
     private suspend fun completeCloudOnlyItem(
         path: String,
         remote: RemoteDriveFile,
-        existingByPath: Map<String, SyncMetadataEntity>,
     ): Boolean {
+        val existing = syncMetadataDao.getByCanonicalPath(path)
+        val existingByPath = if (existing == null) emptyMap() else mapOf(path to existing)
         val registration = registerOneCloudOnlyItem(path, remote, existingByPath)
         val current = registration.row
-            ?: existingByPath[path]
+            ?: existing
             ?: syncMetadataDao.getByCanonicalPath(path)
         if (current != null) {
             val completed = rowWithGps(rowWithCaptureTime(current), probeCloud = true)
@@ -5269,14 +5256,14 @@ class SyncCoordinator(
      * Limpa [CloudSyncState.PENDING_UPLOAD] fantasma (já na nuvem, sem arquivo local, etc.)
      * para a UI não ficar presa em “aguardando envio”.
      */
-    private suspend fun healStalePendingUploads(remoteByPath: Map<String, RemoteDriveFile>) {
+    private suspend fun healStalePendingUploads() {
         val pending = syncMetadataDao.getPendingUploadRows()
         if (pending.isEmpty()) return
         val healed = mutableListOf<SyncMetadataEntity>()
         for (row in pending) {
             ensureNotCancelled()
-            val remote = remoteByPath[row.canonicalPath]
-                ?: resolveRemoteForUploadCandidate(row, remoteByPath)
+            val remote = indexedRemoteFile(row.canonicalPath)
+                ?: resolveRemoteForUploadCandidate(row)
             if (remote != null) {
                 if (markSyncedIfContentMatchesRemote(row, remote) != null) {
                     continue
@@ -5331,13 +5318,12 @@ class SyncCoordinator(
         }
     }
 
-    private suspend fun healStalePendingDownloads(remoteByPath: Map<String, RemoteDriveFile>?) {
+    private suspend fun healStalePendingDownloads() {
         val pending = syncMetadataDao.getPendingDownloadRows()
         if (pending.isEmpty()) return
-        val map = remoteByPath ?: emptyMap()
         val healed = mutableListOf<SyncMetadataEntity>()
         for (row in pending) {
-            val remote = map[row.canonicalPath] ?: remoteFingerprintFromIndexedRow(row)
+            val remote = indexedRemoteFile(row.canonicalPath) ?: remoteFingerprintFromIndexedRow(row)
             val work = ensureLocalContentFingerprint(row)
             if (remote != null) {
                 val effective = ContentFingerprint.remoteWithIndexedFallback(work, remote)
@@ -5490,9 +5476,8 @@ class SyncCoordinator(
 
     private suspend fun resolveRemoteForUploadCandidate(
         row: SyncMetadataEntity,
-        remoteByPath: Map<String, RemoteDriveFile>,
     ): RemoteDriveFile? {
-        remoteByPath[row.canonicalPath]?.let { return it }
+        indexedRemoteFile(row.canonicalPath)?.let { return it }
         if (!usesCloudApi()) return null
         return if (usesDropbox()) {
             dropboxRepository.lookupRemoteFile(row.canonicalPath).getOrNull()
@@ -5502,15 +5487,13 @@ class SyncCoordinator(
     }
 
     /** Reaplica envios pendentes após o merge principal (ex.: falha de rede na mesma execução). */
-    private suspend fun applyPendingUploadRetries(
-        remoteByPath: Map<String, RemoteDriveFile>,
-    ): Int {
+    private suspend fun applyPendingUploadRetries(): Int {
         val toUpload = mutableListOf<SyncMetadataEntity>()
         val queued = HashSet<String>()
         for (row in syncMetadataDao.getPendingUploadRows()) {
             ensureSyncMayContinue()
-            val remote = remoteByPath[row.canonicalPath]
-                ?: resolveRemoteForUploadCandidate(row, remoteByPath)
+            val remote = indexedRemoteFile(row.canonicalPath)
+                ?: resolveRemoteForUploadCandidate(row)
             if (remote == null) {
                 toUpload.add(row)
                 queued.add(row.canonicalPath)
@@ -7038,25 +7021,140 @@ class SyncCoordinator(
     }
 
     private data class RemoteListingSnapshot(
-        val files: List<RemoteDriveFile>,
+        val fileCount: Int,
         val incremental: Boolean,
         val changedCount: Int,
         val unresolvedDeltaSkips: Int = 0,
         val supplementalFromRecursive: Int = 0,
     )
 
-    private fun remoteBaselineFromIndex(rows: List<SyncMetadataEntity>): List<RemoteDriveFile> {
-        return rows.mapNotNull { row ->
-            val remoteId = row.oneDriveItemId ?: return@mapNotNull null
-            RemoteDriveFile(
-                itemId = remoteId,
-                name = row.displayName,
-                canonicalPath = row.canonicalPath,
-                modifiedAtEpoch = row.remoteModifiedAt,
-                sizeBytes = row.remoteSizeBytes,
-                quickXorHash = row.remoteQuickXorHash,
+    private var fullListingSeen: Boolean = false
+
+    private suspend fun indexedRemoteFile(path: String): RemoteDriveFile? {
+        val row = syncMetadataDao.getByCanonicalPath(path) ?: return null
+        val remoteId = row.oneDriveItemId?.takeIf { it.isNotBlank() } ?: return null
+        if (fullListingSeen && !remoteListingSeenDao.contains(path)) return null
+        return RemoteDriveFile(
+            itemId = remoteId,
+            name = row.displayName,
+            canonicalPath = row.canonicalPath,
+            modifiedAtEpoch = row.remoteModifiedAt,
+            sizeBytes = row.remoteSizeBytes,
+            quickXorHash = row.remoteQuickXorHash,
+        )
+    }
+
+    private suspend fun remotePathsFromListing(): Set<String> {
+        val paths = HashSet<String>()
+        var after = ""
+        while (true) {
+            val page = if (fullListingSeen) {
+                remoteListingSeenDao.pathPageAfter(after, ROOM_UPSERT_CHUNK)
+            } else {
+                syncMetadataDao.getRemotePathPageAfter(after, ROOM_UPSERT_CHUNK)
+            }
+            if (page.isEmpty()) break
+            paths.addAll(page)
+            after = page.last()
+            if (page.size < ROOM_UPSERT_CHUNK) break
+        }
+        return paths
+    }
+
+    private suspend fun localCopyPathsFromIndex(): Set<String> {
+        val paths = HashSet<String>()
+        var after = ""
+        while (true) {
+            val page = syncMetadataDao.getLocalCopyPageAfter(after, ROOM_UPSERT_CHUNK)
+            if (page.isEmpty()) break
+            page.forEach { paths.add(it.canonicalPath) }
+            after = page.last().canonicalPath
+            if (page.size < ROOM_UPSERT_CHUNK) break
+        }
+        return paths
+    }
+
+    private suspend fun cloudOnlyRemoteIfNeeded(
+        row: SyncMetadataEntity,
+        onDevicePaths: Set<String>,
+    ): RemoteDriveFile? {
+        val remote = indexedRemoteFile(row.canonicalPath) ?: return null
+        val needsRegister = shouldRegisterCloudOnlyItem(
+            path = row.canonicalPath,
+            remote = remote,
+            existing = row,
+            onDevicePaths = onDevicePaths,
+            userDeletedPaths = userDeletedPaths,
+        )
+        val needsFinish = cloudOnlyItemStillNeedsFinish(
+            path = row.canonicalPath,
+            existing = row,
+            onDevicePaths = onDevicePaths,
+            userDeletedPaths = userDeletedPaths,
+            thumbnailMissing = mediaCacheRepository.thumbnailIfCached(
+                row.canonicalPath,
+                remote.itemId,
+            ) == null,
+        )
+        return if (needsRegister || needsFinish) remote else null
+    }
+
+    private suspend fun countCloudOnlyWork(onDevicePaths: Set<String>): Int {
+        var count = 0
+        var after = ""
+        while (true) {
+            val page = syncMetadataDao.getCloudOnlyPageAfter(after, ROOM_UPSERT_CHUNK)
+            if (page.isEmpty()) break
+            for (row in page) {
+                if (cloudOnlyRemoteIfNeeded(row, onDevicePaths) != null) count++
+            }
+            after = page.last().canonicalPath
+            if (page.size < ROOM_UPSERT_CHUNK) break
+        }
+        return count
+    }
+
+    private inner class CloudOnlyWorkFeed(
+        private val onDevicePaths: Set<String>,
+    ) {
+        private val mutex = Mutex()
+        private var after = ""
+        private val buffer = ArrayDeque<Pair<String, RemoteDriveFile>>()
+        private var exhausted = false
+
+        suspend fun next(): Pair<String, RemoteDriveFile>? = mutex.withLock {
+            while (buffer.isEmpty() && !exhausted) {
+                val page = syncMetadataDao.getCloudOnlyPageAfter(after, ROOM_UPSERT_CHUNK)
+                if (page.isEmpty()) {
+                    exhausted = true
+                    break
+                }
+                for (row in page) {
+                    val remote = cloudOnlyRemoteIfNeeded(row, onDevicePaths) ?: continue
+                    buffer.add(row.canonicalPath to remote)
+                }
+                after = page.last().canonicalPath
+                if (page.size < ROOM_UPSERT_CHUNK) exhausted = true
+            }
+            buffer.removeFirstOrNull()
+        }
+    }
+
+    private suspend fun forgetRemovedRemoteKeys(keys: List<String>) {
+        val rows = ArrayList<SyncMetadataEntity>()
+        for (key in keys) {
+            val row = syncMetadataDao.getByOneDriveId(key) ?: syncMetadataDao.getByCanonicalPath(key)
+            if (row == null) continue
+            rows.add(
+                row.copy(
+                    oneDriveItemId = null,
+                    remoteQuickXorHash = null,
+                    remoteSizeBytes = null,
+                    remoteModifiedAt = null,
+                ),
             )
         }
+        if (rows.isNotEmpty()) upsertMetadataRows(rows)
     }
 
     private suspend fun listRemoteFiles(
@@ -7064,15 +7162,19 @@ class SyncCoordinator(
         estimatedTotal: Int = 0,
         publishListingProgress: Boolean = false,
     ): Result<RemoteListingSnapshot> {
-        val localPaths = if (publishListingProgress) {
-            syncMetadataDao.getRowsWithLocalCopy().map { it.canonicalPath }.toHashSet()
+        val resumeListing = if (usesDropbox()) {
+            dropboxRepository.listingWillResume()
+        } else if (usesCloudApi()) {
+            oneDriveRepository.listingWillResume()
         } else {
-            emptySet()
+            false
         }
-        val indexedDuringListing = HashMap<String, SyncMetadataEntity>()
-        val onListed: (suspend (Int, List<com.onegallery.sync.data.cloud.RemoteCloudFile>) -> Unit)? =
-            if (publishListingProgress) {
-                { listed, files ->
+        if (!resumeListing) {
+            remoteListingSeenDao.clear()
+        }
+        val onListed: (suspend (Int, List<com.onegallery.sync.data.cloud.RemoteCloudFile>) -> Unit) =
+            { listed, files ->
+                if (publishListingProgress) {
                     val total = maxOf(estimatedTotal, listed, 1)
                     setSyncProgress(
                         SyncProgressPhase.LISTING_REMOTE,
@@ -7082,36 +7184,31 @@ class SyncCoordinator(
                         done = listed.coerceAtMost(total),
                         total = total,
                     )
-                    indexRemoteFilesFoundDuringListing(
-                        files.map { it.toRemoteDriveFile() },
-                        localPaths,
-                        indexedDuringListing,
-                    )
                 }
-            } else {
-                null
+                indexRemoteFilesFoundDuringListing(files.map { it.toRemoteDriveFile() })
             }
+        val onRemoved: (suspend (List<String>) -> Unit) = { keys -> forgetRemovedRemoteKeys(keys) }
         return when (syncPreferences.syncMode) {
             SyncMode.ONEDRIVE_LOCAL_MIRROR -> localMirrorRepository.listMirrorFiles().map { files ->
                 onListed?.invoke(files.size, files.map { it.toRemoteCloudFile() })
-                RemoteListingSnapshot(files = files, incremental = false, changedCount = files.size)
+                RemoteListingSnapshot(fileCount = files.size, incremental = false, changedCount = files.size)
             }
             SyncMode.ONEDRIVE_FOLDER -> saOneDriveRepository.listMirrorFiles().map { files ->
                 onListed?.invoke(files.size, files.map { it.toRemoteCloudFile() })
-                RemoteListingSnapshot(files = files, incremental = false, changedCount = files.size)
+                RemoteListingSnapshot(fileCount = files.size, incremental = false, changedCount = files.size)
             }
             SyncMode.ONEDRIVE_GRAPH, SyncMode.DROPBOX -> {
                 val backend = cloudSyncBackendRegistry.activeApiBackend()
                     ?: return Result.failure(IllegalStateException("Backend de nuvem indisponível"))
-                val baseline = remoteBaselineFromIndex(syncMetadataDao.getRowsWithOneDriveId())
-                    .map { it.toRemoteCloudFile() }
                 val forceRecursive = if (usesDropbox()) {
-                    syncPreferences.forceRemoteFullListingOnce
+                    syncPreferences.forceRemoteFullListingOnce && !resumeListing
                 } else {
-                    syncPreferences.forceRemoteFullListingOnce ||
-                        oneDriveRepository.shouldForceRecursiveRemoteListing(
-                            indexRowCount = syncMetadataDao.countAll(),
-                            userInitiated = userInitiated,
+                    !resumeListing && (
+                        syncPreferences.forceRemoteFullListingOnce ||
+                            oneDriveRepository.shouldForceRecursiveRemoteListing(
+                                indexRowCount = syncMetadataDao.countAll(),
+                                userInitiated = userInitiated,
+                            )
                         )
                 }
                 if (forceRecursive && syncPreferences.forceRemoteFullListingOnce) {
@@ -7121,9 +7218,9 @@ class SyncCoordinator(
                         oneDriveRepository.resetRemoteListingState()
                     }
                 }
-                backend.listRemoteFiles(baseline, forceRecursive, onListed).map { listing ->
+                backend.listRemoteFiles(emptyList(), forceRecursive, onListed, onRemoved).map { listing ->
                     RemoteListingSnapshot(
-                        files = listing.files.map { it.toRemoteDriveFile() },
+                        fileCount = if (listing.incremental) listing.deltaChangeCount else remoteListingSeenDao.count(),
                         incremental = listing.incremental,
                         changedCount = listing.deltaChangeCount,
                         unresolvedDeltaSkips = listing.unresolvedDeltaSkips,
@@ -7132,29 +7229,60 @@ class SyncCoordinator(
                 }
             }
             SyncMode.LOCAL_ONLY -> Result.success(
-                RemoteListingSnapshot(files = emptyList(), incremental = false, changedCount = 0),
+                RemoteListingSnapshot(fileCount = 0, incremental = false, changedCount = 0),
             )
         }
     }
 
     /** Grava no índice o arquivo que a listagem acabou de encontrar. Miniatura, data e GPS ficam para o passo seguinte. */
-    private suspend fun indexRemoteFilesFoundDuringListing(
-        files: List<RemoteDriveFile>,
-        localPaths: Set<String>,
-        indexed: MutableMap<String, SyncMetadataEntity>,
-    ) {
+    private suspend fun indexRemoteFilesFoundDuringListing(files: List<RemoteDriveFile>) {
         if (files.isEmpty()) return
         val rows = ArrayList<SyncMetadataEntity>(files.size)
+        val seen = ArrayList<RemoteListingSeenEntity>(files.size)
         for (remote in files) {
             val path = remote.canonicalPath
-            if (path in localPaths || path in userDeletedPaths) continue
-            val existing = indexed[path] ?: syncMetadataDao.getByCanonicalPath(path)
-            if (existing?.localMediaId != null) continue
-            val existingByPath = if (existing == null) emptyMap() else mapOf(path to existing)
-            val row = registerOneCloudOnlyItem(path, remote, existingByPath).row ?: continue
-            rows.add(row)
-            indexed[path] = row
+            if (path in userDeletedPaths) continue
+            seen.add(RemoteListingSeenEntity(path))
+            val existing = syncMetadataDao.getByCanonicalPath(path)
+            if (existing == null) {
+                val created = registerOneCloudOnlyItem(path, remote, emptyMap()).row ?: continue
+                rows.add(created)
+                continue
+            }
+            val replaced = remoteCloudIdentityChanged(existing, remote)
+            val remoteEpoch = remoteEpochSeconds(remote.modifiedAtEpoch)
+            val linked = existing.oneDriveItemId == remote.itemId &&
+                existing.remoteQuickXorHash == remote.quickXorHash &&
+                existing.remoteSizeBytes == remote.sizeBytes &&
+                existing.remoteModifiedAt == remoteEpoch
+            if (linked && !replaced) continue
+            rows.add(
+                existing.copy(
+                    displayName = if (existing.localMediaId == null) remote.name else existing.displayName,
+                    oneDriveItemId = remote.itemId,
+                    remoteModifiedAt = remoteEpoch,
+                    remoteQuickXorHash = remote.quickXorHash,
+                    remoteSizeBytes = remote.sizeBytes,
+                    cloudState = if (existing.localMediaId == null) {
+                        CloudSyncState.CLOUD_ONLY
+                    } else {
+                        existing.cloudState
+                    },
+                    lastError = null,
+                    localCaptureTimeProbed = if (replaced && existing.localMediaId == null) {
+                        false
+                    } else {
+                        existing.localCaptureTimeProbed
+                    },
+                    localGpsProbed = if (replaced && existing.localMediaId == null) false else existing.localGpsProbed,
+                    capturedAtSeconds = if (replaced && existing.localMediaId == null) null else existing.capturedAtSeconds,
+                    latitude = if (replaced && existing.localMediaId == null) null else existing.latitude,
+                    longitude = if (replaced && existing.localMediaId == null) null else existing.longitude,
+                    locationLabel = if (replaced && existing.localMediaId == null) null else existing.locationLabel,
+                ),
+            )
         }
+        if (seen.isNotEmpty()) remoteListingSeenDao.insertAll(seen)
         if (rows.isEmpty()) return
         rows.chunked(ROOM_UPSERT_CHUNK).forEach { chunk -> upsertMetadataRows(chunk) }
         scheduleGalleryDisplayRefreshCoalesced()

@@ -51,6 +51,49 @@ interface SyncMetadataDao {
     @Query(
         """
         SELECT * FROM sync_metadata
+        WHERE localMediaId IS NOT NULL AND canonicalPath > :afterPath
+        ORDER BY canonicalPath ASC
+        LIMIT :limit
+        """,
+    )
+    suspend fun getLocalCopyPageAfter(afterPath: String, limit: Int): List<SyncMetadataEntity>
+
+    @Query(
+        """
+        SELECT * FROM sync_metadata
+        WHERE remoteQuickXorHash = :hash AND remoteSizeBytes = :sizeBytes
+        LIMIT 1
+        """,
+    )
+    suspend fun getByRemoteContent(hash: String, sizeBytes: Long): SyncMetadataEntity?
+
+    @Query(
+        """
+        SELECT * FROM sync_metadata
+        WHERE localMediaId IS NULL
+          AND oneDriveItemId IS NOT NULL
+          AND TRIM(oneDriveItemId) != ''
+          AND canonicalPath > :afterPath
+        ORDER BY canonicalPath ASC
+        LIMIT :limit
+        """,
+    )
+    suspend fun getCloudOnlyPageAfter(afterPath: String, limit: Int): List<SyncMetadataEntity>
+
+    @Query(
+        """
+        SELECT canonicalPath FROM sync_metadata
+        WHERE oneDriveItemId IS NOT NULL AND TRIM(oneDriveItemId) != ''
+          AND canonicalPath > :afterPath
+        ORDER BY canonicalPath ASC
+        LIMIT :limit
+        """,
+    )
+    suspend fun getRemotePathPageAfter(afterPath: String, limit: Int): List<String>
+
+    @Query(
+        """
+        SELECT * FROM sync_metadata
         WHERE localMediaId IS NOT NULL
           AND pendingDeleteTarget = 'NONE'
           AND cloudState = 'PENDING_UPLOAD'

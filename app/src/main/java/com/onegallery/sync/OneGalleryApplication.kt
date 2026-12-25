@@ -238,6 +238,7 @@ class OneGalleryApplication : Application() {
             saOneDriveRepository = saOneDriveRepository,
             localMirrorRepository = localMirrorRepository,
             syncMetadataDao = database.syncMetadataDao(),
+            remoteListingSeenDao = database.remoteListingSeenDao(),
             userAlbumDao = database.userAlbumDao(),
             mediaCacheRepository = mediaCacheRepository,
             mediaLocationResolver = mediaLocationResolver,

@@ -35,7 +35,7 @@ Implementação em `OneDriveRepository`:
 4. **Listagem recursiva** só na primeira vez, quando o marcador do delta é invalidado, quando a contagem de arquivos não bate, ou quando um item do delta continua sem caminho.
 5. Se o pai ainda for desconhecido, um GET desse item resolve o caminho (`PARENT_WALK_MAX_DEPTH` = 48).
 6. Vincula linhas Room existentes ao `oneDriveItemId` remoto quando o path bate.
-7. Cada arquivo encontrado na listagem entra no índice na hora. Data, GPS e miniatura ficam para o passo seguinte. O Dropbox faz o mesmo.
+7. Cada página da listagem entra no índice e sai da memória. O ponto da página fica gravado. Se o sync parar, a próxima passagem continua dali. Data, GPS e miniatura ficam para o passo seguinte, e o arquivo que já terminou não é refeito. O Dropbox faz o mesmo.
 
 ### Upload
 

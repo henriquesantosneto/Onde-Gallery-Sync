@@ -155,6 +155,8 @@ class OneDriveRepository(
         graphFolderPreferences.setSyncRoot(itemId, driveRelativePath, label)
     }
 
+    fun listingWillResume(): Boolean = graphFolderPreferences.listingIncomplete
+
     /** Após limpar o índice local — força nova listagem completa na nuvem. */
     fun resetRemoteListingState() {
         graphFolderPreferences.clearDriveDeltaLink()
@@ -252,64 +254,75 @@ class OneDriveRepository(
         indexBaseline: List<RemoteDriveFile> = emptyList(),
         forceRecursiveComplement: Boolean = false,
         onListed: (suspend (listedCount: Int, files: List<RemoteDriveFile>) -> Unit)? = null,
+        onRemoved: (suspend (itemIds: List<String>) -> Unit)? = null,
     ): Result<RemoteDriveListing> {
         return runWithToken { token ->
-            listMirrorFilesWithDelta(token, indexBaseline, forceRecursiveComplement, onListed)
+            listMirrorFilesWithDelta(token, indexBaseline, forceRecursiveComplement, onListed, onRemoved)
         }
     }
 
     private suspend fun listMirrorFilesWithDelta(
         token: String,
-        indexBaseline: List<RemoteDriveFile>,
+        @Suppress("UNUSED_PARAMETER") indexBaseline: List<RemoteDriveFile>,
         forceRecursiveComplement: Boolean,
         onListed: (suspend (listedCount: Int, files: List<RemoteDriveFile>) -> Unit)? = null,
+        onRemoved: (suspend (itemIds: List<String>) -> Unit)? = null,
     ): RemoteDriveListing {
         val rootId = configuredSyncRootItemId()
         val savedDelta = graphFolderPreferences.driveDeltaLink
         val knownByItemId = graphFolderPreferences.loadItemPaths()
         knownByItemId[rootId] = ""
-        indexBaseline.forEach { knownByItemId[it.itemId] = it.canonicalPath }
         return try {
+            if (graphFolderPreferences.listingIncomplete) {
+                return resumeIncompleteListing(
+                    token,
+                    rootId,
+                    knownByItemId,
+                    forceRecursiveComplement,
+                    onListed,
+                    onRemoved,
+                )
+            }
             if (savedDelta != null) {
+                graphFolderPreferences.beginListingProgress(incremental = true, needsRecursive = false)
                 val delta = collectDriveDeltaPages(
                     token = token,
                     start = savedDelta,
                     knownByItemId = knownByItemId,
                     onListed = onListed,
+                    onRemoved = onRemoved,
                 )
-                graphFolderPreferences.driveDeltaLink = delta.deltaLink
-                val rebasedBaseline = rebaseBaselinePaths(indexBaseline, knownByItemId)
-                var files = mergeRemoteBaseline(rebasedBaseline, delta)
+                finishDeltaProgress(delta)
                 var supplemental = 0
                 if (shouldRunRecursiveRemoteComplement(
                         unresolvedDeltaSkips = delta.unresolvedDeltaSkips,
-                        indexBaselineSize = indexBaseline.size,
-                        mergedFileCount = files.size,
+                        indexBaselineSize = 0,
+                        mergedFileCount = delta.changedCount,
                         forceRecursiveComplement = forceRecursiveComplement,
                     )
                 ) {
-                    val recursive = listFilesRecursive(token, rootId, onListed = onListed)
-                    val merged = mergeRemoteFileListings(files, recursive)
-                    supplemental = (merged.size - files.size).coerceAtLeast(0)
-                    files = merged
+                    graphFolderPreferences.listingNeedsRecursive = true
+                    supplemental = listFilesRecursive(token, rootId, knownByItemId, onListed)
                     graphFolderPreferences.lastFullRemoteListingAtMs = System.currentTimeMillis()
-                    graphFolderPreferences.lastRecursiveRemoteFileCount = files.size
+                    graphFolderPreferences.lastRecursiveRemoteFileCount = supplemental
                 }
-                rememberListedPaths(rootId, knownByItemId, files)
+                graphFolderPreferences.driveDeltaLink = delta.deltaLink
+                graphFolderPreferences.clearListingProgress()
+                rememberListedPaths(rootId, knownByItemId, emptyList())
                 RemoteDriveListing(
-                    files = files,
+                    files = emptyList(),
                     incremental = true,
                     deltaChangeCount = deltaChangeCount(delta),
                     unresolvedDeltaSkips = delta.unresolvedDeltaSkips,
                     supplementalFromRecursive = supplemental,
                 )
             } else {
-                buildInitialRemoteListing(token, rootId, knownByItemId, onListed)
+                buildInitialRemoteListing(token, rootId, knownByItemId, onListed, onRemoved)
             }
         } catch (http: HttpException) {
             if (savedDelta != null && (http.code() == 410 || http.code() == 404)) {
                 graphFolderPreferences.clearDriveDeltaLink()
-                buildInitialRemoteListing(token, rootId, knownByItemId, onListed)
+                buildInitialRemoteListing(token, rootId, knownByItemId, onListed, onRemoved)
             } else {
                 throw http
             }
@@ -321,27 +334,30 @@ class OneDriveRepository(
         rootId: String,
         knownByItemId: MutableMap<String, String>,
         onListed: (suspend (listedCount: Int, files: List<RemoteDriveFile>) -> Unit)? = null,
+        onRemoved: (suspend (itemIds: List<String>) -> Unit)? = null,
     ): RemoteDriveListing {
+        graphFolderPreferences.beginListingProgress(incremental = false, needsRecursive = true)
         val delta = collectDriveDeltaPages(
             token = token,
             start = rootId,
             initialFromItemId = true,
             knownByItemId = knownByItemId,
             onListed = onListed,
+            onRemoved = onRemoved,
         )
+        finishDeltaProgress(delta)
+        val recursiveCount = listFilesRecursive(token, rootId, knownByItemId, onListed)
         graphFolderPreferences.driveDeltaLink = delta.deltaLink
-        val fromDelta = mergeRemoteBaseline(emptyList(), delta)
-        val recursive = listFilesRecursive(token, rootId, knownByItemId, onListed)
-        val files = mergeRemoteFileListings(fromDelta, recursive)
+        graphFolderPreferences.clearListingProgress()
         graphFolderPreferences.lastFullRemoteListingAtMs = System.currentTimeMillis()
-        graphFolderPreferences.lastRecursiveRemoteFileCount = files.size
-        rememberListedPaths(rootId, knownByItemId, files)
+        graphFolderPreferences.lastRecursiveRemoteFileCount = recursiveCount
+        rememberListedPaths(rootId, knownByItemId, emptyList())
         return RemoteDriveListing(
-            files = files,
+            files = emptyList(),
             incremental = false,
-            deltaChangeCount = deltaChangeCount(delta).coerceAtLeast(files.size),
+            deltaChangeCount = deltaChangeCount(delta).coerceAtLeast(recursiveCount),
             unresolvedDeltaSkips = delta.unresolvedDeltaSkips,
-            supplementalFromRecursive = (files.size - fromDelta.size).coerceAtLeast(0),
+            supplementalFromRecursive = recursiveCount,
         )
     }
 
@@ -420,6 +436,7 @@ class OneDriveRepository(
         val removedItemIds: MutableSet<String>,
         var deltaLink: String?,
         var unresolvedDeltaSkips: Int = 0,
+        var changedCount: Int = 0,
     )
 
     private suspend fun collectDriveDeltaPages(
@@ -428,13 +445,16 @@ class OneDriveRepository(
         initialFromItemId: Boolean = false,
         knownByItemId: MutableMap<String, String> = mutableMapOf(),
         onListed: (suspend (listedCount: Int, files: List<RemoteDriveFile>) -> Unit)? = null,
+        onRemoved: (suspend (itemIds: List<String>) -> Unit)? = null,
+        resumeNextLink: String? = null,
     ): DriveDeltaAccum {
         val auth = "Bearer $token"
         val acc = DriveDeltaAccum(mutableListOf(), mutableSetOf(), null)
         val pendingFiles = mutableListOf<DriveItem>()
         val pendingFolders = mutableListOf<DriveItem>()
-        var nextLink: String? = null
-        var started = false
+        var listed = 0
+        var nextLink: String? = resumeNextLink
+        var started = resumeNextLink != null
         while (true) {
             coroutineContext.ensureActive()
             val page = when {
@@ -447,10 +467,12 @@ class OneDriveRepository(
                 else -> break
             }
             started = true
+            val removedNow = ArrayList<String>()
             for (item in page.value) {
                 if (item.deleted != null || item.removed != null) {
                     item.id?.let { removedId ->
                         acc.removedItemIds.add(removedId)
+                        removedNow.add(removedId)
                         knownByItemId[removedId]?.let { removedPath ->
                             removeGraphPathAndChildren(knownByItemId, removedPath)
                         }
@@ -465,27 +487,62 @@ class OneDriveRepository(
                 if (item.file == null) continue
                 pendingFiles.add(item)
             }
+            if (removedNow.isNotEmpty()) onRemoved?.invoke(removedNow)
+            applyDeltaFolders(auth, pendingFolders, knownByItemId)
+            pendingFolders.clear()
+            val resolved = ArrayList<RemoteDriveFile>()
+            val stillPending = ArrayList<DriveItem>()
+            for (item in pendingFiles) {
+                val fileName = item.name ?: continue
+                val canonical = resolveCanonicalPathForDeltaFile(auth, item, knownByItemId)
+                if (canonical == null) {
+                    stillPending.add(item)
+                    continue
+                }
+                if (!SyncPolicy.shouldIncludeLocalItem(canonical, fileName)) continue
+                val remote = remoteDriveFileFromItem(item, canonical)
+                resolved.add(remote)
+                knownByItemId[remote.itemId] = canonical
+            }
+            pendingFiles.clear()
+            pendingFiles.addAll(stillPending)
+            listed += resolved.size
+            acc.changedCount += resolved.size
+            graphFolderPreferences.listingDeltaChangeCount += resolved.size
+            if (resolved.isNotEmpty()) {
+                onListed?.invoke(listed, resolved)
+            } else {
+                onListed?.invoke(listed, emptyList())
+            }
             nextLink = page.nextLink
-            onListed?.invoke(pendingFiles.size, emptyList())
+            graphFolderPreferences.listingNextLink = nextLink
+            graphFolderPreferences.saveItemPaths(knownByItemId)
             if (page.deltaLink != null) {
                 acc.deltaLink = page.deltaLink
             }
             if (nextLink == null) break
         }
-        applyDeltaFolders(auth, pendingFolders, knownByItemId)
-        for (item in pendingFiles) {
-            val fileName = item.name ?: continue
-            val canonical = resolveCanonicalPathForDeltaFile(auth, item, knownByItemId)
-            if (canonical == null) {
-                acc.unresolvedDeltaSkips++
-                continue
+        if (pendingFiles.isNotEmpty()) {
+            val resolved = ArrayList<RemoteDriveFile>()
+            for (item in pendingFiles) {
+                val fileName = item.name ?: continue
+                val canonical = resolveCanonicalPathForDeltaFile(auth, item, knownByItemId)
+                if (canonical == null) {
+                    acc.unresolvedDeltaSkips++
+                    continue
+                }
+                if (!SyncPolicy.shouldIncludeLocalItem(canonical, fileName)) continue
+                val remote = remoteDriveFileFromItem(item, canonical)
+                resolved.add(remote)
+                knownByItemId[remote.itemId] = canonical
             }
-            if (!SyncPolicy.shouldIncludeLocalItem(canonical, fileName)) continue
-            val remote = remoteDriveFileFromItem(item, canonical)
-            acc.changedFiles.add(remote)
-            knownByItemId[remote.itemId] = canonical
+            listed += resolved.size
+            acc.changedCount += resolved.size
+            graphFolderPreferences.listingDeltaChangeCount += resolved.size
+            if (resolved.isNotEmpty()) {
+                onListed?.invoke(listed, resolved)
+            }
         }
-        onListed?.invoke(acc.changedFiles.size, acc.changedFiles.toList())
         if (acc.deltaLink.isNullOrBlank()) {
             error("Graph delta terminou sem @odata.deltaLink")
         }
@@ -588,7 +645,7 @@ class OneDriveRepository(
     }
 
     private fun deltaChangeCount(delta: DriveDeltaAccum): Int {
-        return delta.changedFiles.size + delta.removedItemIds.size
+        return delta.changedCount + delta.removedItemIds.size
     }
 
     private fun mergeRemoteBaseline(
@@ -1125,17 +1182,25 @@ class OneDriveRepository(
         rootFolderId: String,
         knownByItemId: MutableMap<String, String> = mutableMapOf(),
         onListed: (suspend (listedCount: Int, files: List<RemoteDriveFile>) -> Unit)? = null,
-    ): List<RemoteDriveFile> {
-        val files = mutableListOf<RemoteDriveFile>()
-        var emitted = 0
+    ): Int {
+        var listed = 0
         val folders = ArrayDeque<Pair<String, String>>()
-        folders.add(rootFolderId to "")
+        val resumed = loadRecursiveCheckpoint()
+        var resumeNextLink: String? = null
+        if (resumed != null) {
+            folders.add(resumed.folderId to resumed.prefix)
+            folders.addAll(resumed.remaining)
+            resumeNextLink = resumed.nextLink
+        } else {
+            folders.add(rootFolderId to "")
+        }
         knownByItemId[rootFolderId] = ""
 
         while (folders.isNotEmpty()) {
             coroutineContext.ensureActive()
             val (folderId, prefix) = folders.removeFirst()
-            var nextLink: String? = null
+            var nextLink: String? = resumeNextLink
+            resumeNextLink = null
             do {
                 coroutineContext.ensureActive()
                 val page = if (nextLink == null) {
@@ -1143,6 +1208,7 @@ class OneDriveRepository(
                 } else {
                     graphApi.listDriveNext(nextLink, "Bearer $token")
                 }
+                val pageFiles = ArrayList<RemoteDriveFile>()
                 page.value.forEach { item ->
                     val itemId = item.id ?: return@forEach
                     val itemName = item.name ?: return@forEach
@@ -1153,24 +1219,134 @@ class OneDriveRepository(
                     } else if (item.file != null) {
                         val canonical = SyncPaths.shortenWhatsAppPath(childPrefix)
                         if (!SyncPolicy.shouldIncludeLocalItem(canonical, itemName)) return@forEach
-                        files.add(
-                            remoteDriveFileFromItem(
-                                item,
-                                canonical,
-                            ),
-                        )
-                        if (files.size % 32 == 0) {
-                            onListed?.invoke(files.size, files.subList(emitted, files.size).toList())
-                            emitted = files.size
-                        }
+                        pageFiles.add(remoteDriveFileFromItem(item, canonical))
+                        knownByItemId[itemId] = canonical
                     }
                 }
+                listed += pageFiles.size
+                onListed?.invoke(listed, pageFiles)
                 nextLink = page.nextLink
-                onListed?.invoke(files.size, files.subList(emitted, files.size).toList())
-                emitted = files.size
+                graphFolderPreferences.saveItemPaths(knownByItemId)
+                if (nextLink != null) {
+                    saveRecursiveCheckpoint(folderId, prefix, nextLink, folders)
+                } else if (folders.isNotEmpty()) {
+                    val (nextId, nextPrefix) = folders.first()
+                    saveRecursiveCheckpoint(nextId, nextPrefix, null, ArrayDeque(folders.drop(1)))
+                }
             } while (nextLink != null)
         }
-        return files
+        graphFolderPreferences.clearListingCheckpoint()
+        return listed
+    }
+
+    private data class RecursiveCheckpoint(
+        val folderId: String,
+        val prefix: String,
+        val nextLink: String?,
+        val remaining: ArrayDeque<Pair<String, String>>,
+    )
+
+    private fun saveRecursiveCheckpoint(
+        folderId: String,
+        prefix: String,
+        nextLink: String?,
+        folders: ArrayDeque<Pair<String, String>>,
+    ) {
+        val body = buildString {
+            append("CURRENT\t").append(folderId).append('\t').append(prefix).append('\t')
+                .append(nextLink.orEmpty()).append('\n')
+            folders.forEach { (id, path) ->
+                append("FOLDER\t").append(id).append('\t').append(path).append('\n')
+            }
+        }
+        graphFolderPreferences.saveListingCheckpoint(body)
+    }
+
+    private fun loadRecursiveCheckpoint(): RecursiveCheckpoint? {
+        val body = graphFolderPreferences.loadListingCheckpoint() ?: return null
+        var current: RecursiveCheckpoint? = null
+        val remaining = ArrayDeque<Pair<String, String>>()
+        body.lineSequence().forEach { line ->
+            val parts = line.split('\t')
+            if (parts.size < 3) return@forEach
+            when (parts[0]) {
+                "CURRENT" -> current = RecursiveCheckpoint(
+                    folderId = parts[1],
+                    prefix = parts[2],
+                    nextLink = parts.getOrNull(3)?.ifBlank { null },
+                    remaining = ArrayDeque(),
+                )
+                "FOLDER" -> remaining.add(parts[1] to parts[2])
+            }
+        }
+        val start = current ?: return null
+        return start.copy(remaining = remaining)
+    }
+
+    private fun finishDeltaProgress(delta: DriveDeltaAccum) {
+        graphFolderPreferences.listingDeltaDone = true
+        graphFolderPreferences.listingPendingDeltaLink = delta.deltaLink
+        graphFolderPreferences.listingNextLink = null
+        graphFolderPreferences.listingUnresolvedSkips = delta.unresolvedDeltaSkips
+    }
+
+    private suspend fun resumeIncompleteListing(
+        token: String,
+        rootId: String,
+        knownByItemId: MutableMap<String, String>,
+        forceRecursiveComplement: Boolean,
+        onListed: (suspend (listedCount: Int, files: List<RemoteDriveFile>) -> Unit)?,
+        onRemoved: (suspend (itemIds: List<String>) -> Unit)?,
+    ): RemoteDriveListing {
+        val incremental = graphFolderPreferences.listingWasIncremental
+        if (!graphFolderPreferences.listingDeltaDone) {
+            val next = graphFolderPreferences.listingNextLink
+            val start = next ?: graphFolderPreferences.driveDeltaLink ?: rootId
+            val delta = collectDriveDeltaPages(
+                token = token,
+                start = start,
+                initialFromItemId = next == null && graphFolderPreferences.driveDeltaLink == null,
+                knownByItemId = knownByItemId,
+                onListed = onListed,
+                onRemoved = onRemoved,
+                resumeNextLink = next,
+            )
+            finishDeltaProgress(delta)
+        }
+        if (!graphFolderPreferences.listingNeedsRecursive &&
+            shouldRunRecursiveRemoteComplement(
+                unresolvedDeltaSkips = graphFolderPreferences.listingUnresolvedSkips,
+                indexBaselineSize = 0,
+                mergedFileCount = graphFolderPreferences.listingDeltaChangeCount,
+                forceRecursiveComplement = forceRecursiveComplement,
+            )
+        ) {
+            graphFolderPreferences.listingNeedsRecursive = true
+        }
+        val recursiveCount = if (graphFolderPreferences.listingNeedsRecursive ||
+            graphFolderPreferences.loadListingCheckpoint() != null
+        ) {
+            listFilesRecursive(token, rootId, knownByItemId, onListed).also { count ->
+                graphFolderPreferences.lastFullRemoteListingAtMs = System.currentTimeMillis()
+                graphFolderPreferences.lastRecursiveRemoteFileCount = count
+            }
+        } else {
+            0
+        }
+        val deltaLink = graphFolderPreferences.listingPendingDeltaLink
+            ?: graphFolderPreferences.driveDeltaLink
+        if (!deltaLink.isNullOrBlank()) graphFolderPreferences.driveDeltaLink = deltaLink
+        val changes = graphFolderPreferences.listingDeltaChangeCount
+        val unresolved = graphFolderPreferences.listingUnresolvedSkips
+        graphFolderPreferences.clearListingProgress()
+        rememberListedPaths(rootId, knownByItemId, emptyList())
+        return RemoteDriveListing(
+            files = emptyList(),
+            incremental = incremental,
+            deltaChangeCount = changes.coerceAtLeast(recursiveCount),
+            unresolvedDeltaSkips = unresolved,
+            supplementalFromRecursive = recursiveCount,
+        )
     }
 
     private suspend fun <T> runWithToken(block: suspend (String) -> T): Result<T> {
