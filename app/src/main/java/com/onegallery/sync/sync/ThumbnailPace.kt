@@ -18,8 +18,9 @@ import kotlinx.coroutines.withContext
  */
 object ThumbnailPace {
     const val RESTING = 8
+    const val SYNC_SCREEN = 12
     const val APP_LOOKING = 4
-    const val OTHER_APP = 3
+    const val OTHER_APP = 8
     const val USER_ACTIVE = 2
     const val QUIET = 1
     const val IDLE_AFTER_MS = 8_000L
@@ -33,9 +34,15 @@ object ThumbnailPace {
     @Volatile
     var lastInteractionElapsed: Long = 0L
 
-    /** Tela da fila aberta: o sync em massa usa o ritmo máximo. */
+    /** Tela da fila aberta: o sync em massa passa do ritmo de repouso. */
     @Volatile
     var syncQueueScreenVisible: Boolean = false
+
+    fun syncScreenBoost(): Boolean =
+        syncQueueScreenVisible && appInForeground && screenInteractive
+
+    fun stageCap(base: Int): Int =
+        if (syncScreenBoost()) SYNC_SCREEN else base.coerceAtLeast(1)
 
     private val lock = Any()
     private var active = 0
@@ -47,7 +54,7 @@ object ThumbnailPace {
     }
 
     fun currentSlots(now: Long = nowMs()): Int {
-        if (syncQueueScreenVisible && appInForeground && screenInteractive) return RESTING
+        if (syncScreenBoost()) return SYNC_SCREEN
         if (GalleryGridScrollGate.shouldUseQuietThumbnailSlot()) return QUIET
         if (!screenInteractive) return RESTING
         val usingNow = now - lastInteractionElapsed < IDLE_AFTER_MS
@@ -57,7 +64,7 @@ object ThumbnailPace {
     }
 
     suspend fun <T> withPermit(
-        maxSlots: Int = RESTING,
+        maxSlots: Int = SYNC_SCREEN,
         block: suspend () -> T,
     ): T {
         if (coroutineContext[HeldPermit] != null) return block()

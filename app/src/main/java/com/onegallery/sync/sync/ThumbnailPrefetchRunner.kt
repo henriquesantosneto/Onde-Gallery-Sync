@@ -147,7 +147,7 @@ internal class ThumbnailPrefetchRunner(
         overallTotal: Int,
     ): Int {
         if (rows.isEmpty()) return 0
-        val slots = adaptiveParallelSlots(parallelSlots).coerceIn(1, PARALLEL_THUMBNAILS)
+        val slots = adaptiveParallelSlots(parallelSlots).coerceIn(1, ThumbnailPace.stageCap(PARALLEL_THUMBNAILS))
         val completed = AtomicInteger(0)
         return supervisorScope {
             rows.map { row ->
@@ -252,8 +252,8 @@ internal class ThumbnailPrefetchRunner(
 
     companion object {
         fun adaptiveParallelSlots(requested: Int = PARALLEL_THUMBNAILS): Int {
-            val max = requested.coerceIn(1, PARALLEL_THUMBNAILS)
-            return ThumbnailPace.currentSlots().coerceAtMost(max)
+            val max = ThumbnailPace.stageCap(requested.coerceAtLeast(1))
+            return ThumbnailPace.currentSlots().coerceAtMost(max).coerceAtLeast(1)
         }
 
         private const val THUMB_PREFETCH_RUN_CHUNK = 40

@@ -415,7 +415,7 @@ class SyncCoordinator(
 
     val thumbnailCache: GalleryThumbnailCache
         get() = galleryThumbnailService
-    /** Retriever/loadThumbnail bloqueiam. O teto é 8; o uso segue o ajuste dos Ajustes. */
+    /** Retriever/loadThumbnail bloqueiam. O teto sobe na tela da fila. */
     private val thumbnailPrefetchBlocking =
         Executors.newFixedThreadPool(MAX_THUMBNAIL_PARALLELISM).asCoroutineDispatcher()
     private val lastActiveItemProgressPostMs = ConcurrentHashMap<String, Long>()
@@ -2987,7 +2987,7 @@ class SyncCoordinator(
                     setSyncProgress(
                         SyncProgressPhase.RECONCILING_LOCAL,
                         "Enviando arquivos para a nuvem…",
-                        "${uploadQueue.size} envio(s) · até $PARALLEL_UPLOADS em paralelo.",
+                        "${uploadQueue.size} envio(s) · até ${ThumbnailPace.stageCap(PARALLEL_UPLOADS)} em paralelo.",
                         alsoUpdateLastMessage = false,
                     )
                     val uploadBatchSize = uploadQueue.size
@@ -3031,7 +3031,7 @@ class SyncCoordinator(
                         setSyncProgress(
                             SyncProgressPhase.REGISTERING_CLOUD_ONLY,
                             "Indexando arquivos da nuvem…",
-                            "0 / $cloudOnlyCandidates na nuvem · até $PARALLEL_CLOUD_ONLY_REGISTER em paralelo.",
+                            "0 / $cloudOnlyCandidates na nuvem · até ${ThumbnailPace.stageCap(PARALLEL_CLOUD_ONLY_REGISTER)} em paralelo.",
                             alsoUpdateLastMessage = false,
                             done = 0,
                             total = cloudOnlyCandidates.coerceAtLeast(1),
@@ -3071,12 +3071,12 @@ class SyncCoordinator(
                     if (cloudOnlyCandidates > 0) topUpCloudOnlyQueue()
                     withContext(Dispatchers.IO) {
                         supervisorScope {
-                            List(PARALLEL_CLOUD_ONLY_REGISTER) {
+                            List(ThumbnailPace.SYNC_SCREEN) {
                                 async {
                                     while (true) {
                                         val next = cloudOnlyFeed.next() ?: break
                                         val (path, remote) = next
-                                        ThumbnailPace.withPermit(PARALLEL_CLOUD_ONLY_REGISTER) {
+                                        ThumbnailPace.withPermit(ThumbnailPace.stageCap(PARALLEL_CLOUD_ONLY_REGISTER)) {
                                             ensureSyncMayContinue()
                                             coroutineContext.ensureActive()
                                             if (_state.value.isRunning) {
@@ -3106,7 +3106,7 @@ class SyncCoordinator(
                                                         "Indexando arquivos da nuvem…",
                                                         "$index / $cloudOnlyCandidates na nuvem · " +
                                                             "${cloudOnlyCounted.get()} já gravados nesta passagem · " +
-                                                            "até $PARALLEL_CLOUD_ONLY_REGISTER em paralelo.",
+                                                            "até ${ThumbnailPace.stageCap(PARALLEL_CLOUD_ONLY_REGISTER)} em paralelo.",
                                                         alsoUpdateLastMessage = false,
                                                         done = index,
                                                         total = cloudOnlyCandidates,
@@ -5608,7 +5608,7 @@ class SyncCoordinator(
         return supervisorScope {
             rows.map { row ->
                 async {
-                    ThumbnailPace.withPermit(PARALLEL_UPLOADS) {
+                    ThumbnailPace.withPermit(ThumbnailPace.stageCap(PARALLEL_UPLOADS)) {
                         val result = uploadLocalRow(row)
                         val done = finished.incrementAndGet()
                         if (done == 1 || done % 8 == 0 || done == total) {
@@ -6426,7 +6426,7 @@ class SyncCoordinator(
                 SyncProgressPhase.BACKFILL_GPS,
                 "Indexando localização (GPS)…",
                 "0/$globalTotalAtStart · ~$globalTotalAtStart na fila · " +
-                    "até $PARALLEL_GPS_BACKFILL em paralelo.",
+                    "até ${ThumbnailPace.stageCap(PARALLEL_GPS_BACKFILL)} em paralelo.",
                 alsoUpdateLastMessage = false,
                 done = 0,
                 total = globalTotalAtStart,
@@ -6566,7 +6566,7 @@ class SyncCoordinator(
         supervisorScope {
             work.map { item ->
                 async {
-                    ThumbnailPace.withPermit(PARALLEL_GPS_BACKFILL) {
+                    ThumbnailPace.withPermit(ThumbnailPace.stageCap(PARALLEL_GPS_BACKFILL)) {
                         try {
                             ensureNotCancelled()
                             coroutineContext.ensureActive()
@@ -6590,7 +6590,7 @@ class SyncCoordinator(
                                     "$analyzedOverall/$totalLabel analisados · " +
                                         "${indexedCount.get()} com GPS · " +
                                         "faltam $remaining · " +
-                                        "até $PARALLEL_GPS_BACKFILL em paralelo.",
+                                        "até ${ThumbnailPace.stageCap(PARALLEL_GPS_BACKFILL)} em paralelo.",
                                     alsoUpdateLastMessage = false,
                                     done = analyzedOverall,
                                     total = totalLabel,
@@ -7859,7 +7859,7 @@ class SyncCoordinator(
         const val UPLOAD_SINGLE_FILE_TIMEOUT_MS = 45L * 60L * 1000L
         /** Downloads Graph / decode local em paralelo por leva. */
         const val PARALLEL_THUMBNAILS = 8
-        const val MAX_THUMBNAIL_PARALLELISM = 8
+        const val MAX_THUMBNAIL_PARALLELISM = 12
         /** Fallback se [allowForegroundThumbnailPrefetch] for falso (modo econômico). */
         const val PARALLEL_THUMBNAILS_FOREGROUND_IDLE = 6
         const val THUMB_FOREGROUND_IDLE_MAX_PER_PASS = 2_000

@@ -127,8 +127,8 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 | Recurso | Regra |
 |---------|--------|
 | `longTaskMutex` | Um sync completo ou enrichment longo por vez |
-| `PARALLEL_UPLOADS` | Teto de 5 envios. O ritmo do celular pode baixar |
-| `ThumbnailPace` | Ritmo do sync em massa: 8 em repouso ou na tela da fila, 2 enquanto a pessoa usa, 1 na rolagem ou com a foto aberta |
+| `PARALLEL_UPLOADS` | Teto de 5 envios. Na tela da fila sobe para 12. O ritmo do celular pode baixar |
+| `ThumbnailPace` | Ritmo do sync em massa: 12 na tela da fila, 8 em repouso ou com o app minimizado, 2 enquanto a pessoa usa, 1 na rolagem ou com a foto aberta |
 | `galleryMetadata` | Flow Room com debounce 450 ms. Relê quando muda a quantidade, o estado da nuvem, a data ou o GPS |
 
 ## Flag de capacidade
