@@ -64,7 +64,7 @@ Arquivo: `GalleryBrowseVisibility.kt`
 - Miniatura nova atualiza só o caminho gravado. Se a ordem da grade não mudou, não cancelar o decode das outras células.
 - O spill da sessão hidrata fora de `Application.onCreate`. A galeria espera `awaitGallerySpillHydrated()` antes de tratar o cache do processo como vazio.
 - Zerar o índice chama `clearGallerySessionAfterIndexReset()`. Não restaurar spill nem sessão se o JPEG da amostra não estiver mais no disco.
-- Zerar o índice ou recriar o índice por troca de pasta limpa `resumeCloudAfterLocalPrep`. Com o Room vazio, o sync não retoma a nuvem antes de indexar o aparelho.
+- Zerar o índice e trocar a pasta chamam `clearSyncIndex`. O sync seguinte é o mesmo `runBidirectionalSync`, que indexa o aparelho antes da nuvem. Não criar outro caminho de limpeza nem pular o aparelho com o índice vazio.
 
 Alterar visibilidade **sem** alterar esta função (ou o mapper) quebra o contrato documentado em `GALLERY_AND_ALBUMS.md`.
 

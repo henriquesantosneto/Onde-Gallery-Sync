@@ -1139,8 +1139,7 @@ class SyncCoordinator(
                                 "Apagando o índice e o cache de miniaturas.",
                                 percentOverride = 2,
                             )
-                            pendingIndexRebuild.set(false)
-                            rebuildSyncMetadataIndex(syncMetadataDao, mediaCacheRepository) { detail, done, total ->
+                            clearSyncIndex { detail, done, total ->
                                 ensureNotCancelled()
                                 val percent = 2 + ((done * 5) / total.coerceAtLeast(1))
                                 setSyncProgress(
@@ -1150,24 +1149,13 @@ class SyncCoordinator(
                                     percentOverride = percent,
                                 )
                             }
-                            (appContext.applicationContext as? com.onegallery.sync.OneGalleryApplication)
-                                ?.clearGallerySessionAfterIndexReset()
                             ensureNotCancelled()
                             setSyncProgress(
                                 SyncProgressPhase.PREPARING,
                                 "Zerando índice…",
-                                "Reiniciando a listagem da nuvem.",
+                                "O próximo passo indexa os arquivos do aparelho.",
                                 percentOverride = 8,
                             )
-                            syncPreferences.resetIndexMaintenanceState()
-                            syncPreferences.resumeCloudAfterLocalPrep = false
-                            if (syncPreferences.syncMode == SyncMode.ONEDRIVE_GRAPH) {
-                                oneDriveRepository.resetRemoteListingState()
-                            } else if (usesDropbox()) {
-                                dropboxRepository.resetRemoteListingState()
-                            }
-                            indexPassLocalItemsById = emptyMap()
-                            notifyGalleryDisplayRefresh()
                             _state.value = _state.value.copy(
                                 isRunning = false,
                                 runQueue = emptyList(),
@@ -2682,10 +2670,9 @@ class SyncCoordinator(
                 )
                 refreshSyncNotification()
                 runCatching {
-                    var resumeCloud = syncPreferences.resumeCloudAfterLocalPrep
-                    if (resumeCloud && syncMetadataDao.countAll() == 0) {
-                        // Índice vazio: a retomada da nuvem pularia o aparelho e a galeria ficaria sem foto local.
-                        resumeCloud = false
+                    var resumeCloud = syncPreferences.resumeCloudAfterLocalPrep &&
+                        syncMetadataDao.countAll() > 0
+                    if (!resumeCloud) {
                         syncPreferences.resumeCloudAfterLocalPrep = false
                     }
                     var summary: SyncSummary? = null
@@ -6742,10 +6729,17 @@ class SyncCoordinator(
         pendingIndexRebuild.set(true)
     }
 
-    private suspend fun applyPendingIndexRebuildIfNeeded(): Boolean {
-        if (!pendingIndexRebuild.compareAndSet(true, false)) return false
-        rebuildSyncMetadataIndex(syncMetadataDao, mediaCacheRepository)
+    /**
+     * A mesma limpeza do botão **Zerar índice** e da troca de pasta.
+     * O sync seguinte é [runBidirectionalSync]: aparelho primeiro, nuvem depois.
+     */
+    private suspend fun clearSyncIndex(
+        onProgress: suspend (detail: String, done: Int, total: Int) -> Unit = { _, _, _ -> },
+    ) {
+        pendingIndexRebuild.set(false)
+        rebuildSyncMetadataIndex(syncMetadataDao, mediaCacheRepository, onProgress)
         syncPreferences.resetIndexMaintenanceState()
+        indexPassLocalItemsById = emptyMap()
         (appContext.applicationContext as? com.onegallery.sync.OneGalleryApplication)
             ?.clearGallerySessionAfterIndexReset()
         if (syncPreferences.syncMode == SyncMode.ONEDRIVE_GRAPH) {
@@ -6753,6 +6747,12 @@ class SyncCoordinator(
         } else if (usesDropbox()) {
             dropboxRepository.resetRemoteListingState()
         }
+        notifyGalleryDisplayRefresh()
+    }
+
+    private suspend fun applyPendingIndexRebuildIfNeeded(): Boolean {
+        if (!pendingIndexRebuild.compareAndSet(true, false)) return false
+        clearSyncIndex()
         _state.value = _state.value.copy(
             lastMessage = "Pasta na nuvem alterada — índice recriado. Reindexando…",
         )
