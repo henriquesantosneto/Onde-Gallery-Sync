@@ -40,7 +40,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -511,7 +510,7 @@ fun SettingsScreen(
                             },
                             modifier = Modifier.padding(bottom = 4.dp),
                         )
-                        Slider(
+                        ScrollSafeSlider(
                             value = idleReleaseDays,
                             onValueChange = { raw ->
                                 idleReleaseDays = raw.roundToInt().coerceIn(
@@ -526,6 +525,7 @@ fun SettingsScreen(
                                 SyncPreferences.MAX_LOCAL_IDLE_RELEASE_DAYS.toFloat(),
                             steps = SyncPreferences.MAX_LOCAL_IDLE_RELEASE_DAYS -
                                 SyncPreferences.MIN_LOCAL_IDLE_RELEASE_DAYS - 1,
+                            scrollInProgress = listState.isScrollInProgress,
                         )
                     }
                 }
@@ -578,7 +578,7 @@ fun SettingsScreen(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
-                        Slider(
+                        ScrollSafeSlider(
                             value = backgroundSyncIntervalMinutes,
                             onValueChange = { raw ->
                                 val stepped = (
@@ -602,6 +602,7 @@ fun SettingsScreen(
                                     SyncPreferences.MIN_BACKGROUND_SYNC_INTERVAL_MINUTES) /
                                     SyncPreferences.BACKGROUND_SYNC_INTERVAL_STEP_MINUTES
                                 ) - 1,
+                            scrollInProgress = listState.isScrollInProgress,
                         )
                     }
                 }
@@ -666,7 +667,7 @@ fun SettingsScreen(
                             "Pausar em ${pauseSyncBatteryPercent.toInt()}% ou menos",
                             style = MaterialTheme.typography.bodyLarge,
                         )
-                        Slider(
+                        ScrollSafeSlider(
                             value = pauseSyncBatteryPercent,
                             onValueChange = { raw ->
                                 pauseSyncBatteryPercent = raw.roundToInt().coerceIn(
@@ -687,6 +688,7 @@ fun SettingsScreen(
                                 (SyncPreferences.MAX_PAUSE_SYNC_BATTERY_PERCENT -
                                     SyncPreferences.MIN_PAUSE_SYNC_BATTERY_PERCENT) / 5
                                 ) - 1,
+                            scrollInProgress = listState.isScrollInProgress,
                         )
                     }
                 }
