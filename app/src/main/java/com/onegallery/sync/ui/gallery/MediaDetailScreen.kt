@@ -148,6 +148,7 @@ fun MediaDetailScreen(
     }
 
     val currentPath = pagerPaths.getOrNull(pagerState.settledPage)
+    val filmstripPath = pagerPaths.getOrNull(pagerState.currentPage)
     var detailBadgeItem by remember { mutableStateOf<GalleryDisplayItem?>(null) }
     var activePageRecalling by remember { mutableStateOf(false) }
     LaunchedEffect(currentPath) {
@@ -380,7 +381,7 @@ fun MediaDetailScreen(
                 if (filmstripVisible) {
                     MediaDetailFilmstrip(
                         items = filmstripItems,
-                        currentCanonicalPath = currentPath,
+                        currentCanonicalPath = filmstripPath,
                         onSelectPath = { path ->
                             val index = pagerPaths.indexOf(path)
                             if (index >= 0) {
