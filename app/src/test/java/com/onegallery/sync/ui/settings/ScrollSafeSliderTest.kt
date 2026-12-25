@@ -25,6 +25,38 @@ class ScrollSafeSliderTest {
     }
 
     @Test
+    fun thumbDragStartsBeforeTheFullScrollSlop() {
+        assertEquals(
+            SliderGestureIntent.ADJUST,
+            sliderGestureIntent(
+                dx = 12f,
+                dy = 3f,
+                slop = 18f,
+                horizontalAlready = false,
+                verticalAlready = false,
+                startedOnThumb = true,
+            ),
+        )
+        assertEquals(
+            SliderGestureIntent.SCROLL,
+            sliderGestureIntent(
+                dx = 2f,
+                dy = 30f,
+                slop = 18f,
+                horizontalAlready = false,
+                verticalAlready = false,
+                startedOnThumb = true,
+            ),
+        )
+    }
+
+    @Test
+    fun thumbHitUsesTheCurrentValue() {
+        assertEquals(true, sliderThumbHit(50f, 100f, 50f, 0f..100f, thumbRadius = 12f))
+        assertEquals(false, sliderThumbHit(10f, 100f, 50f, 0f..100f, thumbRadius = 12f))
+    }
+
+    @Test
     fun smallMoveWaitsForADeliberateGesture() {
         assertEquals(
             SliderGestureIntent.WAIT,

@@ -10,13 +10,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /**
  * Barra de ajuste dos Ajustes. A rolagem vertical da tela não muda o valor.
- * O valor só muda com toque ou arrasto horizontal no próprio controle.
+ * Toque na barra e arrasto horizontal da bolinha mudam o valor.
  */
 @Composable
 internal fun ScrollSafeSlider(
@@ -32,6 +32,7 @@ internal fun ScrollSafeSlider(
     val latestOnChange by rememberUpdatedState(onValueChange)
     val latestOnFinished by rememberUpdatedState(onValueChangeFinished)
     val latestScroll by rememberUpdatedState(scrollInProgress)
+    val latestRange by rememberUpdatedState(valueRange)
     Box(modifier.fillMaxWidth()) {
         Slider(
             value = latestValue,
@@ -45,10 +46,19 @@ internal fun ScrollSafeSlider(
                 .matchParentSize()
                 .pointerInput(steps) {
                     val slop = viewConfiguration.touchSlop
+                    val thumbRadius = 24.dp.toPx()
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         if (latestScroll) return@awaitEachGesture
                         val width = size.width.toFloat().coerceAtLeast(1f)
+                        val range = latestRange
+                        val startedOnThumb = sliderThumbHit(
+                            x = down.position.x,
+                            width = width,
+                            value = latestValue,
+                            valueRange = range,
+                            thumbRadius = thumbRadius,
+                        )
                         var horizontal = false
                         var vertical = false
                         val start = down.position
@@ -64,6 +74,7 @@ internal fun ScrollSafeSlider(
                                     slop = slop,
                                     horizontalAlready = horizontal,
                                     verticalAlready = vertical,
+                                    startedOnThumb = startedOnThumb,
                                 )
                             ) {
                                 SliderGestureIntent.SCROLL -> vertical = true
@@ -74,17 +85,18 @@ internal fun ScrollSafeSlider(
                                 if (!change.pressed) break
                                 continue
                             }
+                            if (startedOnThumb && abs(dx) >= abs(dy)) {
+                                change.consume()
+                            }
                             if (horizontal) {
                                 change.consume()
-                                if (change.positionChanged()) {
-                                    latestOnChange(sliderValueAt(change.position.x, width, valueRange, steps))
-                                }
+                                latestOnChange(sliderValueAt(change.position.x, width, range, steps))
                             }
                             if (!change.pressed) {
                                 if (horizontal) {
                                     latestOnFinished()
                                 } else if (!vertical && abs(dx) <= slop && abs(dy) <= slop) {
-                                    latestOnChange(sliderValueAt(change.position.x, width, valueRange, steps))
+                                    latestOnChange(sliderValueAt(change.position.x, width, range, steps))
                                     latestOnFinished()
                                 }
                                 break
@@ -104,14 +116,33 @@ internal fun sliderGestureIntent(
     slop: Float,
     horizontalAlready: Boolean,
     verticalAlready: Boolean,
+    startedOnThumb: Boolean = false,
 ): SliderGestureIntent {
     if (verticalAlready) return SliderGestureIntent.SCROLL
     if (horizontalAlready) return SliderGestureIntent.ADJUST
     val ax = abs(dx)
     val ay = abs(dy)
+    if (startedOnThumb) {
+        if (ay > slop && ax < slop) return SliderGestureIntent.SCROLL
+        if (ax > slop / 2f && ax >= ay) return SliderGestureIntent.ADJUST
+        return SliderGestureIntent.WAIT
+    }
     if (ay > slop && ay > ax) return SliderGestureIntent.SCROLL
     if (ax > slop && ax >= ay) return SliderGestureIntent.ADJUST
     return SliderGestureIntent.WAIT
+}
+
+internal fun sliderThumbHit(
+    x: Float,
+    width: Float,
+    value: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    thumbRadius: Float,
+): Boolean {
+    val span = (valueRange.endInclusive - valueRange.start).takeIf { it > 0f } ?: return false
+    val fraction = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    val thumbX = fraction * width.coerceAtLeast(1f)
+    return abs(x - thumbX) <= thumbRadius
 }
 
 internal fun sliderValueAt(
