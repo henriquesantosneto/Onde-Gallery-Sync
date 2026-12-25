@@ -32,14 +32,13 @@ class SyncPreferences(context: Context) {
         graphFolderConfigured: Boolean,
         localOneDriveFolderConnected: Boolean,
     ) {
+        if (prefs.contains(KEY_SYNC_MODE)) return
         when {
-            graphFolderConfigured &&
-                syncMode != SyncMode.ONEDRIVE_GRAPH &&
-                syncMode != SyncMode.DROPBOX -> {
+            graphFolderConfigured -> {
                 syncMode = SyncMode.ONEDRIVE_GRAPH
                 hasCompletedSetup = true
             }
-            localOneDriveFolderConnected && syncMode == SyncMode.LOCAL_ONLY -> {
+            localOneDriveFolderConnected -> {
                 syncMode = SyncMode.ONEDRIVE_FOLDER
                 hasCompletedSetup = true
             }

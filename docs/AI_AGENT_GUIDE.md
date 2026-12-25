@@ -66,6 +66,7 @@ Arquivo: `GalleryBrowseVisibility.kt`
 - Zerar o índice chama `clearGallerySessionAfterIndexReset()`. Não restaurar spill nem sessão se o JPEG da amostra não estiver mais no disco.
 - Zerar o índice e qualquer troca de modo, pasta ou provedor chamam `clearSyncIndex`. Isso derruba a sessão da galeria e recomeça índice, cache, ponto de listagem e progresso. Não apaga foto do celular nem arquivo na nuvem. A conta Microsoft ou Dropbox continua, porque a reconfiguração reaproveita a sessão já salva. O sync seguinte é o mesmo `runBidirectionalSync`, que indexa o aparelho antes da nuvem. No modo só local, a indexação do aparelho recomeça com o índice vazio. Não criar outro caminho de limpeza nem pular o aparelho com o índice vazio.
 - Zerar o índice, trocar a pasta, trocar o provedor e mudar para galeria local chamam `interruptSyncForConfigurationChange` antes do próximo passo. O sync da nuvem para na hora, sem a pausa do **Parar**.
+- Mudar para galeria local grava `LOCAL_ONLY` antes de recomeçar o índice. A pasta do OneDrive pode continuar salva. Na abertura, `repairPersistedConnection` só restaura a nuvem se o modo nunca foi gravado. Não devolver o app ao OneDrive depois que a pessoa escolheu só o aparelho.
 
 Alterar visibilidade **sem** alterar esta função (ou o mapper) quebra o contrato documentado em `GALLERY_AND_ALBUMS.md`.
 

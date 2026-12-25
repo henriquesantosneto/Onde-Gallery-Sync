@@ -227,10 +227,10 @@ class SyncCoordinator(
      */
     suspend fun useLocalOnlyMode() {
         interruptSyncForConfigurationChange()
-        restartAfterConfigurationChange()
         syncPreferences.syncMode = SyncMode.LOCAL_ONLY
         syncPreferences.hasCompletedSetup = true
         syncPreferences.resumeCloudAfterLocalPrep = false
+        restartAfterConfigurationChange()
     }
 
     fun useGraphMode() {
