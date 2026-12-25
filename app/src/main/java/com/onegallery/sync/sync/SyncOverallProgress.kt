@@ -22,15 +22,15 @@ internal fun syncOverallPercent(
 private fun phaseSpan(phase: SyncProgressPhase): IntRange? = when (phase) {
     SyncProgressPhase.IDLE,
     SyncProgressPhase.PREPARING,
-    SyncProgressPhase.BACKFILL_GPS,
     -> null
     SyncProgressPhase.INDEXING_LOCAL -> 0..14
     SyncProgressPhase.LISTING_REMOTE -> 14..24
     SyncProgressPhase.RECONCILING_LOCAL -> 24..58
     SyncProgressPhase.REGISTERING_CLOUD_ONLY -> 58..68
-    SyncProgressPhase.SANITIZING_INDEX -> 68..72
-    SyncProgressPhase.FINISHING -> 72..74
-    SyncProgressPhase.PREFETCH_THUMBNAILS -> 74..92
+    SyncProgressPhase.SANITIZING_INDEX -> 68..71
+    SyncProgressPhase.BACKFILL_GPS -> 71..74
+    SyncProgressPhase.FINISHING -> 74..76
+    SyncProgressPhase.PREFETCH_THUMBNAILS -> 76..92
     SyncProgressPhase.BACKFILL_CAPTURE_DATE -> 92..99
 }
 

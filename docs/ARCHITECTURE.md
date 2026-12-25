@@ -68,8 +68,8 @@ O coordinator concentra:
 - Reconciliação upload/download/delete **lógico**
 - Estado `SyncUiState` (fase, fila, transferências ativas, mensagens)
 - Flows: `galleryMetadata`, `albumCoverRevisions`, `galleryDisplayRefreshEpoch`
-- Na indexação do sync, cada arquivo do aparelho lê data de captura e GPS, gera a miniatura e só então sai da fila. O GPS vem do MediaStore, do EXIF do arquivo original e da localização do vídeo quando o item ainda não tem coordenadas. A grade e os locais remontam quando essas coordenadas entram no índice. O item só na nuvem segue o mesmo fechamento por arquivo.
-- Depois do sync: o download de preview mantém a tela em rodando. Capas seguem em segundo plano. A data de captura e o GPS já saíram em cada arquivo. A leitura manual de GPS fica em `refreshPhotoLocations`.
+- Na indexação do sync, cada arquivo do aparelho lê a data de captura, gera a miniatura e só então sai da fila. O item só na nuvem segue o mesmo fechamento, sem GPS. Depois da indexação, o passo **Indexando localização (GPS)…** lê o GPS do aparelho e da nuvem. A grade e os locais remontam quando essas coordenadas entram no índice.
+- Depois do sync: o download de preview mantém a tela em rodando. Capas seguem em segundo plano. A data de captura já saiu em cada arquivo e o GPS saiu no passo final do grupo. A leitura manual de GPS fica em `refreshPhotoLocations`.
 - APIs de UI: álbuns usuário, mover itens, download original, exclusões
 
 Concorrência:

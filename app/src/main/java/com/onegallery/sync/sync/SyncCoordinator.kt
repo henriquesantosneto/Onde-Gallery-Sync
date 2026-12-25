@@ -2268,9 +2268,6 @@ class SyncCoordinator(
         ) {
             return false
         }
-        val indexedGps = existing.latitude != null && existing.longitude != null
-        val mediaStoreGps = item.latitude != null && item.longitude != null
-        if (!indexedGps && mediaStoreGps) return false
         return true
     }
 
@@ -2403,9 +2400,6 @@ class SyncCoordinator(
                                         val metadataPrepared = existing != null && localMetadataAlreadyPrepared(
                                             capturedAtSeconds = existing.capturedAtSeconds,
                                             localCaptureTimeProbed = existing.localCaptureTimeProbed,
-                                            latitude = existing.latitude,
-                                            longitude = existing.longitude,
-                                            localGpsProbed = existing.localGpsProbed,
                                         )
                                         val needsThumbnail = existing != null &&
                                             rowNeedsThumbnailPrefetch(existing) &&
@@ -3235,6 +3229,9 @@ class SyncCoordinator(
                         remoteCanonicalPaths = remotePathsFromListing(),
                         remoteListingAvailable = true,
                     )
+                    if (!resumeCloud) {
+                        runFinalGpsIndex()
+                    }
                     setSyncProgress(
                         SyncProgressPhase.FINISHING,
                         "Finalizando sincronismo…",
@@ -3250,8 +3247,7 @@ class SyncCoordinator(
                             append("\nManutenção: ${sanitized.removedRows} entrada(s) obsoleta(s) removida(s).")
                         }
                         append(
-                            "\nMiniaturas que faltam continuam em 2º plano. " +
-                                "GPS fica em Sync → indexar GPS.",
+                            "\nMiniaturas que faltam continuam em 2º plano.",
                         )
                     }
                     _state.value = _state.value.copy(
@@ -3504,16 +3500,13 @@ class SyncCoordinator(
             val metadataReady = localMetadataAlreadyPrepared(
                 capturedAtSeconds = row.capturedAtSeconds,
                 localCaptureTimeProbed = row.localCaptureTimeProbed,
-                latitude = row.latitude,
-                longitude = row.longitude,
-                localGpsProbed = row.localGpsProbed,
             )
             val needsThumbnail = rowNeedsThumbnailPrefetch(row) && rowCanBuildThumbnail(row)
             if (metadataReady && !needsThumbnail) return@forEach
             val completed = if (metadataReady) {
                 row
             } else {
-                rowWithGps(rowWithCaptureTime(row), probeCloud = true)
+                rowWithCaptureTime(row)
             }
             if (completed != row) {
                 syncMetadataDao.upsert(completed)
@@ -5324,7 +5317,7 @@ class SyncCoordinator(
         return CloudOnlyRegistration(row = base, counted = true)
     }
 
-    /** Grava o item da nuvem, lê data e GPS dele e gera a miniatura antes de liberar a fila. */
+    /** Grava o item da nuvem, lê a data dele e gera a miniatura antes de liberar a fila. */
     private suspend fun completeCloudOnlyItem(
         path: String,
         remote: RemoteDriveFile,
@@ -5336,7 +5329,7 @@ class SyncCoordinator(
             ?: existing
             ?: syncMetadataDao.getByCanonicalPath(path)
         if (current != null) {
-            val completed = rowWithGps(rowWithCaptureTime(current), probeCloud = true)
+            val completed = rowWithCaptureTime(current)
             if (registration.row != null || completed != current) {
                 upsertMetadataRows(listOf(completed))
             }
@@ -5891,11 +5884,6 @@ class SyncCoordinator(
         existing: SyncMetadataEntity?,
         lightMetadataOnly: Boolean = false,
     ): SyncMetadataEntity {
-        val location = if (lightMetadataOnly) {
-            resolveLocationForItemLight(item, existing)
-        } else {
-            resolveLocationForItem(item, existing)
-        }
         val capturedAt = if (lightMetadataOnly) {
             resolveCaptureTimeForItemLight(item, existing)
         } else {
@@ -5933,9 +5921,9 @@ class SyncCoordinator(
             cachedFilePath = existing?.cachedFilePath,
             pendingDeleteTarget = existing?.pendingDeleteTarget ?: PendingDeleteTarget.NONE,
             lastError = existing?.lastError?.takeUnless { isTransientNetworkMessage(it) },
-            locationLabel = location.first,
-            latitude = location.second,
-            longitude = location.third,
+            locationLabel = existing?.locationLabel,
+            latitude = existing?.latitude,
+            longitude = existing?.longitude,
             videoDurationMs = if (item.kind == com.onegallery.sync.data.local.MediaKind.VIDEO) {
                 item.durationMs ?: existing?.videoDurationMs
             } else {
@@ -5967,9 +5955,6 @@ class SyncCoordinator(
         val metadataPrepared = localMetadataAlreadyPrepared(
             capturedAtSeconds = existing.capturedAtSeconds,
             localCaptureTimeProbed = existing.localCaptureTimeProbed,
-            latitude = existing.latitude,
-            longitude = existing.longitude,
-            localGpsProbed = existing.localGpsProbed,
         )
         val needsThumbnail = rowNeedsThumbnailPrefetch(existing) &&
             rowCanBuildThumbnail(existing) &&
@@ -5977,50 +5962,24 @@ class SyncCoordinator(
         return !canSkipPreparedLocalDeviceItem(unchanged, metadataPrepared, needsThumbnail)
     }
 
-    /** Lê data e GPS deste arquivo agora, antes da miniatura e antes de liberar o item. */
+    /** Lê a data deste arquivo agora, antes da miniatura e antes de liberar o item. */
     private suspend fun completeLocalItemMetadata(
         row: SyncMetadataEntity,
         item: LocalMediaItem,
     ): SyncMetadataEntity {
-        var next = row
-        val readCapture = (next.capturedAtSeconds ?: 0L) <= 0L && !next.localCaptureTimeProbed
+        val readCapture = (row.capturedAtSeconds ?: 0L) <= 0L && !row.localCaptureTimeProbed
         if (readCapture) {
-            val captured = resolveCaptureTimeForBackfill(next)
-                ?: resolveCaptureTimeForItem(item, next)
-            next = next.copy(
-                capturedAtSeconds = captured?.takeIf { it > 0L } ?: next.capturedAtSeconds,
+            val captured = resolveCaptureTimeForBackfill(row)
+                ?: resolveCaptureTimeForItem(item, row)
+            return row.copy(
+                capturedAtSeconds = captured?.takeIf { it > 0L } ?: row.capturedAtSeconds,
                 localCaptureTimeProbed = true,
             )
-        } else if ((next.capturedAtSeconds ?: 0L) > 0L && !next.localCaptureTimeProbed) {
-            next = next.copy(localCaptureTimeProbed = true)
         }
-        val readGps = (next.latitude == null || next.longitude == null) && !next.localGpsProbed
-        if (readGps) {
-            val located = resolveLocationForBackfill(next, allowCloud = false)
-            if (located != null) {
-                next = next.copy(
-                    locationLabel = located.label,
-                    latitude = located.latitude,
-                    longitude = located.longitude,
-                    localGpsProbed = true,
-                )
-            } else {
-                val location = resolveLocationForItem(item, next)
-                next = if (location.second != null && location.third != null) {
-                    next.copy(
-                        locationLabel = location.first,
-                        latitude = location.second,
-                        longitude = location.third,
-                        localGpsProbed = true,
-                    )
-                } else {
-                    next.copy(localGpsProbed = true)
-                }
-            }
-        } else if (next.latitude != null && next.longitude != null && !next.localGpsProbed) {
-            next = next.copy(localGpsProbed = true)
+        if ((row.capturedAtSeconds ?: 0L) > 0L && !row.localCaptureTimeProbed) {
+            return row.copy(localCaptureTimeProbed = true)
         }
-        return next
+        return row
     }
 
     private fun resolveCaptureTimeForItem(
@@ -6037,58 +5996,6 @@ class SyncCoordinator(
     ): Long? {
         existing?.capturedAtSeconds?.takeIf { it > 0L }?.let { return it }
         return item.dateTakenSeconds?.takeIf { it > 0L }
-    }
-
-    private fun resolveLocationForItem(
-        item: LocalMediaItem,
-        existing: SyncMetadataEntity?,
-    ): Triple<String?, Double?, Double?> {
-        if (existing?.localMediaId == item.id &&
-            existing.latitude != null &&
-            existing.longitude != null
-        ) {
-            return Triple(
-                existing.locationLabel ?: formatCoordLabel(existing.latitude, existing.longitude),
-                existing.latitude,
-                existing.longitude,
-            )
-        }
-        item.latitude?.let { lat ->
-            item.longitude?.let { lon ->
-                return Triple(formatCoordLabel(lat, lon), lat, lon)
-            }
-        }
-        val resolved = resolveLocationLocalOnly(
-            uri = item.uri,
-            cachedFilePath = existing?.cachedFilePath,
-        )
-        if (resolved != null) {
-            return Triple(resolved.label, resolved.latitude, resolved.longitude)
-        }
-        return Triple(null, null, null)
-    }
-
-    /** Manutenção de índice: só MediaStore / índice existente — sem EXIF nem Geocoder. */
-    private fun resolveLocationForItemLight(
-        item: LocalMediaItem,
-        existing: SyncMetadataEntity?,
-    ): Triple<String?, Double?, Double?> {
-        if (existing?.localMediaId == item.id &&
-            existing.latitude != null &&
-            existing.longitude != null
-        ) {
-            return Triple(
-                existing.locationLabel ?: formatCoordLabel(existing.latitude, existing.longitude),
-                existing.latitude,
-                existing.longitude,
-            )
-        }
-        item.latitude?.let { lat ->
-            item.longitude?.let { lon ->
-                return Triple(formatCoordLabel(lat, lon), lat, lon)
-            }
-        }
-        return Triple(null, null, null)
     }
 
     private fun resolveLocationLocalOnly(uri: Uri?, cachedFilePath: String?): MediaLocation? {
@@ -6573,6 +6480,20 @@ class SyncCoordinator(
         progressHeadline = progressHeadline,
         publishUi = publishUi,
     )
+
+    /** Passo final do grupo: GPS do aparelho e da nuvem, depois da indexação. */
+    private suspend fun runFinalGpsIndex() {
+        val localOnly = !syncPreferences.syncMode.usesCloudApi()
+        val pending = countIndexedMissingGps(localOnly = localOnly)
+        if (pending == 0) return
+        val perRound = GPS_LOCAL_BATCH.coerceAtLeast(1)
+        val rounds = ((pending + perRound - 1) / perRound).coerceAtLeast(1)
+        backfillMissingGpsLocations(
+            maxRounds = rounds,
+            resetCursor = true,
+            localOnly = localOnly,
+        )
+    }
 
     private suspend fun backfillMissingGpsLocations(
         maxRounds: Int = GPS_BACKFILL_ROUNDS,

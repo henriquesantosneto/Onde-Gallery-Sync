@@ -18,7 +18,7 @@ O Dropbox usa o mesmo motor da galeria: índice Room, miniaturas, recall do orig
 1. A primeira passagem lista a pasta inteira com `files/list_folder` recursivo e guarda o cursor.
 2. As passagens seguintes pedem só as mudanças com `files/list_folder/continue`.
 3. Arquivo ou pasta apagado sai do índice remoto. Se o Dropbox invalidar o cursor, a próxima passagem lista de novo.
-4. Cada página pede até 2000 itens, entra no índice com o id do Dropbox e o `content_hash`, e o cursor fica gravado. A página sai da memória. Se o sync parar, a próxima passagem continua desse cursor. Data, GPS e miniatura ficam para o passo seguinte, e o arquivo que já terminou não é refeito.
+4. Cada página pede até 2000 itens, entra no índice com o id do Dropbox e o `content_hash`, e o cursor fica gravado. A página sai da memória. Se o sync parar, a próxima passagem continua desse cursor. Data e miniatura ficam para o passo seguinte. O GPS fica no passo final do grupo. O arquivo que já terminou não é refeito.
 
 ## Arquivos
 

@@ -6,45 +6,27 @@ import org.junit.Test
 
 class LocalDeviceIndexSkipTest {
     @Test
-    fun preparedWhenCaptureAndGpsWereAlreadyRead() {
+    fun preparedWhenCaptureWasAlreadyReadEvenWithoutGps() {
         assertTrue(
             localMetadataAlreadyPrepared(
                 capturedAtSeconds = 1_700_000_000L,
                 localCaptureTimeProbed = false,
-                latitude = -23.5,
-                longitude = -46.6,
-                localGpsProbed = false,
             ),
         )
         assertTrue(
             localMetadataAlreadyPrepared(
                 capturedAtSeconds = null,
                 localCaptureTimeProbed = true,
-                latitude = null,
-                longitude = null,
-                localGpsProbed = true,
             ),
         )
     }
 
     @Test
-    fun notPreparedWhileGpsOrCaptureStillNeedAFirstRead() {
-        assertFalse(
-            localMetadataAlreadyPrepared(
-                capturedAtSeconds = 1_700_000_000L,
-                localCaptureTimeProbed = true,
-                latitude = null,
-                longitude = null,
-                localGpsProbed = false,
-            ),
-        )
+    fun notPreparedWhileCaptureStillNeedsAFirstRead() {
         assertFalse(
             localMetadataAlreadyPrepared(
                 capturedAtSeconds = null,
                 localCaptureTimeProbed = false,
-                latitude = null,
-                longitude = null,
-                localGpsProbed = true,
             ),
         )
     }

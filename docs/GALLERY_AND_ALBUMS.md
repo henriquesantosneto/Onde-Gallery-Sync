@@ -40,7 +40,7 @@ Quando o pós-sync baixa milhares de miniaturas:
 
 - **`notifyGalleryDisplayRefresh()`** imediato fora do bulk.
 - **Dentro do bulk:** refresh da galeria **coalescido a cada 20 s** (`GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS`). Fora do prefetch, o agrupamento é **2 s** (`GALLERY_DISPLAY_REFRESH_COALESCE_MS`).
-- **Na indexação com miniaturas** (aparelho e itens só na nuvem) e na data de captura e no GPS locais: a grade relê o índice e o cache a cada **450 ms** (`GALLERY_METADATA_DEBOUNCE_MS`). Cada item é fechado por vez, com data, GPS e miniatura, e a grade pode mostrá-lo assim que o JPEG entra no cache. A data e o local não abrem um passo exclusivo em massa. O item continua aparecendo só com miniatura já gravada. A listagem da nuvem grava o arquivo no índice assim que o encontra; a grade só mostra esse item quando a miniatura entra no cache.
+- **Na indexação com miniaturas** (aparelho e itens só na nuvem) e na data de captura: a grade relê o índice e o cache a cada **450 ms** (`GALLERY_METADATA_DEBOUNCE_MS`). Cada item é fechado por vez, com data e miniatura, e a grade pode mostrá-lo assim que o JPEG entra no cache. O GPS abre um passo final do grupo, **Indexando localização (GPS)…**, para o aparelho e para a nuvem. O item continua aparecendo só com miniatura já gravada. A listagem da nuvem grava o arquivo no índice assim que o encontra; a grade só mostra esse item quando a miniatura entra no cache.
 - Quando o GPS ou o rótulo de lugar muda no índice, a grade e a aba Locais remontam. A assinatura do catálogo e o item em memória incluem latitude, longitude e `locationLabel`.
 - **Capas de álbum:** revisão por caminho com debounce **280 ms** (`scheduleAlbumCoverRevisionForPath`).
 

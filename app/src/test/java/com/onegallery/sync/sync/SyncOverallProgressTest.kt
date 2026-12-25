@@ -34,8 +34,8 @@ class SyncOverallProgressTest {
         val start = syncOverallPercent(SyncProgressPhase.PREFETCH_THUMBNAILS, done = 0, total = 100)!!
         val half = syncOverallPercent(SyncProgressPhase.PREFETCH_THUMBNAILS, done = 50, total = 100)!!
         val capture = syncOverallPercent(SyncProgressPhase.BACKFILL_CAPTURE_DATE, done = 0, total = 100)!!
-        assertEquals(74, start)
-        assertEquals(83, half)
+        assertEquals(76, start)
+        assertEquals(84, half)
         assertEquals(92, capture)
         assertTrue(half < capture)
     }

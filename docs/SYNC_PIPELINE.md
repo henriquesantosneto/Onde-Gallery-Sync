@@ -25,13 +25,14 @@ Estados expostos em `SyncUiState.progressPhase` (`SyncProgressPhase`):
 
 ```mermaid
 flowchart TD
-    B[INDEXING_LOCAL: cada arquivo com data, GPS e miniatura] --> A[PREPARING]
+    B[INDEXING_LOCAL: cada arquivo com data e miniatura] --> A[PREPARING]
     A --> C[LISTING_REMOTE]
     C --> D[RECONCILING_LOCAL]
     D --> E[Uploads paralelos]
     E --> F[REGISTERING_CLOUD_ONLY]
     F --> G[SANITIZING_INDEX]
-    G --> H[FINISHING]
+    G --> P[BACKFILL_GPS]
+    P --> H[FINISHING]
     H --> M[IDLE]
     M --> J[preview: tela segue em rodando]
 ```
@@ -45,14 +46,14 @@ O sync começa pelo que já está no aparelho, antes da validação da nuvem. Se
 - `SyncPolicy.shouldIncludeLocalItem` exclui lixeira e caminhos irrelevantes.
 - Upsert em `sync_metadata` por **`canonicalPath`** (ver [DATA_AND_INDEX.md](DATA_AND_INDEX.md)).
 - Caminhos WhatsApp e pastas do usuário são normalizados em `SyncPaths`.
-- Cada arquivo do aparelho é fechado de uma vez: índice, data de captura, GPS e miniatura. Só então ele sai da fila e o seguinte sobe. A grade mostra o item assim que a miniatura entra no cache.
-- Arquivo igual ao índice, com data e GPS já lidos e miniatura pronta, segue sem reabrir o original. A fila da tela Sync lista só os arquivos que ainda precisam desse trabalho.
+- Cada arquivo do aparelho é fechado de uma vez: índice, data de captura e miniatura. O GPS não entra neste passo. Só então ele sai da fila e o seguinte sobe. A grade mostra o item assim que a miniatura entra no cache.
+- Arquivo igual ao índice, com a data já lida e a miniatura pronta, segue sem reabrir o original. O GPS não segura esse pulo. A fila da tela Sync lista só os arquivos que ainda precisam desse trabalho.
 - O passo se chama **Indexando arquivos do aparelho…**. O status e a notificação mostram o passo geral. A grade relê o índice a cada poucos décimos de segundo.
-- Se algum arquivo do aparelho ainda estiver sem miniatura, essa miniatura é gerada de novo no mesmo passo, item a item, antes da validação da nuvem. A mídia local não abre depois um passo geral de miniaturas, data ou locais. A leitura abre o arquivo original para o EXIF trazer o GPS, e o vídeo usa a localização gravada nele. Se o arquivo não tiver GPS, o índice guarda essa leitura e segue sem coordenadas. A leitura de GPS e a data de captura também pulam o arquivo que já foi lido e continua sem esse dado. Quando o GPS entra no índice, a aba Locais remonta. A nuvem entra só depois dessa passagem do aparelho.
+- Se algum arquivo do aparelho ainda estiver sem miniatura, essa miniatura é gerada de novo no mesmo passo, item a item, antes da validação da nuvem. A mídia local não abre depois um passo geral de miniaturas ou de data. A data de captura pula o arquivo que já foi lido. A nuvem entra só depois dessa passagem do aparelho. O GPS fica para o passo final do grupo.
 
 ### 2. Preparação (`PREPARING`)
 
-- Depois do índice, das miniaturas, da data de captura e do GPS de cada arquivo do aparelho, verifica só a conta da nuvem ativa (Graph ou Dropbox), a rede, a política **só Wi‑Fi** e a regra de bateria (ligada por padrão, **30%**, ajustável nos Ajustes; com o carregador ligado o sync segue). O texto dessa etapa fala em conta, rede, Wi‑Fi e bateria. A checagem da conta roda fora da tela principal e espera a Microsoft devolver a sessão, no mesmo caminho da 0.8.570. A fila de preview local sai da tela antes dessa validação. Só essa validação inicial fica sem percentual, com a barra girando. Indexação, miniaturas locais, listagem, comparação, envio, registro, GPS, miniaturas, data de captura, saneamento, zerar índice e a espera das miniaturas mostram progresso. A listagem avança com os arquivos já encontrados na nuvem.
+- Depois do índice, das miniaturas e da data de captura de cada arquivo do aparelho, verifica só a conta da nuvem ativa (Graph ou Dropbox), a rede, a política **só Wi‑Fi** e a regra de bateria (ligada por padrão, **30%**, ajustável nos Ajustes; com o carregador ligado o sync segue). O texto dessa etapa fala em conta, rede, Wi‑Fi e bateria. A checagem da conta roda fora da tela principal e espera a Microsoft devolver a sessão, no mesmo caminho da 0.8.570. A fila de preview local sai da tela antes dessa validação. Só essa validação inicial fica sem percentual, com a barra girando. Indexação, miniaturas locais, listagem, comparação, envio, registro, GPS, miniaturas, data de captura, saneamento, zerar índice e a espera das miniaturas mostram progresso. A listagem avança com os arquivos já encontrados na nuvem.
 - `SyncForegroundGuard` mostra a notificação enquanto o sync, o preview ou a data de captura estão em andamento. A notificação mostra o percentual do processo inteiro e o passo geral em curso, como **Listando pasta no OneDrive…**, sem a operação de cada arquivo e sem o nome do arquivo. A tela Sync mostra duas barras: o total do sincronismo e o total da operação em curso. Baixar preview e data de captura entram nesse total quando seguem o sync. Miniaturas mostram o total que faltava no início.
 - Quando envio, download e índice terminam (`finishBidirectionalSyncAndRelease`), o **processo agrupado, a notificação e o worker são liberados**. Miniaturas que ainda seguram o mutex não deixam a notificação em “Sincronizando” com a fila vazia. Com o status **Pronto para sincronizar.**, a notificação não fica com a barra girando.
 - Depois da validação, aplica exclusões legadas pendentes. O rebuild de índice, se a pasta raiz na nuvem mudou, já aconteceu antes da indexação local.
@@ -68,7 +69,7 @@ Depende de `SyncPreferences.syncMode` (ver [ONEDRIVE_INTEGRATION.md](ONEDRIVE_IN
 
 Resultado: a listagem não devolve a pasta inteira. Cada página do OneDrive pede até 999 itens e a do Dropbox até 2000. Cada página grava id, hash, tamanho e data no índice e sai da memória. No Dropbox o hash é o `content_hash`.
 
-Enquanto a pasta é listada, cada página entra no índice e sai da memória. O OneDrive e o Dropbox guardam o ponto da listagem. Se o sync for cancelado, a próxima passagem continua desse ponto e não refaz o arquivo que já tem miniatura, data e GPS. A exclusão só é marcada depois que a lista termina. Data de captura, GPS e miniatura continuam no passo **Indexando arquivos da nuvem…**.
+Enquanto a pasta é listada, cada página entra no índice e sai da memória. O OneDrive e o Dropbox guardam o ponto da listagem. Se o sync for cancelado, a próxima passagem continua desse ponto e não refaz o arquivo que já tem miniatura e data. A exclusão só é marcada depois que a lista termina. Data de captura e miniatura continuam no passo **Indexando arquivos da nuvem…**. O GPS fica para o passo final.
 
 ### 4. Reconciliação (`RECONCILING_LOCAL`)
 
@@ -90,14 +91,21 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 
 - O passo se chama **Indexando arquivos da nuvem…**. O status e a notificação mostram esse passo geral.
 - Arquivos presentes no drive sem par local → `CloudSyncState.CLOUD_ONLY`. A listagem já gravou esses arquivos no índice.
-- Este passo vem depois do aparelho: índice local, data, GPS e miniaturas locais terminam antes da validação e da listagem da nuvem.
-- Cada item da nuvem é fechado por vez: data de captura, GPS e miniatura. O registro no índice já aconteceu durante a listagem. Só então o item sai da fila e o seguinte sobe. Não baixa o original automaticamente. Se a miniatura da nuvem ainda faltar, ela é gerada de novo nesse mesmo passo, antes de **Verificando consistência do índice…** e de **Finalizando sincronismo…**. Esse fechamento também roda quando a comparação item a item foi pulada e ainda falta miniatura, data ou GPS. A miniatura dessa indexação não fica para o cache depois de Finalizando.
+- Este passo vem depois do aparelho: índice local, data e miniaturas locais terminam antes da validação e da listagem da nuvem. O GPS fica para o passo final.
+- Cada item da nuvem é fechado por vez: data de captura e miniatura. O GPS não entra neste passo. O registro no índice já aconteceu durante a listagem. Só então o item sai da fila e o seguinte sobe. Não baixa o original automaticamente. Se a miniatura da nuvem ainda faltar, ela é gerada de novo nesse mesmo passo, antes de **Verificando consistência do índice…** e de **Finalizando sincronismo…**. Esse fechamento também roda quando a comparação item a item foi pulada e ainda falta miniatura ou data. A miniatura dessa indexação não fica para o cache depois de Finalizando.
 
 ### 6. Sanitização (`SANITIZING_INDEX`)
 
 - `SyncIndexMaintenance`: duplicatas, órfãos, linhas inconsistentes após reconciliação.
 
-### 7. Finalização e pós-sync
+### 7. GPS (`BACKFILL_GPS`)
+
+- Depois da indexação do aparelho, da nuvem e da verificação do índice, o grupo abre **Indexando localização (GPS)…**.
+- Esse passo lê o GPS dos arquivos locais e dos itens da nuvem. No modo só galeria local, só o aparelho entra. OneDrive e Dropbox usam o provedor ativo.
+- Arquivo já lido, inclusive sem coordenada, não é reaberto. Quando a coordenada entra no índice, a aba Locais remonta.
+- A fila do grupo mostra o item em leitura e o progresso dessa etapa. No percentual do processo, esse passo ocupa o trecho depois da verificação do índice e antes de Finalizando.
+
+### 8. Finalização e pós-sync
 
 - `FINISHING`: mensagem resumida, contagem de pendentes.
 - Assim que envio, download e índice terminam, `isRunning` encerra. Se o preview ainda baixa, a tela continua em rodando e **Sincronizar agora** fica indisponível. A comparação com a nuvem não lê GPS.
@@ -106,8 +114,8 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 
 1. Exclusões já confirmadas que ainda estavam na fila são aplicadas.
 2. A leva de miniaturas (fotos locais, vídeos locais, nuvem, capas) e a contagem do que falta seguem em segundo plano. A tela Sync permanece no resultado final, sem percentual 0% e sem fila vazia em “Sincronizando”.
-3. A data de captura e o GPS já foram lidos em cada arquivo, no aparelho e depois no item só da nuvem. O sync não abre um passo exclusivo em massa para essas leituras.
-4. A leitura manual de GPS continua em `refreshPhotoLocations` (`BACKFILL_GPS`, até 48 passagens). A tela Sync hoje não mostra um botão separado para essa leitura; o texto de fim de sync ainda cita “indexar GPS”.
+3. A data de captura já foi lida em cada arquivo, no aparelho e no item só da nuvem. O GPS do grupo já rodou no passo final.
+4. A leitura manual de GPS continua em `refreshPhotoLocations` (`BACKFILL_GPS`).
 
 ## UI de progresso (tela Sync)
 

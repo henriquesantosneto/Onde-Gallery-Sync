@@ -98,6 +98,18 @@ class CloudOnlyRegistrationPolicyTest {
                 thumbnailMissing = true,
             ),
         )
+        assertFalse(
+            cloudOnlyItemStillNeedsFinish(
+                path = remote.canonicalPath,
+                existing = listed.copy(
+                    localCaptureTimeProbed = true,
+                    localGpsProbed = false,
+                ),
+                onDevicePaths = emptySet(),
+                userDeletedPaths = emptySet(),
+                thumbnailMissing = false,
+            ),
+        )
     }
 
     @Test

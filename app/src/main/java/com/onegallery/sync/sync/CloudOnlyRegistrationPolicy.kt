@@ -30,7 +30,7 @@ internal fun shouldRegisterCloudOnlyItem(
 
 /**
  * A listagem já gravou o arquivo no índice. O passo seguinte ainda fecha
- * data, GPS e miniatura quando isso não terminou.
+ * data e miniatura quando isso não terminou. O GPS fica no passo final.
  */
 internal fun cloudOnlyItemStillNeedsFinish(
     path: String,
@@ -43,7 +43,7 @@ internal fun cloudOnlyItemStillNeedsFinish(
     if (path in onDevicePaths || path in userDeletedPaths) return false
     if (existing.localMediaId != null) return false
     if (existing.cloudState != CloudSyncState.CLOUD_ONLY) return false
-    return thumbnailMissing || !existing.localCaptureTimeProbed || !existing.localGpsProbed
+    return thumbnailMissing || !existing.localCaptureTimeProbed
 }
 
 internal fun remoteCloudIdentityChanged(
