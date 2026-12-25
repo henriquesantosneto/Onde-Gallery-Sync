@@ -6,9 +6,9 @@ O agent roda `./scripts/ship-apk.sh` e publica no **GitHub Releases**. O arquivo
 
 `https://github.com/henriquesantosneto/Onde-Gallery-Sync/releases/download/v{VERSÃO}-debug/OneGallerySync-{VERSÃO}-debug.apk`
 
-Versão atual em `app/build.gradle.kts`: **0.8.636**. O APK publicado ainda é o **0.8.635**.
+Versão atual em `app/build.gradle.kts`: **0.8.636**. O APK publicado é o **0.8.636**.
 
-https://raw.githubusercontent.com/henriquesantosneto/Onde-Gallery-Sync/main/releases/OneGallerySync-0.8.635-debug.apk
+https://raw.githubusercontent.com/henriquesantosneto/Onde-Gallery-Sync/main/releases/OneGallerySync-0.8.636-debug.apk
 
 A cópia no `main` fica em `releases/OneGallerySync-{VERSÃO}-debug.apk`:
 
