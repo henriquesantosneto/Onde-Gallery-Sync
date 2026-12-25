@@ -394,6 +394,7 @@ class GalleryViewModel(
         val app = appContext.applicationContext as OneGalleryApplication
         val entry = app.galleryProcessCatalogCache.peek() ?: return null
         if (!entry.isRestorable()) return null
+        if (!GalleryLibrarySession.sessionThumbsStillOnDisk(entry.visibleItems)) return null
         val bundle = entry.toSnapshotBundle()
         catalogSession.publish(bundle, activeSort = galleryPreferences.sortOrder)
         return bundle.toLibrarySnapshot()

@@ -140,6 +140,16 @@ class OneGalleryApplication : Application() {
         gallerySpillHydrated.await()
     }
 
+    /** Zerar o índice apaga as miniaturas. A sessão antiga não pode voltar com células vazias. */
+    fun clearGallerySessionAfterIndexReset() {
+        sessionSpillWriteJob?.cancel()
+        sessionSpillWriteJob = null
+        galleryProcessCatalogCache.clear()
+        galleryProcessAlbumListsCache.clear()
+        GallerySessionCatalogSpill.clear(this)
+        GallerySessionAlbumListsSpill.clear(this)
+    }
+
     lateinit var mediaLibraryChangeWatcher: MediaLibraryChangeWatcher
         private set
 

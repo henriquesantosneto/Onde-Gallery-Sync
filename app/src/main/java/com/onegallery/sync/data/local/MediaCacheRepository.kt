@@ -94,7 +94,7 @@ class MediaCacheRepository(context: Context) {
             }
             stagingFile.delete()
             val copied = dest.takeIf { it.length() > 0L }
-            if (copied != null) publishGridThumb(canonicalPath, copied)
+            if (copied != null) runCatching { publishGridThumb(canonicalPath, copied) }
             return copied
         }
         if (!stagingFile.renameTo(dest)) {
@@ -109,7 +109,7 @@ class MediaCacheRepository(context: Context) {
             oneDriveItemId?.takeIf { it.isNotBlank() }?.let { itemId ->
                 mirrorThumbToRemoteItemAlias(committed, itemId)
             }
-            publishGridThumb(canonicalPath, committed)
+            runCatching { publishGridThumb(canonicalPath, committed) }
             onThumbnailCommitted?.invoke(canonicalPath)
         }
         return committed
@@ -374,8 +374,16 @@ class MediaCacheRepository(context: Context) {
         val longest = max(bounds.first, bounds.second)
         dest.parentFile?.mkdirs()
         if (longest in 1..GalleryThumbnailEncodePolicy.GRID_MAX_SIDE_PX) {
+            val tmp = File(dest.absolutePath + ".new")
             source.inputStream().buffered().use { input ->
-                dest.outputStream().buffered().use { output -> input.copyTo(output) }
+                tmp.outputStream().buffered().use { output -> input.copyTo(output) }
+            }
+            if (dest.exists()) dest.delete()
+            if (!tmp.renameTo(dest)) {
+                tmp.inputStream().buffered().use { input ->
+                    dest.outputStream().buffered().use { output -> input.copyTo(output) }
+                }
+                tmp.delete()
             }
             return
         }

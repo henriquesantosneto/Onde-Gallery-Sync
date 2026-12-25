@@ -72,7 +72,7 @@ O app continua até não faltar miniatura. A notificação e o status mostram o 
 Paths relativos ao cache interno do app (não expostos na galeria do sistema). Liberação de espaço local do **original** é política separada ([DELETES_AND_SPACE.md](DELETES_AND_SPACE.md)).
 
 - **`cache/thumbs/`** — JPEG de até 1280 px. É este arquivo que libera o item na grade.
-- **`cache/thumbs_grid/`** — JPEG de até 512 px para a célula. Apagar ou limpar a miniatura também apaga este arquivo.
+- **`cache/thumbs_grid/`** — JPEG de até 512 px para a célula. Apagar ou limpar a miniatura também apaga este arquivo. Se esse arquivo não abrir, a grade lê de novo o JPEG de 1280 px.
 
 ## Constantes relacionadas
 

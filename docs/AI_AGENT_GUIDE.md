@@ -63,6 +63,7 @@ Arquivo: `GalleryBrowseVisibility.kt`
 - A célula desenha `cache/thumbs_grid` (até 512 px). A foto aberta usa o JPEG de 1280 px. A visibilidade não depende do arquivo da grade.
 - Miniatura nova atualiza só o caminho gravado. Se a ordem da grade não mudou, não cancelar o decode das outras células.
 - O spill da sessão hidrata fora de `Application.onCreate`. A galeria espera `awaitGallerySpillHydrated()` antes de tratar o cache do processo como vazio.
+- Zerar o índice chama `clearGallerySessionAfterIndexReset()`. Não restaurar spill nem sessão se o JPEG da amostra não estiver mais no disco.
 
 Alterar visibilidade **sem** alterar esta função (ou o mapper) quebra o contrato documentado em `GALLERY_AND_ALBUMS.md`.
 

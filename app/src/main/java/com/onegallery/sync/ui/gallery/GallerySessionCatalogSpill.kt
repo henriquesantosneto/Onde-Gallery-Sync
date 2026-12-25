@@ -43,6 +43,11 @@ object GallerySessionCatalogSpill {
         }
     }
 
+    fun clear(context: Context) {
+        runCatching { cacheFile(context).delete() }
+        runCatching { File(context.filesDir, "$FILE_NAME.tmp").delete() }
+    }
+
     private suspend fun load(context: Context): GalleryProcessCatalogCache.Entry? =
         withContext(Dispatchers.IO) {
             runCatching { readFile(context) }.getOrElse {

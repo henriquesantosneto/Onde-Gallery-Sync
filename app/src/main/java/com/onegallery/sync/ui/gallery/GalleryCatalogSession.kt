@@ -125,6 +125,13 @@ class GalleryCatalogSession {
         changedPaths: Set<String> = emptySet(),
     ): SnapshotBundle? {
         val current = lastBundle ?: return null
+        if (current.visibleItems.isNotEmpty() &&
+            !GalleryLibrarySession.sessionThumbsStillOnDisk(current.visibleItems)
+        ) {
+            val next = current.copy(visibleItems = emptyList())
+            publish(next)
+            return next
+        }
         val catalogItems = if (changedPaths.isEmpty()) {
             current.catalogItems
         } else {

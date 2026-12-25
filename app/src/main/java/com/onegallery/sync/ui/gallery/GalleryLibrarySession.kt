@@ -38,6 +38,7 @@ object GalleryLibrarySession {
     ): ResolvedCatalog? {
         val entry = processCache.peek() ?: return null
         if (!entry.isRestorable()) return null
+        if (!sessionThumbsStillOnDisk(entry.visibleItems)) return null
         val fingerprint = fingerprintOf(metadata)
         if (!entry.fingerprint.matchesIndex(fingerprint)) return null
         val bundle = entry.toSnapshotBundle().copy(
@@ -54,6 +55,7 @@ object GalleryLibrarySession {
         processCache: GalleryProcessCatalogCache,
     ): ResolvedCatalog? {
         val entry = processCache.peek()?.takeIf { it.isRestorable() } ?: return null
+        if (!sessionThumbsStillOnDisk(entry.visibleItems)) return null
         val bundle = entry.toSnapshotBundle().copy(
             userAlbums = userAlbums.ifEmpty { entry.userAlbums },
             localRevision = localRevision,
@@ -68,11 +70,21 @@ object GalleryLibrarySession {
         processCache: GalleryProcessCatalogCache,
     ): ResolvedCatalog? {
         val entry = processCache.peek()?.takeIf { it.isRestorable() } ?: return null
+        if (!sessionThumbsStillOnDisk(entry.visibleItems)) return null
         val bundle = entry.toSnapshotBundle().copy(
             userAlbums = userAlbums.ifEmpty { entry.userAlbums },
             localRevision = localRevision,
         )
         return ResolvedCatalog(bundle, ResolvedCatalog.Source.SESSION_CACHE)
+    }
+
+    /** Depois de zerar o índice o JPEG some. A sessão antiga não pode voltar só com o caminho. */
+    fun sessionThumbsStillOnDisk(items: List<GalleryDisplayItem>): Boolean {
+        if (items.isEmpty()) return false
+        val sample = if (items.size <= 8) items else items.take(4) + items.takeLast(4)
+        return sample.any { item ->
+            item.cachedPlaceholderThumb?.isFile == true
+        }
     }
 
     fun resolveFromInMemorySession(
@@ -82,6 +94,7 @@ object GalleryLibrarySession {
         catalogSession: GalleryCatalogSession,
     ): ResolvedCatalog? {
         val cached = catalogSession.lastBundle ?: return null
+        if (!sessionThumbsStillOnDisk(cached.visibleItems)) return null
         val fingerprint = fingerprintOf(metadata)
         if (!cached.fingerprint.matchesIndex(fingerprint)) return null
         if (cached.userAlbums != userAlbums) return null

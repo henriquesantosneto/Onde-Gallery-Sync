@@ -49,6 +49,24 @@ class GalleryCatalogSessionThumbRefreshTest {
         assertTrue(next.visibleItems.all { it.cachedPlaceholderThumb?.isFile == true })
     }
 
+    @Test
+    fun wipedThumbsClearTheVisibleGrid() {
+        val ready = photo("ready.jpg", thumb = commit("ready.jpg"))
+        val session = GalleryCatalogSession()
+        session.publish(
+            GalleryCatalogSession.SnapshotBundle(
+                catalogItems = listOf(ready),
+                visibleItems = listOf(ready),
+                userAlbums = emptyList(),
+                fingerprint = GalleryCatalogFingerprint.fromDisplayPaths(listOf("ready.jpg")),
+                localRevision = 1L,
+            ),
+        )
+        repo.clearAll()
+        val next = session.refreshThumbnailFlags(repo, onlyItemsWithThumbnail = true)
+        assertTrue(next!!.visibleItems.isEmpty())
+    }
+
     private fun commit(path: String): java.io.File {
         val staging = repo.thumbStagingFile(path)
         galleryTestJpeg().copyTo(staging, overwrite = true)

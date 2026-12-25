@@ -1277,6 +1277,9 @@ internal class GalleryBlitGridView(
                     ?: job.fallbackFile?.let { file ->
                         decodeJob(DecodeJob(job.path, file, null))
                     }
+                    ?: fullThumbFallback(job)?.let { file ->
+                        decodeJob(DecodeJob(job.path, file, null))
+                    }
                 if (bitmap != null) {
                     if (released) {
                         if (!bitmap.isRecycled) bitmap.recycle()
@@ -1444,6 +1447,16 @@ internal class GalleryBlitGridView(
         val full = (gridPaintModel(item, mediaCache) as? DiskThumb)?.file?.takeIf { it.isFile }
             ?: return null
         mediaCache.scheduleGridThumb(item.canonicalPath, full)
+        return full
+    }
+
+    private fun fullThumbFallback(job: DecodeJob): File? {
+        val item = entries.firstNotNullOfOrNull { entry ->
+            (entry as? GalleryGridEntry.Photo)?.item?.takeIf { it.canonicalPath == job.path }
+        } ?: return null
+        val full = (gridPaintModel(item, mediaCache) as? DiskThumb)?.file?.takeIf { it.isFile }
+            ?: return null
+        if (full.absolutePath == job.file?.absolutePath) return null
         return full
     }
 

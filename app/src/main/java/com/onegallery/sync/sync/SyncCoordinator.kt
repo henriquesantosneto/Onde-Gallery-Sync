@@ -1150,6 +1150,8 @@ class SyncCoordinator(
                                     percentOverride = percent,
                                 )
                             }
+                            (appContext.applicationContext as? com.onegallery.sync.OneGalleryApplication)
+                                ?.clearGallerySessionAfterIndexReset()
                             ensureNotCancelled()
                             setSyncProgress(
                                 SyncProgressPhase.PREPARING,
@@ -6737,6 +6739,8 @@ class SyncCoordinator(
     private suspend fun applyPendingIndexRebuildIfNeeded(): Boolean {
         if (!pendingIndexRebuild.compareAndSet(true, false)) return false
         rebuildSyncMetadataIndex(syncMetadataDao, mediaCacheRepository)
+        (appContext.applicationContext as? com.onegallery.sync.OneGalleryApplication)
+            ?.clearGallerySessionAfterIndexReset()
         if (syncPreferences.syncMode == SyncMode.ONEDRIVE_GRAPH) {
             oneDriveRepository.resetRemoteListingState()
         } else if (usesDropbox()) {
