@@ -3,7 +3,6 @@ package com.onegallery.sync.ui.settings
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Slider
 import androidx.compose.runtime.Composable
@@ -43,8 +42,8 @@ internal fun ScrollSafeSlider(
         )
         Box(
             Modifier
-                .fillMaxSize()
-                .pointerInput(valueRange, steps) {
+                .matchParentSize()
+                .pointerInput(steps) {
                     val slop = viewConfiguration.touchSlop
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -75,9 +74,11 @@ internal fun ScrollSafeSlider(
                                 if (!change.pressed) break
                                 continue
                             }
-                            if (horizontal && change.positionChanged()) {
+                            if (horizontal) {
                                 change.consume()
-                                latestOnChange(sliderValueAt(change.position.x, width, valueRange, steps))
+                                if (change.positionChanged()) {
+                                    latestOnChange(sliderValueAt(change.position.x, width, valueRange, steps))
+                                }
                             }
                             if (!change.pressed) {
                                 if (horizontal) {
@@ -108,8 +109,8 @@ internal fun sliderGestureIntent(
     if (horizontalAlready) return SliderGestureIntent.ADJUST
     val ax = abs(dx)
     val ay = abs(dy)
-    if (ay > slop && ay >= ax) return SliderGestureIntent.SCROLL
-    if (ax > slop && ax > ay) return SliderGestureIntent.ADJUST
+    if (ay > slop && ay > ax) return SliderGestureIntent.SCROLL
+    if (ax > slop && ax >= ay) return SliderGestureIntent.ADJUST
     return SliderGestureIntent.WAIT
 }
 

@@ -18,6 +18,10 @@ class ScrollSafeSliderTest {
             SliderGestureIntent.ADJUST,
             sliderGestureIntent(dx = 30f, dy = 4f, slop = 18f, horizontalAlready = false, verticalAlready = false),
         )
+        assertEquals(
+            SliderGestureIntent.ADJUST,
+            sliderGestureIntent(dx = 24f, dy = 24f, slop = 18f, horizontalAlready = false, verticalAlready = false),
+        )
     }
 
     @Test
