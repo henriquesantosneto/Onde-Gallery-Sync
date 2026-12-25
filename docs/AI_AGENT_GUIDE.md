@@ -65,6 +65,7 @@ Arquivo: `GalleryBrowseVisibility.kt`
 - O spill da sessão hidrata fora de `Application.onCreate`. A galeria espera `awaitGallerySpillHydrated()` antes de tratar o cache do processo como vazio.
 - Zerar o índice chama `clearGallerySessionAfterIndexReset()`. Não restaurar spill nem sessão se o JPEG da amostra não estiver mais no disco.
 - Zerar o índice e trocar a pasta chamam `clearSyncIndex`. O sync seguinte é o mesmo `runBidirectionalSync`, que indexa o aparelho antes da nuvem. Não criar outro caminho de limpeza nem pular o aparelho com o índice vazio.
+- Zerar o índice, trocar a pasta e mudar para galeria local chamam `interruptSyncForConfigurationChange` antes do próximo passo. O sync da nuvem para na hora, sem a pausa do **Parar**.
 
 Alterar visibilidade **sem** alterar esta função (ou o mapper) quebra o contrato documentado em `GALLERY_AND_ALBUMS.md`.
 

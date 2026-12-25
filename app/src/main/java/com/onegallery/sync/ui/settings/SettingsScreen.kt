@@ -762,7 +762,6 @@ fun SettingsScreen(
                     OutlinedButton(
                         onClick = { showResetIndexConfirm = true },
                         modifier = Modifier.weight(1f),
-                        enabled = !syncBusy,
                     ) {
                         Text("Zerar índice e recomeçar")
                     }

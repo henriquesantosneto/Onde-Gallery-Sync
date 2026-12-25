@@ -210,6 +210,7 @@ class SyncCoordinator(
     private val backgroundScope: CoroutineScope? = null,
 ) {
     suspend fun connectOneDriveFolder(treeUri: Uri): Result<Unit> {
+        interruptSyncForConfigurationChange()
         val previousTree = saOneDriveRepository.persistedTreeUriString()
         return saOneDriveRepository.connectFolder(treeUri).onSuccess {
             val currentTree = saOneDriveRepository.persistedTreeUriString()
@@ -222,9 +223,15 @@ class SyncCoordinator(
         }
     }
 
-    fun useLocalOnlyMode() {
+    /**
+     * Para o sync da nuvem na hora e deixa a galeria só no aparelho.
+     * A indexação local seguinte usa a mesma função do sync.
+     */
+    suspend fun useLocalOnlyMode() {
+        interruptSyncForConfigurationChange()
         syncPreferences.syncMode = SyncMode.LOCAL_ONLY
         syncPreferences.hasCompletedSetup = true
+        syncPreferences.resumeCloudAfterLocalPrep = false
     }
 
     fun useGraphMode() {
@@ -234,6 +241,7 @@ class SyncCoordinator(
     }
 
     suspend fun connectGraphSyncFolder(itemId: String, driveRelativePath: String, label: String) {
+        interruptSyncForConfigurationChange()
         val switchingProvider = syncPreferences.syncMode != SyncMode.ONEDRIVE_GRAPH
         if (switchingProvider || oneDriveRepository.isDifferentSyncRoot(itemId, driveRelativePath)) {
             scheduleIndexRebuild()
@@ -248,6 +256,7 @@ class SyncCoordinator(
     fun dropboxSyncRootLabel(): String? = dropboxRepository.syncRootLabel()
 
     suspend fun connectDropboxSyncFolder(path: String, label: String) {
+        interruptSyncForConfigurationChange()
         val switchingProvider = syncPreferences.syncMode != SyncMode.DROPBOX
         val differentRoot = dropboxRepository.isDifferentSyncRoot(path)
         dropboxRepository.setSyncRoot(path, label)
@@ -618,6 +627,34 @@ class SyncCoordinator(
 
     fun requestCancelSync() = requestStop()
 
+    /**
+     * Para o sync em curso na hora, sem a pausa do **Parar**.
+     * Zerar o índice, trocar a pasta e mudar para galeria local chamam isto antes do próximo passo.
+     */
+    suspend fun interruptSyncForConfigurationChange() {
+        val caller = coroutineContext[Job]
+        val busy = _state.value.isSyncBusy ||
+            activeLongTaskJob.get()?.isActive == true ||
+            managedSyncJobs.any { it.isActive && it !== caller } ||
+            longTaskMutex.isLocked
+        if (busy) {
+            cancelActiveSync(
+                reason = SyncCancelReason.NONE,
+                applyUserCooldown = false,
+                inProgressMessage = "Parando…",
+                keepJob = caller,
+            )
+            val startedAt = System.currentTimeMillis()
+            while (System.currentTimeMillis() - startedAt < 20_000L) {
+                val longActive = activeLongTaskJob.get()?.isActive == true
+                val otherJobs = managedSyncJobs.any { it.isActive && it !== caller }
+                if (!longActive && !otherJobs && !longTaskMutex.isLocked) break
+                delay(40)
+            }
+        }
+        resetSyncCancel()
+    }
+
     fun registerUserStopHook(hook: () -> Unit) {
         userStopHooks.add(hook)
     }
@@ -790,6 +827,7 @@ class SyncCoordinator(
         reason: SyncCancelReason,
         applyUserCooldown: Boolean,
         inProgressMessage: String,
+        keepJob: Job? = null,
     ) {
         fireUserStopHooks()
         syncEpoch.incrementAndGet()
@@ -826,19 +864,19 @@ class SyncCoordinator(
                 lastMessage = inProgressMessage,
             )
         }
-        cancelAllManagedSyncJobs(inProgressMessage)
+        cancelAllManagedSyncJobs(inProgressMessage, keepJob)
         bulkGalleryDisplayRefreshJob?.cancel()
         val job = activeLongTaskJob.get()
-        if (job != null) {
+        if (job != null && job !== keepJob) {
             job.cancel(CancellationException(inProgressMessage))
         }
         refreshExtraCancellableWork()
     }
 
-    private fun cancelAllManagedSyncJobs(message: String) {
+    private fun cancelAllManagedSyncJobs(message: String, keepJob: Job? = null) {
         val cancelError = CancellationException(message)
         managedSyncJobs.toList().forEach { job ->
-            if (job.isActive) {
+            if (job.isActive && job !== keepJob) {
                 job.cancel(cancelError)
             }
         }
@@ -1108,9 +1146,7 @@ class SyncCoordinator(
      * O próximo sync reconstrói a partir do aparelho e da pasta na nuvem.
      */
     suspend fun resetSyncIndexForFreshStart(userInitiated: Boolean = true): Result<Unit> {
-        if (_state.value.isRunning) {
-            return Result.failure(IllegalStateException("Aguarde o sync atual terminar."))
-        }
+        interruptSyncForConfigurationChange()
         ensureAutoSyncAllowed(userInitiated)?.let { denied ->
             return Result.failure(denied.exceptionOrNull() ?: IllegalStateException("Sync pausado"))
         }

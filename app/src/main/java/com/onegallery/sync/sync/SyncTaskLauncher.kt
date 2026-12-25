@@ -84,6 +84,7 @@ class SyncTaskLauncher(
     ) {
         launchManaged {
             coordinator.connectGraphSyncFolder(itemId, driveRelativePath, label)
+            SyncForegroundService.awaitSyncFinished(app)
             startSyncAfterFolderChoice(userInitiated)
         }
     }
@@ -95,7 +96,17 @@ class SyncTaskLauncher(
     ) {
         launchManaged {
             coordinator.connectDropboxSyncFolder(path, label)
+            SyncForegroundService.awaitSyncFinished(app)
             startSyncAfterFolderChoice(userInitiated)
+        }
+    }
+
+    /** Para o sync da nuvem e passa a galeria para só o aparelho. */
+    fun switchToLocalOnly() {
+        launchManaged {
+            coordinator.useLocalOnlyMode()
+            SyncForegroundService.awaitSyncFinished(app)
+            coordinator.indexLocalLibrary(userInitiated = true)
         }
     }
 
@@ -125,6 +136,7 @@ class SyncTaskLauncher(
             coordinator.resetSyncIndexForFreshStart(userInitiated = userInitiated).getOrElse {
                 return@launchManaged
             }
+            SyncForegroundService.awaitSyncFinished(app)
             awaitSyncOnService(userInitiated)
         }
     }

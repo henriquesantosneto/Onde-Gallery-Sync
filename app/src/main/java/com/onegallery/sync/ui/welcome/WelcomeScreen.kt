@@ -19,13 +19,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.onegallery.sync.BuildConfig
-import com.onegallery.sync.sync.SyncCoordinator
 
 @Composable
 fun WelcomeScreen(
-    syncCoordinator: SyncCoordinator,
     onFinished: () -> Unit,
     onConnectCloud: () -> Unit,
+    onLocalOnly: () -> Unit,
 ) {
     Column(
         modifier = Modifier
@@ -69,7 +68,7 @@ fun WelcomeScreen(
         }
         OutlinedButton(
             onClick = {
-                syncCoordinator.useLocalOnlyMode()
+                onLocalOnly()
                 onFinished()
             },
             modifier = Modifier.fillMaxWidth().padding(top = 16.dp),

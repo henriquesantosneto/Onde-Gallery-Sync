@@ -6,6 +6,7 @@ O motor central é `SyncCoordinator` (`app/src/main/java/com/onegallery/sync/syn
 
 | Método | Uso |
 |--------|-----|
+| `interruptSyncForConfigurationChange` | Para o sync em curso na hora. Zerar, trocar a pasta e mudar para galeria local chamam esta função antes do próximo passo |
 | `clearSyncIndex` | Limpa índice, miniaturas, sessão e a retomada da nuvem. **Zerar índice** e **trocar a pasta** chamam esta função |
 | `resetSyncIndexForFreshStart` | Chama `clearSyncIndex`. A tela mostra **Zerando índice…** |
 | `indexLocalLibrary()` / `prepareDeviceLibraryBeforeCloudValidation` | A indexação do aparelho |

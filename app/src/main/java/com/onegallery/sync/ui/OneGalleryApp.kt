@@ -290,7 +290,7 @@ fun OneGalleryApp(
             },
             onLocalOnly = {
                 resumeOneDriveAfterLogin = false
-                syncCoordinator.useLocalOnlyMode()
+                syncTasks.switchToLocalOnly()
                 setupDone = true
                 cloudSetupReturnsToChooser = false
                 setCloudSetupStep(CloudSetupStep.Hidden)
@@ -382,12 +382,12 @@ fun OneGalleryApp(
         OneGalleryEdgeToEdgeEffect(currentRoute = null)
         val appContext = LocalContext.current.applicationContext as OneGalleryApplication
         WelcomeScreen(
-            syncCoordinator = syncCoordinator,
             onFinished = {
                 setupDone = true
                 appContext.rescheduleBackgroundSync()
             },
             onConnectCloud = { openCloudChooser() },
+            onLocalOnly = { syncTasks.switchToLocalOnly() },
         )
         return
     }
