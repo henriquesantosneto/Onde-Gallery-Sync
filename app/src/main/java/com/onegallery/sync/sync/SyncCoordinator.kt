@@ -7956,7 +7956,7 @@ class SyncCoordinator(
         const val UPLOAD_SINGLE_FILE_TIMEOUT_MS = 45L * 60L * 1000L
         /** Downloads Graph / decode local em paralelo por leva. */
         const val PARALLEL_THUMBNAILS = 8
-        const val MAX_THUMBNAIL_PARALLELISM = 12
+        const val MAX_THUMBNAIL_PARALLELISM = 16
         /** Fallback se [allowForegroundThumbnailPrefetch] for falso (modo econômico). */
         const val PARALLEL_THUMBNAILS_FOREGROUND_IDLE = 6
         const val THUMB_FOREGROUND_IDLE_MAX_PER_PASS = 2_000

@@ -19,7 +19,14 @@ import kotlinx.coroutines.withContext
  */
 object ThumbnailPace {
     const val RESTING = 8
-    const val SYNC_SCREEN = 12
+    /**
+     * Teto da tela da fila e do app minimizado com o celular folgado.
+     * 16 sobe um terço acima de 12. Cada item da nuvem pode segurar 512 KiB de EXIF
+     * e uma miniatura de até 1280 px. Acima disso a memória e o HTTP 429 do OneDrive
+     * e do Dropbox comem o ganho. O OkHttp já limita o mesmo host, e a gravação
+     * do Dropbox segue uma de cada vez. Os ritmos baixos de uso não sobem.
+     */
+    const val SYNC_SCREEN = 16
     const val APP_LOOKING = 4
     const val OTHER_APP = 8
     const val USER_ACTIVE = 2

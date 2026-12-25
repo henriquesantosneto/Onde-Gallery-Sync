@@ -26,14 +26,14 @@ class ThumbnailPrefetchRunnerAdaptiveTest {
             ThumbnailPace.lastInteractionElapsed = ThumbnailPace.nowMs()
             assertEquals(2, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
             ThumbnailPace.syncQueueScreenVisible = true
-            assertEquals(12, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
+            assertEquals(16, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
             ThumbnailPace.syncQueueScreenVisible = false
             ThumbnailPace.lastInteractionElapsed = ThumbnailPace.nowMs() - ThumbnailPace.IDLE_AFTER_MS - 1
             assertEquals(4, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
             ThumbnailPace.appInForeground = false
             assertEquals(8, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
             ThumbnailPace.phoneLightlyUsed = true
-            assertEquals(12, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
+            assertEquals(16, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
             ThumbnailPace.phoneLightlyUsed = false
             GalleryGridScrollGate.isUserScrollingGrid = true
             assertEquals(1, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
