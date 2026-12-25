@@ -37,6 +37,7 @@ internal interface ThumbnailSyncPipelineHost {
     fun thumbnailOverallDone(): Int
     fun thumbnailOverallTotal(): Int
     fun thumbnailOverallProgressDetail(): String
+    fun longTaskWaitPublishesUi(): Boolean
 }
 
 /** Levas de prefetch durante o sync (local → capas → nuvem → não-visuais). */

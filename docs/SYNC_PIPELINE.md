@@ -112,7 +112,7 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 ## UI de progresso (tela Sync)
 
 - **`activityHeadline` / `activityDetail`**: texto principal da fase. Enquanto o sync está ocupado, a tela não volta para “Pronto para sincronizar.” O nome da nuvem nesses textos e na notificação é o provedor em uso: Dropbox ou OneDrive.
-- Se as miniaturas ainda seguram o mutex, o status diz que está aguardando, mantém o percentual das miniaturas e o sync começa quando essa etapa solta. Só a validação inicial de **Preparando sincronismo** fica com a barra girando.
+- Se outro trabalho longo ainda segura o mutex, o status entra no grupo do sincronismo e mostra o passo e o progresso reais dessa etapa, com a fila quando for miniatura. O sync começa quando essa etapa solta. Só a validação inicial de **Preparando sincronismo** fica com a barra girando.
 - **`activeItems`**: até N transferências ativas com bytes (lista autoritativa em memória + publish coalescido na main thread).
 - **`runQueue`**: fila viva da etapa atual (indexação, miniaturas, data de captura, GPS, comparação, envio, registro e saneamento). Cada item concluído sai da lista e os seguintes sobem. Enquanto o sync está ocupado, a tela mostra essa fila viva, mesmo vazia, e não volta para a fila parada do Room. As saídas são publicadas a cada `RUN_QUEUE_UI_COALESCE_MS` (250 ms); um item que termina em seguida não reinicia essa espera. O texto de progresso e as transferências ativas não recolocam na fila um item que já saiu. Durante o prefetch de miniaturas a tela Sync mostra essa fila viva, com o status em rodando e **Parar** disponível.
 

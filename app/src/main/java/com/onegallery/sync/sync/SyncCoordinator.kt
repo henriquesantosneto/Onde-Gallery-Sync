@@ -58,6 +58,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
@@ -2490,10 +2492,21 @@ class SyncCoordinator(
     /** O toque em Sincronizar agora aparece na hora e as miniaturas soltam o mutex. */
     fun noteUserBidirectionalSyncRequested() {
         if (_state.value.isRunning) return
-        publishSyncStartingStatus(
-            headline = "Iniciando sincronismo…",
-            detail = "O sincronismo começa assim que a etapa atual soltar.",
-        )
+        if (longTaskMutex.isLocked) {
+            groupedSyncProcess = true
+            _state.update {
+                it.copy(
+                    syncStartPending = true,
+                    groupedSyncProcess = true,
+                )
+            }
+            refreshSyncNotification()
+        } else {
+            publishSyncStartingStatus(
+                headline = "Iniciando sincronismo…",
+                detail = "O sincronismo começa assim que a etapa atual soltar.",
+            )
+        }
         backgroundThumbPrefetchJob?.cancel()
     }
 
@@ -2564,16 +2577,23 @@ class SyncCoordinator(
     }
 
     private fun clearSyncStartingStatus(message: String) {
-        if (_state.value.isRunning ||
-            _state.value.prefetchingThumbnails ||
-            _state.value.thumbnailWorkActive ||
-            _state.value.indexingCaptureDate
+        val waitOnly = _state.value.syncStartPending && !_state.value.isRunning
+        if (!waitOnly &&
+            (
+                _state.value.isRunning ||
+                    _state.value.prefetchingThumbnails ||
+                    _state.value.thumbnailWorkActive ||
+                    _state.value.indexingCaptureDate
+                )
         ) {
             return
         }
+        groupedSyncProcess = false
         _state.update {
             it.copy(
                 syncStartPending = false,
+                groupedSyncProcess = false,
+                prefetchingThumbnails = false,
                 progressPhase = SyncProgressPhase.IDLE,
                 activityHeadline = "",
                 activityDetail = "",
@@ -2582,6 +2602,56 @@ class SyncCoordinator(
                 lastMessage = message,
             )
         }
+    }
+
+    /** Enquanto o sync espera a vez, a tela fica no passo e no progresso do trabalho atual. */
+    private fun longTaskWaitPublishesUi(): Boolean =
+        groupedSyncProcess && _state.value.syncStartPending && !_state.value.isRunning
+
+    private suspend fun publishCurrentLongTaskStatusForSyncWait() {
+        if (_state.value.isRunning || syncCancelRequested.get()) return
+        val indexedCount = syncMetadataDao.countAll()
+        val missingThumbnails = countIndexedMissingThumbnails()
+        if (missingThumbnails > 0 && !deviceLibraryPrepActive && indexedCount > 0) {
+            ensureThumbnailOverallProgress()
+        }
+        val state = _state.value
+        val status = syncLongTaskWaitStatus(
+            localIndexRunning = deviceLibraryPrepActive || indexedCount == 0,
+            indexedCount = indexedCount,
+            thumbnailWork = state.prefetchingThumbnails ||
+                state.thumbnailWorkActive ||
+                backgroundThumbPrefetchJob?.isActive == true ||
+                state.progressPhase == SyncProgressPhase.PREFETCH_THUMBNAILS,
+            missingThumbnails = missingThumbnails,
+            thumbnailDone = thumbnailOverallDone.get(),
+            thumbnailTotal = thumbnailOverallTotal,
+            indexingCaptureDate = state.indexingCaptureDate,
+            currentHeadline = state.activityHeadline,
+            currentDetail = state.activityDetail,
+            currentPhase = state.progressPhase,
+        )
+        groupedSyncProcess = true
+        _state.update {
+            it.copy(
+                syncStartPending = true,
+                groupedSyncProcess = true,
+                prefetchingThumbnails = status.phase == SyncProgressPhase.PREFETCH_THUMBNAILS ||
+                    it.prefetchingThumbnails,
+            )
+        }
+        if (status.phase == SyncProgressPhase.PREFETCH_THUMBNAILS) {
+            publishFullPendingThumbnailQueueToUi()
+        }
+        setSyncProgress(
+            phase = status.phase,
+            headline = status.headline,
+            detail = status.detail,
+            alsoUpdateLastMessage = true,
+            done = status.done,
+            total = status.total,
+        )
+        refreshSyncNotification()
     }
 
     /** Conta, pasta, rede, Wi‑Fi e bateria. Sem percentual: a tela só gira a barra. */
@@ -2671,12 +2741,20 @@ class SyncCoordinator(
                 clearAbandonedSyncStart()
                 return Result.success(SyncSummary(0, 0, 0))
             }
-            // Miniaturas ou data de captura ainda seguram o mutex. O sync começa quando soltar.
-            publishSyncStartingStatus(
-                headline = "Aguardando as miniaturas…",
-                detail = "O sincronismo começa assim que essa etapa soltar.",
-            )
-            longTaskMutex.lock()
+            // Outro trabalho longo ainda segura o mutex. O status mostra esse passo até soltar.
+            coroutineScope {
+                val statusJob = launch {
+                    while (isActive) {
+                        publishCurrentLongTaskStatusForSyncWait()
+                        delay(SYNC_WAIT_STATUS_REFRESH_MS)
+                    }
+                }
+                try {
+                    longTaskMutex.lock()
+                } finally {
+                    statusJob.cancel()
+                }
+            }
             if (syncEpoch.get() != epoch || syncCancelRequested.get()) {
                 longTaskMutex.unlock()
                 clearAbandonedSyncStart()
@@ -2709,6 +2787,7 @@ class SyncCoordinator(
                     isRunning = true,
                     syncStartPending = false,
                     groupedSyncProcess = true,
+                    prefetchingThumbnails = false,
                     runQueue = emptyList(),
                     activeItems = emptyList(),
                     lastMessage = syncingMessage(),
@@ -7761,6 +7840,9 @@ class SyncCoordinator(
         override suspend fun giveUpStubbornThumbnailsBatch(maxItems: Int): Int =
             this@SyncCoordinator.giveUpStubbornThumbnailsBatch(maxItems)
 
+        override fun longTaskWaitPublishesUi(): Boolean =
+            this@SyncCoordinator.longTaskWaitPublishesUi()
+
         override fun clearActiveSyncItems() = this@SyncCoordinator.clearActiveSyncItems()
 
         override suspend fun ensureAllLocalMediaPresentInIndex() =
@@ -7812,6 +7894,7 @@ class SyncCoordinator(
         const val THUMB_PREPARE_GALLERY_MAX_PER_PASS = 2_000
         const val BACKGROUND_THUMB_PREFETCH_INITIAL_DELAY_MS = 600L
         const val BACKGROUND_THUMB_PREFETCH_RETRY_DELAY_MS = 1_200L
+        const val SYNC_WAIT_STATUS_REFRESH_MS = 400L
         const val THUMB_MAX_FAILURE_ATTEMPTS = 5
         const val THUMB_MAX_FAILURE_ATTEMPTS_VIDEO = 5
         /** Por item na fila de miniaturas (fotos locais / JPEG rápido). */

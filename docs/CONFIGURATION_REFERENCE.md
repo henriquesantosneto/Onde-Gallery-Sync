@@ -4,12 +4,13 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.636**, `versionCode` **663**.
+Em `app/build.gradle.kts`: `versionName` **0.8.637**, `versionCode` **664**.
 
 ## SyncCoordinator
 
 | Constante | Valor | Descrição |
 |-----------|-------|-----------|
+| `SYNC_WAIT_STATUS_REFRESH_MS` | 400 | Enquanto o sync espera a vez, o status relê o passo e o progresso do trabalho atual |
 | `GALLERY_METADATA_DEBOUNCE_MS` | 450 | Debounce do Flow Room → UI, fora do sync. A releitura ocorre quando muda a quantidade, o estado da nuvem, a data de captura ou o GPS |
 | `INDEX_STATS_OPEN_DEFER_MS` | 8 000 | Estatísticas do índice esperam a abertura da galeria |
 | `GALLERY_METADATA_DEBOUNCE_DURING_SYNC_MS` | 4 000 | Debounce da grade nas etapas de nuvem do sync |

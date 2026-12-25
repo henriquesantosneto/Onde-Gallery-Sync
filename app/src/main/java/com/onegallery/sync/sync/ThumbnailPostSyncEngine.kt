@@ -36,6 +36,7 @@ internal interface ThumbnailPostSyncHost {
     suspend fun refreshThumbnailCacheStats(force: Boolean)
     suspend fun clearRunQueueAndActiveTransfers()
     suspend fun giveUpStubbornThumbnailsBatch(maxItems: Int): Int
+    fun longTaskWaitPublishesUi(): Boolean
 }
 
 internal class ThumbnailPostSyncEngine(
@@ -99,7 +100,8 @@ internal class ThumbnailPostSyncEngine(
         val pendingAtStart = host.countIndexedMissingThumbnails()
         if (pendingAtStart == 0) return
         host.warmLocalItemsForThumbnailPass()
-        if (!quietUi) {
+        val publishUi = !quietUi || host.longTaskWaitPublishesUi()
+        if (publishUi) {
             host.onBulkThumbnailPrefetchDepthChanged(+1)
             host.refreshThumbnailPrefetchUiFlag()
             if (host.shouldPublishSyncActivityUi()) {
@@ -158,7 +160,7 @@ internal class ThumbnailPostSyncEngine(
                     round++
                     continue
                 }
-                if (!quietUi && host.shouldPublishSyncActivityUi()) {
+                if (publishUi && host.shouldPublishSyncActivityUi()) {
                     host.ensureThumbnailOverallProgress()
                     host.setSyncProgress(
                         SyncProgressPhase.PREFETCH_THUMBNAILS,
@@ -172,7 +174,7 @@ internal class ThumbnailPostSyncEngine(
                     honorSyncCancel = honorUserSyncCancel,
                     parallelSlots = parallelSlots,
                     progressHeadline = progressHeadline,
-                    publishUi = !quietUi,
+                    publishUi = publishUi,
                 )
                 totalCached += batchCached
                 remainingEstimate = (remainingEstimate - batchCached).coerceAtLeast(0)
@@ -185,7 +187,7 @@ internal class ThumbnailPostSyncEngine(
                 }
             }
             val remaining = host.countIndexedMissingThumbnails()
-            if (!quietUi && host.shouldPublishSyncActivityUi() && (totalCached > 0 || remaining > 0 || stoppedByCap)) {
+            if (publishUi && host.shouldPublishSyncActivityUi() && (totalCached > 0 || remaining > 0 || stoppedByCap)) {
                 host.setSyncProgress(
                     SyncProgressPhase.PREFETCH_THUMBNAILS,
                     "Miniaturas",
@@ -201,7 +203,7 @@ internal class ThumbnailPostSyncEngine(
             forcePlaceholderForStubbornMissingThumbnails()
             host.refreshThumbnailCacheStats(force = true)
         } finally {
-            if (!quietUi) {
+            if (publishUi) {
                 host.onBulkThumbnailPrefetchDepthChanged(-1)
                 host.refreshThumbnailPrefetchUiFlag()
             }

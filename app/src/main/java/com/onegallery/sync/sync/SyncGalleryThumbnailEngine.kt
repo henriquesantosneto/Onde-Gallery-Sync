@@ -30,7 +30,8 @@ internal class SyncGalleryThumbnailEngine(
     suspend fun runPostSyncGalleryThumbnails(quietUi: Boolean = false) {
         host.ensureNotCancelled()
         host.ensureAllLocalMediaPresentInIndex()
-        if (!quietUi) host.ensureThumbnailOverallProgress()
+        val publishUi = !quietUi || host.longTaskWaitPublishesUi()
+        if (publishUi) host.ensureThumbnailOverallProgress()
         yield()
         val missing = ArrayList<com.onegallery.sync.data.local.db.SyncMetadataEntity>()
         syncMetadataDao.forEachPage { page ->
@@ -44,7 +45,7 @@ internal class SyncGalleryThumbnailEngine(
             !thumbnails.hasLocalThumbnailSource(it) && !it.oneDriveItemId.isNullOrBlank()
         }
         if (remoteRows.isNotEmpty() && host.isOnline() && host.isOneDriveGraphMode()) {
-            if (!quietUi) {
+            if (publishUi) {
                 host.setSyncProgress(
                     SyncProgressPhase.PREFETCH_THUMBNAILS,
                     "Miniaturas do ${host.cloudServiceName()}…",
@@ -56,12 +57,12 @@ internal class SyncGalleryThumbnailEngine(
                 host.runMissingThumbnailPrefetchUnified(
                     rows = remoteRows.take(REMOTE_PASS_CAP),
                     progressHeadline = "Miniaturas do ${host.cloudServiceName()}…",
-                    publishUi = !quietUi,
+                    publishUi = publishUi,
                     cloudSourcesOnly = true,
                 )
             }
-            if (quietUi) remotePass() else host.withThumbnailPrefetchUi { remotePass() }
-            if (!quietUi) {
+            if (!publishUi) remotePass() else host.withThumbnailPrefetchUi { remotePass() }
+            if (publishUi) {
                 host.clearActiveSyncItems()
                 host.trimThumbnailRunQueueUi()
             }
@@ -75,7 +76,7 @@ internal class SyncGalleryThumbnailEngine(
         if (coverPaths.isNotEmpty()) {
             val coverRows = coverPaths.mapNotNull { syncMetadataDao.getByCanonicalPath(it) }
             if (coverRows.isNotEmpty()) {
-                if (!quietUi) {
+                if (publishUi) {
                     host.setSyncProgress(
                         SyncProgressPhase.PREFETCH_THUMBNAILS,
                         "Capas dos álbuns…",
@@ -87,10 +88,10 @@ internal class SyncGalleryThumbnailEngine(
                     host.runMissingThumbnailPrefetchUnified(
                         rows = coverRows,
                         progressHeadline = "Capas dos álbuns…",
-                        publishUi = !quietUi,
+                        publishUi = publishUi,
                     )
                 }
-                if (quietUi) coverPass() else host.withThumbnailPrefetchUi { coverPass() }
+                if (!publishUi) coverPass() else host.withThumbnailPrefetchUi { coverPass() }
             }
         }
         host.ensureNotCancelled()
@@ -100,7 +101,7 @@ internal class SyncGalleryThumbnailEngine(
             thumbnails,
             host,
         ).materializeNonVisualThumbnails()
-        if (!quietUi) {
+        if (publishUi) {
             host.setSyncProgress(
                 SyncProgressPhase.PREFETCH_THUMBNAILS,
                 "Baixando miniaturas…",
