@@ -1295,10 +1295,11 @@ class SyncCoordinator(
     }
 
     fun isLongSyncActive(): Boolean =
-        _state.value.isRunning ||
-            longTaskMutex.isLocked ||
-            uiSyncHandoff.isActive() ||
-            syncPreferences.syncServiceRunActive
+        coreSyncHoldsProcess(
+            isRunning = _state.value.isRunning,
+            uiHandoffActive = uiSyncHandoff.isActive(),
+            serviceRunActive = syncPreferences.syncServiceRunActive,
+        )
 
     suspend fun awaitLongSyncIdle() {
         while (isLongSyncActive()) {
@@ -1314,6 +1315,16 @@ class SyncCoordinator(
     /** Status da notificação: o passo geral em curso e o percentual. */
     fun syncNotificationStatusText(): String {
         val state = _state.value
+        if (!state.isRunning &&
+            !state.groupedSyncProcess &&
+            !state.prefetchingThumbnails &&
+            !state.thumbnailWorkActive &&
+            !state.indexingCaptureDate &&
+            state.progressPhase == SyncProgressPhase.IDLE
+        ) {
+            return state.lastMessage.lineSequence().firstOrNull()?.trim().orEmpty()
+                .ifBlank { "Pronto para sincronizar." }
+        }
         return syncProgressStatusText(state.currentSyncOperationName(), state.syncProgressPercent)
     }
 
@@ -5963,7 +5974,6 @@ class SyncCoordinator(
         if (!longTaskMutex.tryLock()) {
             return ScheduledThumbnailContinuation(moreRemain = true, stalled = false, busy = true)
         }
-        setThumbnailWorkActive(true)
         try {
             if (!shouldPersistThumbnailContinuation()) {
                 return ScheduledThumbnailContinuation(moreRemain = false, stalled = false, busy = false)
@@ -5978,6 +5988,7 @@ class SyncCoordinator(
                     maxTotalPerRun = ThumbnailContinuationPolicy.CHUNK_SIZE,
                     completeAllPending = false,
                     parallelSlots = PARALLEL_THUMBNAILS,
+                    quietUi = true,
                 )
             } catch (cancelled: CancellationException) {
                 if (!shouldPersistThumbnailContinuation()) {

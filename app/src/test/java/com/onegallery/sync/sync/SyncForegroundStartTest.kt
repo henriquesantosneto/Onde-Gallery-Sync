@@ -79,6 +79,24 @@ class SyncForegroundStartTest {
     }
 
     @Test
+    fun finishedSyncDoesNotStayActiveJustBecauseThumbnailsHoldTheMutex() {
+        assertFalse(
+            coreSyncHoldsProcess(
+                isRunning = false,
+                uiHandoffActive = false,
+                serviceRunActive = false,
+            ),
+        )
+        assertTrue(
+            coreSyncHoldsProcess(
+                isRunning = true,
+                uiHandoffActive = false,
+                serviceRunActive = false,
+            ),
+        )
+    }
+
+    @Test
     fun notification_onlyWhileSyncOrItsWorker() {
         assertTrue(shouldHoldSyncNotification(syncRunning = true, syncWorkerSession = false))
         assertTrue(shouldHoldSyncNotification(syncRunning = false, syncWorkerSession = true))

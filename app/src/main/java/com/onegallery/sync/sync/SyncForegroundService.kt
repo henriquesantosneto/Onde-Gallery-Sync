@@ -356,6 +356,16 @@ class SyncForegroundService : Service() {
  * em segundo plano o [SyncForegroundService] promove dentro do onStartCommand.
  */
 /** A notificação acompanha o sync, o worker, o preview e a data de captura. */
+/**
+ * Miniaturas seguram o mutex depois do sync. Isso não mantém o processo nem a
+ * notificação em “Sincronizando” com a fila vazia.
+ */
+internal fun coreSyncHoldsProcess(
+    isRunning: Boolean,
+    uiHandoffActive: Boolean,
+    serviceRunActive: Boolean,
+): Boolean = isRunning || uiHandoffActive || serviceRunActive
+
 internal fun shouldHoldSyncNotification(
     syncRunning: Boolean,
     syncWorkerSession: Boolean,
