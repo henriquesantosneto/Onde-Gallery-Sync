@@ -12,7 +12,7 @@
     <string name="permission_media_location_rationale">A permissão “Localização das mídias” permite ler GPS das fotos para o mapa de locais.</string>
     <string name="permission_device_location_rationale">A localização do aparelho mostra onde você está no mapa em relação às fotos (como no botão de localização do Mapas).</string>
     <string name="map_my_location">Minha localização</string>
-    <string name="settings_cloud_folder_reindex_hint">Trocar a pasta na nuvem recria o índice e sincroniza de novo.</string>
+    <string name="settings_cloud_folder_reindex_hint">Trocar o modo, a pasta ou a nuvem derruba a sessão da galeria e recomeça índice, cache e listagem. As fotos do celular e os arquivos na nuvem ficam. A conta continua.</string>
     <string name="settings_battery_optimization_title">Bateria sem restrições</string>
     <string name="settings_battery_optimization_summary_exempt">Ativo — o sistema pode manter o app mais tempo em memória e sync em 2º plano.</string>
     <string name="settings_battery_optimization_summary_restricted">Recomendado para abrir Fotos/Álbuns rápido e sync estável. Toque em Permitir.</string>

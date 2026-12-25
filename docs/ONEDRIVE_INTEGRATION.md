@@ -83,7 +83,7 @@ flowchart TD
     B --> G[connectGraphSyncFolder + sync]
     C -->|Dropbox| D[DropboxSignInGate]
     D --> DB[DropboxCloudBrowserScreen]
-    C -->|Local| LO[interruptSyncForConfigurationChange + useLocalOnlyMode]
+    C -->|Local| LO[interrupt + clearSyncIndex + useLocalOnlyMode]
 ```
 
 Em Ajustes, **Reconfigurar nuvem** abre a mesma `CloudConnectionScreen`.

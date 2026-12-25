@@ -6,8 +6,8 @@ O motor central é `SyncCoordinator` (`app/src/main/java/com/onegallery/sync/syn
 
 | Método | Uso |
 |--------|-----|
-| `interruptSyncForConfigurationChange` | Para o sync em curso na hora. Zerar, trocar a pasta e mudar para galeria local chamam esta função antes do próximo passo |
-| `clearSyncIndex` | Limpa índice, miniaturas, sessão e a retomada da nuvem. **Zerar índice** e **trocar a pasta** chamam esta função |
+| `interruptSyncForConfigurationChange` | Para o sync em curso na hora. Zerar, trocar o modo, a pasta ou o provedor chamam esta função antes do próximo passo |
+| `clearSyncIndex` | Limpa índice, miniaturas, sessão da galeria, ponto de listagem e progresso. **Zerar índice** e qualquer troca de modo, pasta ou provedor chamam esta função. Não apaga foto do celular nem arquivo na nuvem. A conta da nuvem continua |
 | `resetSyncIndexForFreshStart` | Chama `clearSyncIndex`. A tela mostra **Zerando índice…** |
 | `indexLocalLibrary()` / `prepareDeviceLibraryBeforeCloudValidation` | A indexação do aparelho |
 | `runBidirectionalSync(userInitiated)` | Indexa o aparelho e depois a nuvem. Configurar a pasta e zerar o índice chamam este mesmo sync depois da limpeza |
@@ -39,7 +39,7 @@ flowchart TD
 
 ### 1. Indexação local (`INDEXING_LOCAL`)
 
-O sync começa pelo que já está no aparelho, antes da validação da nuvem. Se o sync parou depois dessa passagem e o índice ainda existe, a retomada conclui a etapa da nuvem e só então recomeça pelo aparelho. Zerar o índice e trocar a pasta usam a mesma `clearSyncIndex`. O sync que vem em seguida é o mesmo `runBidirectionalSync`, então a indexação local não tem outro caminho.
+O sync começa pelo que já está no aparelho, antes da validação da nuvem. Se o sync parou depois dessa passagem e o índice ainda existe, a retomada conclui a etapa da nuvem e só então recomeça pelo aparelho. Zerar o índice e qualquer troca de modo, pasta ou provedor usam a mesma `clearSyncIndex`. O sync que vem em seguida é o mesmo `runBidirectionalSync`, então a indexação local não tem outro caminho.
 
 - Se a pasta da nuvem mudou, o índice é recriado e em seguida a biblioteca local é indexada de novo.
 - `LocalMediaRepository` varre **imagens e vídeos** via MediaStore.

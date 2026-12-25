@@ -30,6 +30,6 @@ Conta → pasta de sync → delta ou cursor → envio paralelo → só miniatura
 - OneDrive Graph: delta e QuickXorHash. Envio simples até 4 MiB.
 - Dropbox: cursor de `files/list_folder` e `content_hash`. Envio simples até 8 MiB. A data entra no índice em segundos.
 
-Trocar de provedor ou de pasta recria o índice e força uma listagem completa. Arquivo que ficou só no aparelho volta para a fila de envio.
+Trocar de modo, provedor ou pasta derruba a sessão da galeria e recomeça índice, cache, ponto de listagem e progresso. A listagem seguinte é completa. Arquivo que ficou só no aparelho volta para a fila de envio. Fotos do celular e arquivos na nuvem ficam. A conta continua.
 
 A chave do Dropbox fica em `dropbox.properties`. Ver [DROPBOX_INTEGRATION.md](DROPBOX_INTEGRATION.md).

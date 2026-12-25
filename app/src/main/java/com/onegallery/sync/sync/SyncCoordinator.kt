@@ -214,13 +214,8 @@ class SyncCoordinator(
 ) {
     suspend fun connectOneDriveFolder(treeUri: Uri): Result<Unit> {
         interruptSyncForConfigurationChange()
-        val previousTree = saOneDriveRepository.persistedTreeUriString()
         return saOneDriveRepository.connectFolder(treeUri).onSuccess {
-            val currentTree = saOneDriveRepository.persistedTreeUriString()
-            if (currentTree != null && previousTree != currentTree) {
-                scheduleIndexRebuild()
-                applyPendingIndexRebuildIfNeeded()
-            }
+            restartAfterConfigurationChange()
             syncPreferences.syncMode = SyncMode.ONEDRIVE_FOLDER
             syncPreferences.hasCompletedSetup = true
         }
@@ -232,6 +227,7 @@ class SyncCoordinator(
      */
     suspend fun useLocalOnlyMode() {
         interruptSyncForConfigurationChange()
+        restartAfterConfigurationChange()
         syncPreferences.syncMode = SyncMode.LOCAL_ONLY
         syncPreferences.hasCompletedSetup = true
         syncPreferences.resumeCloudAfterLocalPrep = false
@@ -245,13 +241,10 @@ class SyncCoordinator(
 
     suspend fun connectGraphSyncFolder(itemId: String, driveRelativePath: String, label: String) {
         interruptSyncForConfigurationChange()
-        val switchingProvider = syncPreferences.syncMode != SyncMode.ONEDRIVE_GRAPH
-        if (switchingProvider || oneDriveRepository.isDifferentSyncRoot(itemId, driveRelativePath)) {
-            scheduleIndexRebuild()
-            applyPendingIndexRebuildIfNeeded()
-        }
+        restartAfterConfigurationChange()
         oneDriveRepository.setSyncRoot(itemId, driveRelativePath, label)
         useGraphMode()
+        syncPreferences.forceRemoteFullListingOnce = true
     }
 
     fun graphSyncRootLabel(): String? = oneDriveRepository.syncRootLabel()
@@ -260,17 +253,12 @@ class SyncCoordinator(
 
     suspend fun connectDropboxSyncFolder(path: String, label: String) {
         interruptSyncForConfigurationChange()
-        val switchingProvider = syncPreferences.syncMode != SyncMode.DROPBOX
-        val differentRoot = dropboxRepository.isDifferentSyncRoot(path)
+        restartAfterConfigurationChange()
         dropboxRepository.setSyncRoot(path, label)
         syncPreferences.syncMode = SyncMode.DROPBOX
         syncPreferences.cloudProvider = com.onegallery.sync.data.cloud.CloudProvider.DROPBOX
         syncPreferences.hasCompletedSetup = true
-        if (switchingProvider || differentRoot) {
-            syncPreferences.forceRemoteFullListingOnce = true
-            scheduleIndexRebuild()
-            applyPendingIndexRebuildIfNeeded()
-        }
+        syncPreferences.forceRemoteFullListingOnce = true
     }
 
     private fun usesDropbox(): Boolean = syncPreferences.syncMode == SyncMode.DROPBOX
@@ -318,7 +306,9 @@ class SyncCoordinator(
         return mediaLocationResolver.labelForCoordinates(latitude, longitude)
     }
 
-    fun useOneDriveLocalMirrorMode() {
+    suspend fun useOneDriveLocalMirrorMode() {
+        interruptSyncForConfigurationChange()
+        restartAfterConfigurationChange()
         syncPreferences.syncMode = SyncMode.ONEDRIVE_LOCAL_MIRROR
         syncPreferences.hasCompletedSetup = true
     }
@@ -344,7 +334,6 @@ class SyncCoordinator(
     private val activeLongTaskJob = AtomicReference<Job?>(null)
     private val managedSyncJobs = ConcurrentHashMap.newKeySet<Job>()
     private val userStopHooks = CopyOnWriteArrayList<() -> Unit>()
-    private val pendingIndexRebuild = AtomicBoolean(false)
     /** Cache da passagem atual de indexação (evita re-varrer MediaStore no backfill). */
     private var indexPassLocalItemsById: Map<Long, LocalMediaItem> = emptyMap()
     /**
@@ -1073,7 +1062,6 @@ class SyncCoordinator(
                         activeItems = emptyList(),
                     )
                     refreshSyncNotification()
-                    val rebuilt = applyPendingIndexRebuildIfNeeded()
                     val items = localMediaRepository.loadAllMedia()
                     indexPassLocalItemsById = items.associateBy { it.id }
                     val seenLocalIds = items.map { it.id }.toSet()
@@ -1119,9 +1107,9 @@ class SyncCoordinator(
                         activityDetail = "",
                         syncProgressPercent = null,
                         operationProgressPercent = null,
-                        lastMessage = buildSanitizeMessage(rebuilt, sanitized),
+                        lastMessage = buildSanitizeMessage(rebuilt = false, sanitized),
                     )
-                    sanitized.copy(fullRebuild = rebuilt || sanitized.fullRebuild)
+                    sanitized.copy(fullRebuild = sanitized.fullRebuild)
                 }.onFailure { error ->
                     indexPassLocalItemsById = emptyMap()
                     val cancelled = error is CancellationException || isComposeScopeCancellation(error)
@@ -6388,7 +6376,6 @@ class SyncCoordinator(
     private suspend fun prepareDeviceLibraryBeforeCloudValidation(): Boolean {
         deviceLibraryPrepActive = true
         try {
-            applyPendingIndexRebuildIfNeeded()
             setSyncProgress(
                 SyncProgressPhase.INDEXING_LOCAL,
                 "Indexando arquivos do aparelho…",
@@ -6881,38 +6868,44 @@ class SyncCoordinator(
         }
     }
 
-    private fun scheduleIndexRebuild() {
-        pendingIndexRebuild.set(true)
-    }
-
     /**
-     * A mesma limpeza do botão **Zerar índice** e da troca de pasta.
+     * A mesma limpeza do botão **Zerar índice** e da troca de modo ou de pasta.
      * O sync seguinte é [runBidirectionalSync]: aparelho primeiro, nuvem depois.
+     * A conta da nuvem continua: a reconfiguração reaproveita a sessão já salva.
      */
     private suspend fun clearSyncIndex(
         onProgress: suspend (detail: String, done: Int, total: Int) -> Unit = { _, _, _ -> },
     ) {
-        pendingIndexRebuild.set(false)
         rebuildSyncMetadataIndex(syncMetadataDao, mediaCacheRepository, onProgress)
         syncPreferences.resetIndexMaintenanceState()
         indexPassLocalItemsById = emptyMap()
         (appContext.applicationContext as? com.onegallery.sync.OneGalleryApplication)
             ?.clearGallerySessionAfterIndexReset()
-        if (syncPreferences.syncMode == SyncMode.ONEDRIVE_GRAPH) {
-            oneDriveRepository.resetRemoteListingState()
-        } else if (usesDropbox()) {
-            dropboxRepository.resetRemoteListingState()
-        }
+        oneDriveRepository.resetRemoteListingState()
+        dropboxRepository.resetRemoteListingState()
+        remoteListingSeenDao.clear()
         notifyGalleryDisplayRefresh()
     }
 
-    private suspend fun applyPendingIndexRebuildIfNeeded(): Boolean {
-        if (!pendingIndexRebuild.compareAndSet(true, false)) return false
+    /**
+     * Troca de modo, provedor ou pasta: derruba a sessão da galeria e do sync
+     * e recomeça índice, cache, listagem e progresso. Não apaga foto do celular
+     * nem arquivo na nuvem. A conta Microsoft ou Dropbox permanece.
+     */
+    private suspend fun restartAfterConfigurationChange() {
         clearSyncIndex()
         _state.value = _state.value.copy(
-            lastMessage = "Pasta na nuvem alterada — índice recriado. Reindexando…",
+            isRunning = false,
+            groupedSyncProcess = false,
+            progressPhase = SyncProgressPhase.IDLE,
+            activityHeadline = "",
+            activityDetail = "",
+            syncProgressPercent = null,
+            operationProgressPercent = null,
+            runQueue = emptyList(),
+            activeItems = emptyList(),
+            lastMessage = "Configuração alterada. Recomeçando do zero.",
         )
-        return true
     }
 
     private suspend fun runIndexSanitizePass(

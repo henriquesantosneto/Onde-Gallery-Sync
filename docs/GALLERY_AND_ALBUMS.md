@@ -18,7 +18,7 @@ Não há ViewModels separados por tela; Sync e Settings falam direto com `SyncCo
 Limites em `GalleryLargeLibrary.kt` (`REBUILD_DEFER_ROW_COUNT` ≈ 5 000):
 
 - **Abertura:** o spill da sessão hidrata em segundo plano, sem travar `Application.onCreate`. A galeria espera essa leitura curta só depois que o estado da grade já existe, e mostra a grade sem remontar o catálogo inteiro na mesma corrida. O rebuild completo vai para um job em segundo plano (~500 ms depois).
-- **Zerar índice:** apaga também a sessão em RAM e o spill. A grade antiga não volta com o caminho da miniatura e o arquivo já apagado. A sessão só é reaproveitada se o JPEG ainda estiver no disco.
+- **Zerar índice e troca de modo, pasta ou provedor:** apagam também a sessão em RAM e o spill. A grade antiga não volta com o caminho da miniatura e o arquivo já apagado. A sessão só é reaproveitada se o JPEG ainda estiver no disco.
 - **Miniatura nova:** a grade relê só os caminhos cujo JPEG acabou de ser gravado. Se a ordem das fotos não mudou, a célula atualiza sem cancelar o decode das outras.
 - **Filtro de miniaturas:** acima de ~3 000 itens, linhas que já têm `showInBrowseGrid` + JPEG conhecido não refazem stat em disco (`belongsOnBrowseGridWithoutDisk`).
 - **Refresh do epoch:** com a lista parada, a grade relê só os caminhos avisados pelo `GalleryThumbRevisionBus`. Item só na nuvem entra quando o JPEG chega, sem esperar o sync. Sem lista de caminhos, a releitura continua no catálogo inteiro.

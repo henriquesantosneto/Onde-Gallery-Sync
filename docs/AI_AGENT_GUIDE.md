@@ -64,8 +64,8 @@ Arquivo: `GalleryBrowseVisibility.kt`
 - Miniatura nova atualiza só o caminho gravado. Se a ordem da grade não mudou, não cancelar o decode das outras células.
 - O spill da sessão hidrata fora de `Application.onCreate`. A galeria espera `awaitGallerySpillHydrated()` antes de tratar o cache do processo como vazio. Essa espera só começa depois que `galleryBootstrap`, `loading` e `indexHydrated` já existem: `viewModelScope` na thread principal pode rodar o bloco ainda no construtor.
 - Zerar o índice chama `clearGallerySessionAfterIndexReset()`. Não restaurar spill nem sessão se o JPEG da amostra não estiver mais no disco.
-- Zerar o índice e trocar a pasta chamam `clearSyncIndex`. O sync seguinte é o mesmo `runBidirectionalSync`, que indexa o aparelho antes da nuvem. Não criar outro caminho de limpeza nem pular o aparelho com o índice vazio.
-- Zerar o índice, trocar a pasta e mudar para galeria local chamam `interruptSyncForConfigurationChange` antes do próximo passo. O sync da nuvem para na hora, sem a pausa do **Parar**.
+- Zerar o índice e qualquer troca de modo, pasta ou provedor chamam `clearSyncIndex`. Isso derruba a sessão da galeria e recomeça índice, cache, ponto de listagem e progresso. Não apaga foto do celular nem arquivo na nuvem. A conta Microsoft ou Dropbox continua, porque a reconfiguração reaproveita a sessão já salva. O sync seguinte é o mesmo `runBidirectionalSync`, que indexa o aparelho antes da nuvem. No modo só local, a indexação do aparelho recomeça com o índice vazio. Não criar outro caminho de limpeza nem pular o aparelho com o índice vazio.
+- Zerar o índice, trocar a pasta, trocar o provedor e mudar para galeria local chamam `interruptSyncForConfigurationChange` antes do próximo passo. O sync da nuvem para na hora, sem a pausa do **Parar**.
 
 Alterar visibilidade **sem** alterar esta função (ou o mapper) quebra o contrato documentado em `GALLERY_AND_ALBUMS.md`.
 
