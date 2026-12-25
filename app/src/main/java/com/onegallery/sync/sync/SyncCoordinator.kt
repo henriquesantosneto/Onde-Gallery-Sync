@@ -2829,7 +2829,6 @@ class SyncCoordinator(
                         pendingDownloadPlaceholders = syncMetadataDao.countPendingDownloadStates()
                     } else {
                     val allRows = syncMetadataDao.getAll()
-                    val existingByPath = allRows.associateBy { it.canonicalPath }
                     val rows = syncMetadataDao.getRowsWithLocalCopy()
                     setSyncProgress(
                         SyncProgressPhase.RECONCILING_LOCAL,
@@ -2986,14 +2985,29 @@ class SyncCoordinator(
                         },
                         alsoUpdateLastMessage = false,
                     )
+                    }
 
+                    val existingByPath = syncMetadataDao.getAll().associateBy { it.canonicalPath }
+                    val onDevicePaths = syncMetadataDao.getRowsWithLocalCopy()
+                        .map { it.canonicalPath }
+                        .toSet()
                     val cloudOnlyWork = remoteByPath.entries.filter { (path, remote) ->
+                        val existing = existingByPath[path]
                         shouldRegisterCloudOnlyItem(
                             path = path,
                             remote = remote,
-                            existing = existingByPath[path],
-                            onDevicePaths = knownPaths,
+                            existing = existing,
+                            onDevicePaths = onDevicePaths,
                             userDeletedPaths = userDeletedPaths,
+                        ) || cloudOnlyItemStillNeedsFinish(
+                            path = path,
+                            existing = existing,
+                            onDevicePaths = onDevicePaths,
+                            userDeletedPaths = userDeletedPaths,
+                            thumbnailMissing = mediaCacheRepository.thumbnailIfCached(
+                                path,
+                                remote.itemId,
+                            ) == null,
                         )
                     }
                     val cloudOnlyCandidates = cloudOnlyWork.size
@@ -3099,7 +3113,6 @@ class SyncCoordinator(
                     }
                     cloudOnly += cloudOnlyCounted.get()
                     if (cloudOnlyCandidates > 0) clearRunQueueOnly()
-                    }
 
                     val pendingCount = syncMetadataDao.countPendingOperations()
                     var freedLocal = 0
@@ -7051,28 +7064,40 @@ class SyncCoordinator(
         estimatedTotal: Int = 0,
         publishListingProgress: Boolean = false,
     ): Result<RemoteListingSnapshot> {
-        val onListed: ((Int) -> Unit)? = if (publishListingProgress) {
-            { listed ->
-                val total = maxOf(estimatedTotal, listed, 1)
-                setSyncProgress(
-                    SyncProgressPhase.LISTING_REMOTE,
-                    "Listando pasta no ${cloudServiceName()}…",
-                    "$listed arquivo(s) encontrados na nuvem.",
-                    alsoUpdateLastMessage = false,
-                    done = listed.coerceAtMost(total),
-                    total = total,
-                )
-            }
+        val localPaths = if (publishListingProgress) {
+            syncMetadataDao.getRowsWithLocalCopy().map { it.canonicalPath }.toHashSet()
         } else {
-            null
+            emptySet()
         }
+        val indexedDuringListing = HashMap<String, SyncMetadataEntity>()
+        val onListed: (suspend (Int, List<com.onegallery.sync.data.cloud.RemoteCloudFile>) -> Unit)? =
+            if (publishListingProgress) {
+                { listed, files ->
+                    val total = maxOf(estimatedTotal, listed, 1)
+                    setSyncProgress(
+                        SyncProgressPhase.LISTING_REMOTE,
+                        "Listando pasta no ${cloudServiceName()}…",
+                        "$listed arquivo(s) encontrados na nuvem.",
+                        alsoUpdateLastMessage = false,
+                        done = listed.coerceAtMost(total),
+                        total = total,
+                    )
+                    indexRemoteFilesFoundDuringListing(
+                        files.map { it.toRemoteDriveFile() },
+                        localPaths,
+                        indexedDuringListing,
+                    )
+                }
+            } else {
+                null
+            }
         return when (syncPreferences.syncMode) {
             SyncMode.ONEDRIVE_LOCAL_MIRROR -> localMirrorRepository.listMirrorFiles().map { files ->
-                onListed?.invoke(files.size)
+                onListed?.invoke(files.size, files.map { it.toRemoteCloudFile() })
                 RemoteListingSnapshot(files = files, incremental = false, changedCount = files.size)
             }
             SyncMode.ONEDRIVE_FOLDER -> saOneDriveRepository.listMirrorFiles().map { files ->
-                onListed?.invoke(files.size)
+                onListed?.invoke(files.size, files.map { it.toRemoteCloudFile() })
                 RemoteListingSnapshot(files = files, incremental = false, changedCount = files.size)
             }
             SyncMode.ONEDRIVE_GRAPH, SyncMode.DROPBOX -> {
@@ -7110,6 +7135,29 @@ class SyncCoordinator(
                 RemoteListingSnapshot(files = emptyList(), incremental = false, changedCount = 0),
             )
         }
+    }
+
+    /** Grava no índice o arquivo que a listagem acabou de encontrar. Miniatura, data e GPS ficam para o passo seguinte. */
+    private suspend fun indexRemoteFilesFoundDuringListing(
+        files: List<RemoteDriveFile>,
+        localPaths: Set<String>,
+        indexed: MutableMap<String, SyncMetadataEntity>,
+    ) {
+        if (files.isEmpty()) return
+        val rows = ArrayList<SyncMetadataEntity>(files.size)
+        for (remote in files) {
+            val path = remote.canonicalPath
+            if (path in localPaths || path in userDeletedPaths) continue
+            val existing = indexed[path] ?: syncMetadataDao.getByCanonicalPath(path)
+            if (existing?.localMediaId != null) continue
+            val existingByPath = if (existing == null) emptyMap() else mapOf(path to existing)
+            val row = registerOneCloudOnlyItem(path, remote, existingByPath).row ?: continue
+            rows.add(row)
+            indexed[path] = row
+        }
+        if (rows.isEmpty()) return
+        rows.chunked(ROOM_UPSERT_CHUNK).forEach { chunk -> upsertMetadataRows(chunk) }
+        scheduleGalleryDisplayRefreshCoalesced()
     }
 
     private suspend fun uploadLocalFile(

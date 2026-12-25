@@ -28,6 +28,24 @@ internal fun shouldRegisterCloudOnlyItem(
     return remoteCloudIdentityChanged(existing, remote)
 }
 
+/**
+ * A listagem já gravou o arquivo no índice. O passo seguinte ainda fecha
+ * data, GPS e miniatura quando isso não terminou.
+ */
+internal fun cloudOnlyItemStillNeedsFinish(
+    path: String,
+    existing: SyncMetadataEntity?,
+    onDevicePaths: Set<String>,
+    userDeletedPaths: Set<String>,
+    thumbnailMissing: Boolean,
+): Boolean {
+    if (existing == null) return false
+    if (path in onDevicePaths || path in userDeletedPaths) return false
+    if (existing.localMediaId != null) return false
+    if (existing.cloudState != CloudSyncState.CLOUD_ONLY) return false
+    return thumbnailMissing || !existing.localCaptureTimeProbed || !existing.localGpsProbed
+}
+
 internal fun remoteCloudIdentityChanged(
     existing: SyncMetadataEntity,
     remote: RemoteDriveFile,

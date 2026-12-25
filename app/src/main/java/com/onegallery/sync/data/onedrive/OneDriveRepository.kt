@@ -251,7 +251,7 @@ class OneDriveRepository(
     suspend fun listMirrorFiles(
         indexBaseline: List<RemoteDriveFile> = emptyList(),
         forceRecursiveComplement: Boolean = false,
-        onListed: ((Int) -> Unit)? = null,
+        onListed: (suspend (listedCount: Int, files: List<RemoteDriveFile>) -> Unit)? = null,
     ): Result<RemoteDriveListing> {
         return runWithToken { token ->
             listMirrorFilesWithDelta(token, indexBaseline, forceRecursiveComplement, onListed)
@@ -262,7 +262,7 @@ class OneDriveRepository(
         token: String,
         indexBaseline: List<RemoteDriveFile>,
         forceRecursiveComplement: Boolean,
-        onListed: ((Int) -> Unit)? = null,
+        onListed: (suspend (listedCount: Int, files: List<RemoteDriveFile>) -> Unit)? = null,
     ): RemoteDriveListing {
         val rootId = configuredSyncRootItemId()
         val savedDelta = graphFolderPreferences.driveDeltaLink
@@ -320,7 +320,7 @@ class OneDriveRepository(
         token: String,
         rootId: String,
         knownByItemId: MutableMap<String, String>,
-        onListed: ((Int) -> Unit)? = null,
+        onListed: (suspend (listedCount: Int, files: List<RemoteDriveFile>) -> Unit)? = null,
     ): RemoteDriveListing {
         val delta = collectDriveDeltaPages(
             token = token,
@@ -427,7 +427,7 @@ class OneDriveRepository(
         start: String,
         initialFromItemId: Boolean = false,
         knownByItemId: MutableMap<String, String> = mutableMapOf(),
-        onListed: ((Int) -> Unit)? = null,
+        onListed: (suspend (listedCount: Int, files: List<RemoteDriveFile>) -> Unit)? = null,
     ): DriveDeltaAccum {
         val auth = "Bearer $token"
         val acc = DriveDeltaAccum(mutableListOf(), mutableSetOf(), null)
@@ -466,7 +466,7 @@ class OneDriveRepository(
                 pendingFiles.add(item)
             }
             nextLink = page.nextLink
-            onListed?.invoke(pendingFiles.size)
+            onListed?.invoke(pendingFiles.size, emptyList())
             if (page.deltaLink != null) {
                 acc.deltaLink = page.deltaLink
             }
@@ -485,6 +485,7 @@ class OneDriveRepository(
             acc.changedFiles.add(remote)
             knownByItemId[remote.itemId] = canonical
         }
+        onListed?.invoke(acc.changedFiles.size, acc.changedFiles.toList())
         if (acc.deltaLink.isNullOrBlank()) {
             error("Graph delta terminou sem @odata.deltaLink")
         }
@@ -1123,9 +1124,10 @@ class OneDriveRepository(
         token: String,
         rootFolderId: String,
         knownByItemId: MutableMap<String, String> = mutableMapOf(),
-        onListed: ((Int) -> Unit)? = null,
+        onListed: (suspend (listedCount: Int, files: List<RemoteDriveFile>) -> Unit)? = null,
     ): List<RemoteDriveFile> {
         val files = mutableListOf<RemoteDriveFile>()
+        var emitted = 0
         val folders = ArrayDeque<Pair<String, String>>()
         folders.add(rootFolderId to "")
         knownByItemId[rootFolderId] = ""
@@ -1157,11 +1159,15 @@ class OneDriveRepository(
                                 canonical,
                             ),
                         )
-                        if (files.size % 32 == 0) onListed?.invoke(files.size)
+                        if (files.size % 32 == 0) {
+                            onListed?.invoke(files.size, files.subList(emitted, files.size).toList())
+                            emitted = files.size
+                        }
                     }
                 }
                 nextLink = page.nextLink
-                onListed?.invoke(files.size)
+                onListed?.invoke(files.size, files.subList(emitted, files.size).toList())
+                emitted = files.size
             } while (nextLink != null)
         }
         return files

@@ -19,7 +19,7 @@ class DropboxCloudBackendStub : CloudSyncBackend {
     override suspend fun listRemoteFiles(
         indexBaseline: List<RemoteCloudFile>,
         forceRecursiveComplement: Boolean,
-        onListed: ((Int) -> Unit)?,
+        onListed: (suspend (listedCount: Int, files: List<RemoteCloudFile>) -> Unit)?,
     ): Result<CloudRemoteListing> = notReady()
 
     override suspend fun uploadLocalFile(

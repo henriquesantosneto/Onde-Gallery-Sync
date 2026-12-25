@@ -77,7 +77,7 @@ class DropboxRepository(
     suspend fun listRemoteFiles(
         indexBaseline: List<RemoteDriveFile>,
         forceFullListing: Boolean,
-        onListed: ((Int) -> Unit)? = null,
+        onListed: (suspend (listedCount: Int, files: List<RemoteDriveFile>) -> Unit)? = null,
     ): Result<RemoteDriveListing> = withContext(Dispatchers.IO) {
         try {
             val root = folders.syncRootPath ?: error("Escolha a pasta do Dropbox.")
@@ -329,9 +329,10 @@ class DropboxRepository(
 
     private suspend fun fullListing(
         root: String,
-        onListed: ((Int) -> Unit)? = null,
+        onListed: (suspend (listedCount: Int, files: List<RemoteDriveFile>) -> Unit)? = null,
     ): RemoteDriveListing {
         val files = mutableListOf<RemoteDriveFile>()
+        var emitted = 0
         var cursor: String? = null
         var hasMore = true
         var first = true
@@ -351,7 +352,8 @@ class DropboxRepository(
             }
             first = false
             changes += collectFiles(json, root, files)
-            onListed?.invoke(files.size)
+            onListed?.invoke(files.size, files.subList(emitted, files.size).toList())
+            emitted = files.size
             cursor = json.optString("cursor")
             hasMore = json.optBoolean("has_more")
         }
@@ -367,7 +369,7 @@ class DropboxRepository(
         cursor: String,
         root: String,
         baseline: List<RemoteDriveFile>,
-        onListed: ((Int) -> Unit)? = null,
+        onListed: (suspend (listedCount: Int, files: List<RemoteDriveFile>) -> Unit)? = null,
     ): RemoteDriveListing? {
         val byPath = baseline.associateBy { it.canonicalPath }.toMutableMap()
         var next = cursor
@@ -381,6 +383,7 @@ class DropboxRepository(
                     JSONObject().put("cursor", next),
                 )
                 val entries = json.optJSONArray("entries") ?: JSONArray()
+                val pageFiles = ArrayList<RemoteDriveFile>()
                 for (index in 0 until entries.length()) {
                     val entry = entries.getJSONObject(index)
                     changes++
@@ -390,12 +393,15 @@ class DropboxRepository(
                             byPath.keys.filter { it == relative || it.startsWith("$relative/") }
                                 .forEach { byPath.remove(it) }
                         }
-                        "file" -> fileFromMetadata(entry, root)?.let { byPath[it.canonicalPath] = it }
+                        "file" -> fileFromMetadata(entry, root)?.let {
+                            byPath[it.canonicalPath] = it
+                            pageFiles.add(it)
+                        }
                     }
                 }
                 next = json.optString("cursor")
                 hasMore = json.optBoolean("has_more")
-                onListed?.invoke(byPath.size)
+                onListed?.invoke(byPath.size, pageFiles)
             }
         } catch (failure: DropboxApiException) {
             if (failure.resetCursor) {

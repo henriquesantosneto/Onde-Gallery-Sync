@@ -17,10 +17,33 @@ class DropboxCloudBackend(
     override suspend fun listRemoteFiles(
         indexBaseline: List<RemoteCloudFile>,
         forceRecursiveComplement: Boolean,
-        onListed: ((Int) -> Unit)?,
+        onListed: (suspend (listedCount: Int, files: List<RemoteCloudFile>) -> Unit)?,
     ): Result<CloudRemoteListing> {
         val baseline = indexBaseline.map { it.toRemoteDriveFile() }
-        return dropboxRepository.listRemoteFiles(baseline, forceRecursiveComplement, onListed).map { listing ->
+        val driveListed: (suspend (Int, List<com.onegallery.sync.data.onedrive.RemoteDriveFile>) -> Unit)? =
+            onListed?.let { callback ->
+                { count, files ->
+                    callback(
+                        count,
+                        files.map { file ->
+                            RemoteCloudFile(
+                                remoteItemId = file.itemId,
+                                name = file.name,
+                                canonicalPath = file.canonicalPath,
+                                modifiedAtEpoch = file.modifiedAtEpoch,
+                                sizeBytes = file.sizeBytes,
+                                contentHash = file.quickXorHash,
+                                hashKind = if (file.quickXorHash != null) {
+                                    RemoteContentHashKind.CONTENT_HASH
+                                } else {
+                                    RemoteContentHashKind.UNKNOWN
+                                },
+                            )
+                        },
+                    )
+                }
+            }
+        return dropboxRepository.listRemoteFiles(baseline, forceRecursiveComplement, driveListed).map { listing ->
             CloudRemoteListing(
                 files = listing.files.map { file ->
                     RemoteCloudFile(

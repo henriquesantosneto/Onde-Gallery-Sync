@@ -59,6 +59,36 @@ class CloudOnlyRegistrationPolicyTest {
     }
 
     @Test
+    fun listedCloudFileStillNeedsThumbnailDateAndGps() {
+        val remote = remote()
+        val listed = row(remote).copy(
+            localCaptureTimeProbed = false,
+            localGpsProbed = false,
+        )
+        assertTrue(
+            cloudOnlyItemStillNeedsFinish(
+                path = remote.canonicalPath,
+                existing = listed,
+                onDevicePaths = emptySet(),
+                userDeletedPaths = emptySet(),
+                thumbnailMissing = true,
+            ),
+        )
+        assertFalse(
+            cloudOnlyItemStillNeedsFinish(
+                path = remote.canonicalPath,
+                existing = listed.copy(
+                    localCaptureTimeProbed = true,
+                    localGpsProbed = true,
+                ),
+                onDevicePaths = emptySet(),
+                userDeletedPaths = emptySet(),
+                thumbnailMissing = false,
+            ),
+        )
+    }
+
+    @Test
     fun fileOnTheDeviceOrDeleted_isSkipped() {
         val remote = remote()
         assertFalse(

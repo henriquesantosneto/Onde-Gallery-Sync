@@ -68,6 +68,8 @@ Depende de `SyncPreferences.syncMode` (ver [ONEDRIVE_INTEGRATION.md](ONEDRIVE_IN
 
 Resultado: snapshot de arquivos remotos com id, hash, tamanho e data de modificação em segundos. No Dropbox o hash é o `content_hash`.
 
+Enquanto a pasta é listada, cada arquivo encontrado entra no índice na hora, no OneDrive e no Dropbox. Arquivo que já está no aparelho fica para a comparação. A listagem não marca exclusão: isso espera a lista terminar. Data de captura, GPS e miniatura continuam no passo **Indexando arquivos da nuvem…**.
+
 ### 4. Reconciliação (`RECONCILING_LOCAL`)
 
 A fila da tela Sync, nesta fase, lista cada cópia local ainda por comparar. O item em andamento aparece no topo; quando a comparação dele termina, ele sai e os seguintes sobem. Quem ainda precisa de envio volta à fila só na etapa de upload.
@@ -86,9 +88,9 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 ### 5. Registro só na nuvem (`REGISTERING_CLOUD_ONLY`)
 
 - O passo se chama **Indexando arquivos da nuvem…**. O status e a notificação mostram esse passo geral.
-- Arquivos presentes no drive sem par local → `CloudSyncState.CLOUD_ONLY`.
+- Arquivos presentes no drive sem par local → `CloudSyncState.CLOUD_ONLY`. A listagem já gravou esses arquivos no índice.
 - Este passo vem depois do aparelho: índice local, data, GPS e miniaturas locais terminam antes da validação e da listagem da nuvem.
-- Cada item da nuvem é fechado por vez: registro, data de captura, GPS e miniatura. Só então ele sai da fila e o seguinte sobe. Não baixa o original automaticamente. O que ainda faltar segue no pós-sync.
+- Cada item da nuvem é fechado por vez: data de captura, GPS e miniatura. O registro no índice já aconteceu durante a listagem. Só então o item sai da fila e o seguinte sobe. Não baixa o original automaticamente. O que ainda faltar segue no pós-sync. Esse fechamento também roda quando a comparação item a item foi pulada e ainda falta miniatura, data ou GPS.
 
 ### 6. Sanitização (`SANITIZING_INDEX`)
 
