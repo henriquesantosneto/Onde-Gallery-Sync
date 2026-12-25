@@ -53,6 +53,24 @@ class GalleryLibrarySessionDeferTest {
     }
 
     @Test
+    fun previewSmallerThanSavedCatalogKeepsCloudRowsOnScreen() {
+        assertTrue(
+            GalleryLibrarySession.shouldKeepSessionUntilFullIndex(
+                metadataSize = 1_500,
+                sessionRowCount = 40_000,
+                sessionCatalogSize = 8_000,
+            ),
+        )
+        assertFalse(
+            GalleryLibrarySession.shouldKeepSessionUntilFullIndex(
+                metadataSize = 40_000,
+                sessionRowCount = 40_000,
+                sessionCatalogSize = 8_000,
+            ),
+        )
+    }
+
+    @Test
     fun smallLibrariesStillRebuildSynchronouslyWhenIncomplete() {
         val metadata = List(100) { index -> stubRow("p/$index.jpg") }
         val visible = listOf(stubDisplayItem("p/1.jpg"))

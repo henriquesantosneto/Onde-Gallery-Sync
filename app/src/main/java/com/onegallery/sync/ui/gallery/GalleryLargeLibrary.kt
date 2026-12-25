@@ -15,7 +15,4 @@ object GalleryLargeLibrary {
     const val METADATA_PREVIEW_ROW_COUNT = 4_000
 
     const val METADATA_PREVIEW_LIMIT = 1_500
-
-    /** Folga para pintar a prévia antes de inscrever o observer que lê o índice inteiro. */
-    const val FULL_INDEX_SUBSCRIBE_DEFER_MS = 8_000L
 }

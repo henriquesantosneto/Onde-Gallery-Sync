@@ -116,4 +116,17 @@ object GalleryLibrarySession {
         if (shouldSkipFullRebuild(metadata, resolved)) return true
         return resolved.bundle.visibleItems.isNotEmpty()
     }
+
+    /**
+     * A prévia recente é menor que o índice já mostrado.
+     * Remontar agora esconderia as mídias da nuvem até o SELECT completo.
+     */
+    fun shouldKeepSessionUntilFullIndex(
+        metadataSize: Int,
+        sessionRowCount: Int,
+        sessionCatalogSize: Int,
+    ): Boolean {
+        if (sessionCatalogSize <= 0 || sessionRowCount <= 0) return false
+        return metadataSize < sessionRowCount
+    }
 }

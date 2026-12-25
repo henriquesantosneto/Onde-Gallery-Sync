@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.609**, `versionCode` **636**.
+Em `app/build.gradle.kts`: `versionName` **0.8.610**, `versionCode` **637**.
 
 ## SyncCoordinator
 
@@ -21,8 +21,7 @@ Em `app/build.gradle.kts`: `versionName` **0.8.609**, `versionCode` **636**.
 | `GalleryLargeLibrary.FAST_VISIBLE_FILTER_ROW_COUNT` | 3 000 | Filtro de grade usa flags do índice sem stat em disco |
 | `GalleryLargeLibrary.WARM_LOCAL_INDEX_DEFER_MS` | 12 000 | Atraso antes de varrer MediaStore com Room vazio |
 | `GalleryLargeLibrary.METADATA_PREVIEW_ROW_COUNT` | 4 000 | Usar SELECT LIMIT antes do índice completo |
-| `GalleryLargeLibrary.METADATA_PREVIEW_LIMIT` | 1 500 | Linhas recentes na prévia da galeria |
-| `GalleryLargeLibrary.FULL_INDEX_SUBSCRIBE_DEFER_MS` | 8 000 | Atraso antes do observer do índice inteiro |
+| `GalleryLargeLibrary.METADATA_PREVIEW_LIMIT` | 1 500 | Linhas recentes na prévia da galeria. O índice inteiro segue em páginas, sem espera |
 | `GALLERY_OPEN_THUMB_BATCH` | 32 | Itens por leva de miniatura com a galeria aberta |
 | `GALLERY_OPEN_THUMB_MAX_PER_PASS` | 64 | Máximo por passagem silenciosa com a galeria aberta |
 | `GALLERY_OPEN_THUMB_PARALLEL` | 2 | Miniaturas em paralelo com a galeria aberta e a lista parada |

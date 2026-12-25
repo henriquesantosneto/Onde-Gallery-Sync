@@ -32,7 +32,7 @@ No sync bidirecional, cada arquivo do aparelho é fechado de uma vez, no passo *
 | Máx. itens só na nuvem nessa leva | 400 |
 | Continuação em segundo plano | levas de 800, algumas passagens |
 
-Os envios e o índice encerram `isRunning` e o status de sync volta ao **IDLE**; o prefetch segue em levas curtas e silenciosas, inclusive com a tela Sync aberta. **`isSyncBusy` fica livre** e **Sincronizar agora** pode iniciar. Na **rolagem**, o prefetch espera. Com a **galeria aberta e a lista parada**, as miniaturas que faltam — inclusive as só na nuvem — seguem em levas curtas (`GALLERY_OPEN_THUMB_*`). Cada leva avisa a grade para o item entrar assim que o JPEG existe. O toque em **Sincronizar agora** interrompe essa continuação e o sync começa em seguida.
+Os envios e o índice encerram `isRunning` e o status de sync volta ao **IDLE**; o prefetch segue em levas curtas e silenciosas, inclusive com a tela Sync aberta. **`isSyncBusy` fica livre** e **Sincronizar agora** pode iniciar. Na **rolagem**, o prefetch espera. Com a **galeria aberta e a lista parada**, as miniaturas que faltam — inclusive as só na nuvem — começam na primeira leva (`GALLERY_OPEN_THUMB_*`), sem esperar a varredura de capas. Cada leva avisa a grade para o item entrar assim que o JPEG existe. O toque em **Sincronizar agora** interrompe essa continuação e o sync começa em seguida.
 
 O app continua até não faltar miniatura. A notificação e o status mostram o total que faltava no início, e a contagem segue somando até o fim. Gerar arquivo novo na rolagem continua uma por vez; com a lista parada segue o paralelismo dos Ajustes. A grade lê a miniatura já salva durante a rolagem. Só entra na grade o item cuja miniatura já está gravada.
 

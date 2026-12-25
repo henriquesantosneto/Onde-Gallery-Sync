@@ -506,6 +506,14 @@ class GalleryViewModel(
                     galleryBootstrap.value = snapshot
                     loading.value = false
                     reportGalleryUsableForAutoSyncIfReady(hydrated = true)
+                    if (GalleryLibrarySession.shouldKeepSessionUntilFullIndex(
+                            metadataSize = metadata.size,
+                            sessionRowCount = resolved.bundle.fingerprint.rowCount,
+                            sessionCatalogSize = resolved.bundle.catalogItems.size,
+                        )
+                    ) {
+                        return@flow
+                    }
                     val deferRebuild = GalleryLibrarySession.shouldDeferSynchronizedFullRebuild(
                         metadata,
                         resolved,
@@ -527,6 +535,14 @@ class GalleryViewModel(
                     galleryBootstrap.value = snapshot
                     loading.value = false
                     reportGalleryUsableForAutoSyncIfReady(hydrated = true)
+                    if (GalleryLibrarySession.shouldKeepSessionUntilFullIndex(
+                            metadataSize = metadata.size,
+                            sessionRowCount = resolved.bundle.fingerprint.rowCount,
+                            sessionCatalogSize = resolved.bundle.catalogItems.size,
+                        )
+                    ) {
+                        return@flow
+                    }
                     if (GalleryLibrarySession.shouldDeferSynchronizedFullRebuild(metadata, resolved)) {
                         scheduleBackgroundFullCatalogRebuildIfNeeded(inputs)
                         return@flow
@@ -756,7 +772,7 @@ class GalleryViewModel(
         ) {
             return
         }
-        if (backgroundFullCatalogRebuildJob?.isActive == true) return
+        backgroundFullCatalogRebuildJob?.cancel()
         backgroundFullCatalogRebuildJob = viewModelScope.launch(Dispatchers.IO) {
             delay(500)
             runCatching {

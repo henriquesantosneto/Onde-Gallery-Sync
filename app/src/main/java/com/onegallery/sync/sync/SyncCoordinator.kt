@@ -1406,13 +1406,14 @@ class SyncCoordinator(
     }
 
     val galleryMetadata: Flow<List<SyncMetadataEntity>> = channelFlow {
-        send(emptyList())
         val rowCount = withContext(Dispatchers.IO) {
             runCatching { syncMetadataDao.countAll() }.getOrDefault(0)
         }
         val previewThreshold = com.onegallery.sync.ui.gallery.GalleryLargeLibrary.METADATA_PREVIEW_ROW_COUNT
         var lastGood = emptyList<SyncMetadataEntity>()
-        if (rowCount >= previewThreshold) {
+        if (rowCount <= 0) {
+            send(emptyList())
+        } else if (rowCount >= previewThreshold) {
             val preview = withContext(Dispatchers.IO) {
                 runCatching {
                     syncMetadataDao.getGalleryPreviewRows(
@@ -1423,9 +1424,24 @@ class SyncCoordinator(
             if (preview.isNotEmpty()) {
                 lastGood = preview
                 send(preview)
-                delay(com.onegallery.sync.ui.gallery.GalleryLargeLibrary.FULL_INDEX_SUBSCRIBE_DEFER_MS)
             }
         }
+        suspend fun emitFullIndex() {
+            val full = withContext(Dispatchers.IO) {
+                try {
+                    syncMetadataDao.loadAllPaged()
+                } catch (_: OutOfMemoryError) {
+                    null
+                }
+            }
+            if (full != null) {
+                lastGood = full
+                send(full)
+            } else if (lastGood.isNotEmpty()) {
+                send(lastGood)
+            }
+        }
+        if (rowCount > 0) emitFullIndex()
         syncMetadataDao.observeMetadataCount()
             .debounce {
                 when {
@@ -1438,21 +1454,7 @@ class SyncCoordinator(
                     else -> GALLERY_METADATA_DEBOUNCE_MS
                 }
             }
-            .collect {
-                val full = withContext(Dispatchers.IO) {
-                    try {
-                        syncMetadataDao.loadAllPaged()
-                    } catch (_: OutOfMemoryError) {
-                        null
-                    }
-                }
-                if (full != null) {
-                    lastGood = full
-                    send(full)
-                } else if (lastGood.isNotEmpty()) {
-                    send(lastGood)
-                }
-            }
+            .collect { emitFullIndex() }
     }.flowOn(Dispatchers.IO)
     private val indexStatsSqlQuery =
         androidx.sqlite.db.SimpleSQLiteQuery(GalleryMapper.buildSyncIndexStatsSql())
@@ -1553,11 +1555,7 @@ class SyncCoordinator(
     fun kickThumbnailPrefetchIfIdle() {
         if (_state.value.isRunning || _state.value.syncStartPending) return
         if (backgroundThumbPrefetchJob?.isActive == true) return
-        val scope = backgroundScope ?: return
-        scope.launch(Dispatchers.IO) {
-            if (countIndexedMissingThumbnails() == 0) return@launch
-            scheduleBackgroundThumbnailPrefetchIfNeeded()
-        }
+        scheduleBackgroundThumbnailPrefetchIfNeeded()
     }
 
     private fun galleryPreferences(): GalleryPreferences = GalleryPreferences(appContext)
@@ -6065,10 +6063,14 @@ class SyncCoordinator(
                 try {
                     if (!galleryPassDone) {
                         galleryPassDone = true
-                        runCatching {
-                            syncThumbnailOrchestrator.runPostSyncThumbnailWork(quietUi = true)
-                        }.onFailure { error ->
-                            if (error is CancellationException) throw error
+                        // Com a galeria aberta, a primeira leva já busca miniatura.
+                        // A varredura completa de capas espera a grade aparecer.
+                        if (!galleryOpen) {
+                            runCatching {
+                                syncThumbnailOrchestrator.runPostSyncThumbnailWork(quietUi = true)
+                            }.onFailure { error ->
+                                if (error is CancellationException) throw error
+                            }
                         }
                     }
                     val before = countIndexedMissingThumbnails()
