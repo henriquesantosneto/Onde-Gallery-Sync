@@ -1,6 +1,7 @@
 package com.onegallery.sync.sync
 
 import com.onegallery.sync.data.local.db.SyncMetadataDao
+import com.onegallery.sync.data.local.db.loadAllPaged
 import com.onegallery.sync.data.local.db.SyncMetadataEntity
 import com.onegallery.sync.ui.gallery.AlbumCoverThumbnailPlanner
 import com.onegallery.sync.ui.gallery.GalleryMapper
@@ -60,7 +61,7 @@ internal class ThumbnailSyncPipeline(
             )
         }
         yield()
-        val rows = syncMetadataDao.getAll()
+        val rows = syncMetadataDao.loadAllPaged()
             .asSequence()
             .filter { row ->
                 thumbnails.canBuildThumbnail(row) &&
@@ -127,7 +128,7 @@ internal class ThumbnailSyncPipeline(
             alsoUpdateLastMessage = false,
         )
         yield()
-        val rows = syncMetadataDao.getAll()
+        val rows = syncMetadataDao.loadAllPaged()
             .asSequence()
             .filter { row ->
                 !row.oneDriveItemId.isNullOrBlank() &&
@@ -180,7 +181,7 @@ internal class ThumbnailSyncPipeline(
             alsoUpdateLastMessage = false,
         )
         yield()
-        val rows = syncMetadataDao.getAll()
+        val rows = syncMetadataDao.loadAllPaged()
             .asSequence()
             .filter { row ->
                 thumbnails.canBuildThumbnail(row) &&
@@ -230,7 +231,7 @@ internal class ThumbnailSyncPipeline(
         host.ensureNotCancelled()
         host.ensureThumbnailOverallProgress()
         val paths = AlbumCoverThumbnailPlanner.coverPathsNeedingThumbnail(
-            syncMetadataDao.getAll(),
+            syncMetadataDao.loadAllPaged(),
             mediaCacheRepository,
         )
         if (paths.isEmpty()) return
@@ -256,7 +257,7 @@ internal class ThumbnailSyncPipeline(
     }
 
     suspend fun materializeNonVisualThumbnails() {
-        val rows = syncMetadataDao.getAll().filter { row ->
+        val rows = syncMetadataDao.loadAllPaged().filter { row ->
             mediaCacheRepository.thumbnailIfCached(row.canonicalPath, row.oneDriveItemId) == null &&
                 !GalleryMapper.supportsGeneratedThumbnail(row.displayName) &&
                 (
@@ -274,7 +275,7 @@ internal class ThumbnailSyncPipeline(
         maxItems: Int,
         onPlaceholderSaved: (SyncMetadataEntity) -> Unit,
     ): Int {
-        val stubborn = syncMetadataDao.getAll()
+        val stubborn = syncMetadataDao.loadAllPaged()
             .asSequence()
             .filter { row -> thumbnails.readyToClassifyImpossible(row) }
             .sortedWith(missingThumbnailPrefetchComparator)

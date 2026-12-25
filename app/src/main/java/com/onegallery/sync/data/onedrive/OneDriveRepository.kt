@@ -3,6 +3,8 @@ package com.onegallery.sync.data.onedrive
 import android.content.Context
 import com.onegallery.sync.auth.MsalAuthManager
 import com.onegallery.sync.data.cloud.InFlightHttpCalls
+import com.onegallery.sync.data.cloud.rethrowIfSyncCanceledHttp
+import com.onegallery.sync.data.cloud.syncCanceledIoException
 import com.onegallery.sync.data.local.MediaLocation
 import com.onegallery.sync.data.local.MediaCaptureTimeResolver
 import com.onegallery.sync.data.local.MediaLocationResolver
@@ -91,7 +93,7 @@ class OneDriveRepository(
                     chain.proceed(chain.request())
                 } catch (error: IOException) {
                     if (call.isCanceled()) {
-                        throw CancellationException("Sincronismo cancelado.")
+                        throw syncCanceledIoException()
                     }
                     throw error
                 } finally {
@@ -109,12 +111,12 @@ class OneDriveRepository(
                     val deadline = System.currentTimeMillis() + waitSeconds * 1000L
                     while (System.currentTimeMillis() < deadline) {
                         if (call.isCanceled()) {
-                            throw CancellationException("Sincronismo cancelado.")
+                            throw syncCanceledIoException()
                         }
                         Thread.sleep(200L)
                     }
                     if (call.isCanceled()) {
-                        throw CancellationException("Sincronismo cancelado.")
+                        throw syncCanceledIoException()
                     }
                     response = chain.proceed(chain.request())
                 }
@@ -1184,6 +1186,7 @@ class OneDriveRepository(
         val refreshed = accessToken().getOrElse { return Result.failure(it) }
         return graphCallResult { block(refreshed) }.recoverCatching { retryError ->
             if (retryError is CancellationException) throw retryError
+            retryError.rethrowIfSyncCanceledHttp()
             if (retryError is HttpException && retryError.code() == 401) {
                 throw IllegalStateException(
                     "Sessão Microsoft expirou (401). Em Ajustes, saia da conta e entre de novo.",
@@ -1200,6 +1203,7 @@ class OneDriveRepository(
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
+            error.rethrowIfSyncCanceledHttp()
             Result.failure(GraphRateLimit.friendlyError(error))
         }
     }

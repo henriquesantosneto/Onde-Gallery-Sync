@@ -140,10 +140,10 @@ class GalleryBlitLayoutTest {
     @Test
     fun sessionBudgetKeepsMostOfTheHeapAndLeavesRoomForTheApp() {
         assertEquals(341 * 1024 * 1024, blitSessionCacheBytes(512))
-        assertEquals(128 * 1024 * 1024, blitSessionCacheBytes(128))
-        assertEquals(128 * 1024 * 1024, blitSessionCacheBytes(0))
+        assertEquals(48 * 1024 * 1024, blitSessionCacheBytes(128))
+        assertEquals(48 * 1024 * 1024, blitSessionCacheBytes(0))
         assertEquals(384 * 1024 * 1024, blitSessionCacheBytes(900))
-        assertEquals(128 * 1024 * 1024, blitSessionCacheBytes(256))
+        assertEquals(96 * 1024 * 1024, blitSessionCacheBytes(256))
     }
 
     @Test

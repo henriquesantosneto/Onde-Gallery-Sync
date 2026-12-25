@@ -21,7 +21,12 @@ class SyncTaskLauncher(
     }
 
     fun runBidirectionalSync(userInitiated: Boolean = false) {
-        if (coordinator.state.value.isSyncBusy) return
+        if (userInitiated) {
+            if (coordinator.state.value.isRunning) return
+            coordinator.noteUserBidirectionalSyncRequested()
+        } else if (coordinator.state.value.isSyncBusy) {
+            return
+        }
         // A tela sempre pede o mesmo serviço, com o app aberto ou já em segundo plano.
         startSyncOnService(userInitiated)
     }

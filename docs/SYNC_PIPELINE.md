@@ -100,7 +100,7 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 #### Depois que o status solta
 
 1. Exclusões já confirmadas que ainda estavam na fila são aplicadas.
-2. A leva de miniaturas (fotos locais, vídeos locais, nuvem, capas) e a contagem do que falta seguem com a tela em rodando, até o preview terminar.
+2. A leva de miniaturas (fotos locais, vídeos locais, nuvem, capas) e a contagem do que falta seguem em segundo plano. A tela Sync permanece no resultado final, sem percentual 0% e sem fila vazia em “Sincronizando”.
 3. A data de captura e o GPS já foram lidos em cada arquivo, no aparelho e depois no item só da nuvem. O sync não abre um passo exclusivo em massa para essas leituras.
 4. A leitura manual de GPS continua em `refreshPhotoLocations` (`BACKFILL_GPS`, até 48 passagens). A tela Sync hoje não mostra um botão separado para essa leitura; o texto de fim de sync ainda cita “indexar GPS”.
 

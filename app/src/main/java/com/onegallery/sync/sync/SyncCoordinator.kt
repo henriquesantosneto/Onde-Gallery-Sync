@@ -29,6 +29,8 @@ import com.onegallery.sync.data.local.MediaStorageAccess
 import com.onegallery.sync.data.local.db.SyncIndexStatsRow
 import com.onegallery.sync.data.local.db.SyncMetadataDao
 import com.onegallery.sync.data.local.db.SyncMetadataEntity
+import com.onegallery.sync.data.local.db.forEachPage
+import com.onegallery.sync.data.local.db.loadAllPaged
 import com.onegallery.sync.data.local.db.UserAlbumDao
 import com.onegallery.sync.data.local.db.UserAlbumEntity
 import com.onegallery.sync.data.onedrive.CloudThumbnailStaging
@@ -151,6 +153,8 @@ data class SyncUiState(
     val extraCancellableWork: Boolean = false,
     /** Leitura de data de captura depois do sync. */
     val indexingCaptureDate: Boolean = false,
+    /** Toque em Sincronizar agora, enquanto o serviço ainda pega o mutex. */
+    val syncStartPending: Boolean = false,
 ) {
     /**
      * Sync, jobs gerenciados, preview ou data de captura em curso.
@@ -159,6 +163,7 @@ data class SyncUiState(
     val isSyncBusy: Boolean
         get() = isRunning || extraCancellableWork || prefetchingThumbnails ||
             thumbnailWorkActive || indexingCaptureDate || groupedSyncProcess ||
+            syncStartPending ||
             progressPhase == SyncProgressPhase.PREFETCH_THUMBNAILS
 
     /** Passo geral em curso. Operações de cada arquivo ficam só na fila. */
@@ -748,6 +753,7 @@ class SyncCoordinator(
                 thumbnailWorkActive = false,
                 indexingCaptureDate = false,
                 extraCancellableWork = false,
+                syncStartPending = false,
                 progressPhase = SyncProgressPhase.IDLE,
                 activityHeadline = "",
                 activityDetail = "",
@@ -1399,13 +1405,13 @@ class SyncCoordinator(
         }
     }
 
-    private val galleryMetadataSource = syncMetadataDao.observeGalleryIndex()
     val galleryMetadata: Flow<List<SyncMetadataEntity>> = channelFlow {
         send(emptyList())
         val rowCount = withContext(Dispatchers.IO) {
             runCatching { syncMetadataDao.countAll() }.getOrDefault(0)
         }
         val previewThreshold = com.onegallery.sync.ui.gallery.GalleryLargeLibrary.METADATA_PREVIEW_ROW_COUNT
+        var lastGood = emptyList<SyncMetadataEntity>()
         if (rowCount >= previewThreshold) {
             val preview = withContext(Dispatchers.IO) {
                 runCatching {
@@ -1415,11 +1421,12 @@ class SyncCoordinator(
                 }.getOrDefault(emptyList())
             }
             if (preview.isNotEmpty()) {
+                lastGood = preview
                 send(preview)
                 delay(com.onegallery.sync.ui.gallery.GalleryLargeLibrary.FULL_INDEX_SUBSCRIBE_DEFER_MS)
             }
         }
-        galleryMetadataSource
+        syncMetadataDao.observeMetadataCount()
             .debounce {
                 when {
                     deviceLibraryPrepActive -> GALLERY_METADATA_DEBOUNCE_MS
@@ -1431,7 +1438,21 @@ class SyncCoordinator(
                     else -> GALLERY_METADATA_DEBOUNCE_MS
                 }
             }
-            .collect { full -> send(full) }
+            .collect {
+                val full = withContext(Dispatchers.IO) {
+                    try {
+                        syncMetadataDao.loadAllPaged()
+                    } catch (_: OutOfMemoryError) {
+                        null
+                    }
+                }
+                if (full != null) {
+                    lastGood = full
+                    send(full)
+                } else if (lastGood.isNotEmpty()) {
+                    send(lastGood)
+                }
+            }
     }.flowOn(Dispatchers.IO)
     private val indexStatsSqlQuery =
         androidx.sqlite.db.SimpleSQLiteQuery(GalleryMapper.buildSyncIndexStatsSql())
@@ -1530,7 +1551,7 @@ class SyncCoordinator(
 
     /** Retoma miniaturas pendentes (ex.: ao abrir a tela Sync com milhares no índice). */
     fun kickThumbnailPrefetchIfIdle() {
-        if (_state.value.isRunning) return
+        if (_state.value.isRunning || _state.value.syncStartPending) return
         if (backgroundThumbPrefetchJob?.isActive == true) return
         val scope = backgroundScope ?: return
         scope.launch(Dispatchers.IO) {
@@ -2377,15 +2398,47 @@ class SyncCoordinator(
         )
     }
 
+    /** O toque em Sincronizar agora aparece na hora e as miniaturas soltam o mutex. */
+    fun noteUserBidirectionalSyncRequested() {
+        if (_state.value.isRunning) return
+        publishSyncStartingStatus(
+            headline = "Iniciando sincronismo…",
+            detail = "O sincronismo começa assim que a etapa atual soltar.",
+        )
+        backgroundThumbPrefetchJob?.cancel()
+    }
+
+    private fun clearSyncStartPending() {
+        if (!_state.value.syncStartPending) return
+        _state.update { state ->
+            if (!state.syncStartPending) state
+            else state.copy(syncStartPending = false)
+        }
+    }
+
+    /** Serviço terminou sem o sync entrar em rodando: solta o botão. */
+    fun clearAbandonedSyncStart() {
+        if (_state.value.isRunning || !_state.value.syncStartPending) return
+        clearSyncStartPending()
+        val message = _state.value.lastMessage
+        val idle = message.startsWith("Iniciando sincronismo") ||
+            message.startsWith("Aguardando as miniaturas")
+        clearSyncStartingStatus(
+            if (idle || message.isBlank()) "Pronto para sincronizar." else message,
+        )
+    }
+
     private fun publishSyncStartingStatus(headline: String, detail: String) {
         if (_state.value.isRunning || syncCancelRequested.get()) return
         _state.update {
             it.copy(
+                syncStartPending = true,
+                progressPhase = SyncProgressPhase.PREPARING,
                 activityHeadline = headline,
                 activityDetail = detail,
-                lastMessage = syncingMessage(),
-                syncProgressPercent = it.syncProgressPercent ?: 0,
-                operationProgressPercent = it.operationProgressPercent ?: 0,
+                lastMessage = headline,
+                syncProgressPercent = null,
+                operationProgressPercent = null,
             )
         }
         refreshSyncNotification()
@@ -2431,6 +2484,7 @@ class SyncCoordinator(
         }
         _state.update {
             it.copy(
+                syncStartPending = false,
                 progressPhase = SyncProgressPhase.IDLE,
                 activityHeadline = "",
                 activityDetail = "",
@@ -2503,16 +2557,21 @@ class SyncCoordinator(
         } else if (syncCancelReason.get() == SyncCancelReason.BATTERY_POLICY && !violatesBatteryPolicy()) {
             resetSyncCancel()
         } else if (syncCancelRequested.get()) {
+            clearAbandonedSyncStart()
             return Result.failure(CancellationException("Sincronismo cancelado."))
         }
         val epoch = syncEpoch.get()
         uiEpoch.set(epoch)
-        ensureAutoSyncAllowed(userInitiated)?.let { return Result.failure(it.exceptionOrNull()!!) }
+        ensureAutoSyncAllowed(userInitiated)?.let {
+            clearAbandonedSyncStart()
+            return Result.failure(it.exceptionOrNull()!!)
+        }
         if (!userInitiated && shouldDeferAutomaticBidirectionalSync()) {
             BackgroundSyncScheduler.enqueueDeferredAutoSync(appContext, syncPreferences)
             return Result.success(SyncSummary(0, 0, 0))
         }
         if (!SyncCapability.bidirectionalSyncEnabled) {
+            clearAbandonedSyncStart()
             return Result.failure(UnsupportedOperationException(SyncCapability.NOT_ENABLED_MESSAGE))
         }
 
@@ -2520,6 +2579,7 @@ class SyncCoordinator(
             if (syncEpoch.get() != epoch || syncCancelRequested.get() || _state.value.isRunning) {
                 // Outro sync, ou um Parar, ainda segura o mutex. Esperar sem recomeçar.
                 longTaskMutex.withLock { }
+                clearAbandonedSyncStart()
                 return Result.success(SyncSummary(0, 0, 0))
             }
             // Miniaturas ou data de captura ainda seguram o mutex. O sync começa quando soltar.
@@ -2530,6 +2590,7 @@ class SyncCoordinator(
             longTaskMutex.lock()
             if (syncEpoch.get() != epoch || syncCancelRequested.get()) {
                 longTaskMutex.unlock()
+                clearAbandonedSyncStart()
                 return Result.failure(CancellationException("Sincronismo cancelado."))
             }
             if (!userInitiated && shouldDeferAutomaticBidirectionalSync()) {
@@ -2541,6 +2602,7 @@ class SyncCoordinator(
         }
         try {
             if (syncEpoch.get() != epoch || syncCancelRequested.get()) {
+                clearSyncStartPending()
                 return Result.failure(CancellationException("Sincronismo cancelado."))
             }
             return withSyncForeground {
@@ -2554,6 +2616,7 @@ class SyncCoordinator(
                 groupedSyncProcess = true
                 _state.value = _state.value.copy(
                     isRunning = true,
+                    syncStartPending = false,
                     groupedSyncProcess = true,
                     runQueue = emptyList(),
                     activeItems = emptyList(),
@@ -3045,6 +3108,7 @@ class SyncCoordinator(
                     endGroupedSyncProcess()
                     _state.value = _state.value.copy(
                         isRunning = false,
+                        syncStartPending = false,
                         groupedSyncProcess = false,
                         activeItems = emptyList(),
                         runQueue = emptyList(),
@@ -3073,6 +3137,7 @@ class SyncCoordinator(
             }
             throw cancelled
         } finally {
+            clearSyncStartPending()
             longTaskMutex.unlock()
         }
     }
@@ -4542,6 +4607,7 @@ class SyncCoordinator(
         endGroupedSyncProcess()
         _state.value = _state.value.copy(
             isRunning = false,
+            syncStartPending = false,
             groupedSyncProcess = false,
             activeItems = emptyList(),
             runQueue = emptyList(),
@@ -4578,10 +4644,13 @@ class SyncCoordinator(
      * Arquivo do aparelho que ainda está sem miniatura volta para a mesma passagem local.
      */
     private suspend fun finishMissingLocalThumbnailsBeforeCloud() {
-        val missing = syncMetadataDao.getAll().filter { row ->
-            hasLocalThumbnailSource(row) &&
-                rowCanBuildThumbnail(row) &&
-                rowNeedsThumbnailPrefetch(row)
+        val missing = ArrayList<SyncMetadataEntity>()
+        syncMetadataDao.forEachPage { page ->
+            page.filterTo(missing) { row ->
+                hasLocalThumbnailSource(row) &&
+                    rowCanBuildThumbnail(row) &&
+                    rowNeedsThumbnailPrefetch(row)
+            }
         }
         if (missing.isEmpty()) return
         val publishQueue = shouldPublishSyncActivityUi()
@@ -5888,7 +5957,8 @@ class SyncCoordinator(
         if (com.onegallery.sync.ui.gallery.GalleryGridScrollGate.shouldDeferBulkThumbnailPrefetch() ||
             com.onegallery.sync.ui.gallery.GalleryGridScrollGate.galleryInUse ||
             hasActiveBackgroundThumbnailPrefetchJob() ||
-            _state.value.isRunning
+            _state.value.isRunning ||
+            _state.value.syncStartPending
         ) {
             return ScheduledThumbnailContinuation(moreRemain = true, stalled = false, busy = true)
         }
@@ -5956,9 +6026,10 @@ class SyncCoordinator(
             try {
             while (true) {
                 val prepareAll = syncPreferences.aggressiveThumbnailPrefetch
-                val galleryQuiet = com.onegallery.sync.ui.gallery.GalleryGridScrollGate
+                val galleryOpen = com.onegallery.sync.ui.gallery.GalleryGridScrollGate
                     .shouldUseQuietGalleryThumbnailPass()
-                if (!prepareAll && !galleryQuiet && completedPasses >= THUMB_BACKGROUND_CONTINUE_PASSES) {
+                // Depois do núcleo do sync a tela já soltou. Miniatura segue sem voltar o status.
+                if (!prepareAll && !galleryOpen && completedPasses >= THUMB_BACKGROUND_CONTINUE_PASSES) {
                     break
                 }
                 if (syncCancelRequested.get()) {
@@ -5969,7 +6040,7 @@ class SyncCoordinator(
                     keepGoingInBackground = false
                     return@launch
                 }
-                if (_state.value.isRunning) return@launch
+                if (_state.value.isRunning || _state.value.syncStartPending) return@launch
                 if (com.onegallery.sync.ui.gallery.GalleryGridScrollGate.shouldDeferBulkThumbnailPrefetch()) {
                     delay(180)
                     continue
@@ -5992,11 +6063,10 @@ class SyncCoordinator(
                     continue
                 }
                 try {
-                    if (!galleryQuiet) setThumbnailWorkActive(true)
-                    if (!galleryPassDone && !galleryQuiet) {
+                    if (!galleryPassDone) {
                         galleryPassDone = true
                         runCatching {
-                            syncThumbnailOrchestrator.runPostSyncThumbnailWork()
+                            syncThumbnailOrchestrator.runPostSyncThumbnailWork(quietUi = true)
                         }.onFailure { error ->
                             if (error is CancellationException) throw error
                         }
@@ -6008,27 +6078,27 @@ class SyncCoordinator(
                         return@launch
                     }
                     prefetchMissingThumbnails(
-                        batchSize = if (galleryQuiet) {
+                        batchSize = if (galleryOpen) {
                             GALLERY_OPEN_THUMB_BATCH
                         } else {
                             ThumbnailPostSyncEngine.THUMB_PREFETCH_BATCH
                         },
                         honorUserSyncCancel = false,
                         maxTotalPerRun = when {
-                            galleryQuiet -> GALLERY_OPEN_THUMB_MAX_PER_PASS
+                            galleryOpen -> GALLERY_OPEN_THUMB_MAX_PER_PASS
                             prepareAll -> THUMB_PREPARE_GALLERY_MAX_PER_PASS
                             idleForeground -> THUMB_FOREGROUND_IDLE_MAX_PER_PASS
                             else -> THUMB_BACKGROUND_MAX_TOTAL_PER_PASS
                         },
                         completeAllPending = false,
-                        parallelSlots = if (galleryQuiet) {
+                        parallelSlots = if (galleryOpen) {
                             GALLERY_OPEN_THUMB_PARALLEL
                         } else {
                             ThumbnailPrefetchRunner.adaptiveParallelSlots(
                                 ThumbnailPostSyncEngine.PARALLEL_THUMBNAILS,
                             )
                         },
-                        quietUi = galleryQuiet,
+                        quietUi = true,
                     )
                     val after = countIndexedMissingThumbnails()
                     if (after == 0) {

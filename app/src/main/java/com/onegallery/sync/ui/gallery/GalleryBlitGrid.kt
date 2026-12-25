@@ -123,9 +123,9 @@ internal fun pinchAbortsSelectionOpenedByThisGesture(
  */
 internal fun blitSessionCacheBytes(largeHeapMb: Int): Int {
     val heap = largeHeapMb.coerceAtLeast(0)
-    val roomMb = (heap - BLIT_HEAP_RESERVE_MB).coerceAtLeast(BLIT_CACHE_MIN_MB)
+    val roomMb = (heap - BLIT_HEAP_RESERVE_MB).coerceAtLeast(BLIT_CACHE_FLOOR_MB)
     val wantedMb = (heap * 2 / 3).coerceIn(BLIT_CACHE_MIN_MB, BLIT_CACHE_MAX_MB)
-    val mb = min(wantedMb, roomMb).coerceAtLeast(BLIT_CACHE_MIN_MB)
+    val mb = min(wantedMb, roomMb)
     return mb * 1024 * 1024
 }
 
@@ -155,6 +155,7 @@ private const val BLIT_SCROLL_AHEAD_SLOTS = 48
 private const val BLIT_SCROLL_INDEX_INTERVAL_MS = 48L
 private const val BLIT_HEAP_RESERVE_MB = 160
 private const val BLIT_CACHE_MIN_MB = 128
+private const val BLIT_CACHE_FLOOR_MB = 48
 private const val BLIT_CACHE_MAX_MB = 384
 private const val BLIT_DECODE_THREADS = 2
 

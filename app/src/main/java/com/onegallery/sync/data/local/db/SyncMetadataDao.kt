@@ -31,6 +31,17 @@ interface SyncMetadataDao {
     @Query("SELECT * FROM sync_metadata")
     suspend fun getAll(): List<SyncMetadataEntity>
 
+    /** Página estável do índice. Evita materializar a tabela inteira de uma vez. */
+    @Query(
+        """
+        SELECT * FROM sync_metadata
+        WHERE canonicalPath > :afterPath
+        ORDER BY canonicalPath ASC
+        LIMIT :limit
+        """,
+    )
+    suspend fun getPageAfter(afterPath: String, limit: Int): List<SyncMetadataEntity>
+
     @Query("SELECT COUNT(*) FROM sync_metadata")
     suspend fun countAll(): Int
 

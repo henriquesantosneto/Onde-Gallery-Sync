@@ -200,12 +200,12 @@ fun SyncStatusScreen(
                                     coordinatorState.prefetchingThumbnails ||
                                     coordinatorState.indexingCaptureDate ||
                                     coordinatorState.progressPhase != SyncProgressPhase.IDLE
-                                )
+                                ) && syncPercent != null
                             val preparingOnly = coordinatorState.progressPhase == SyncProgressPhase.PREPARING &&
                                 syncPercent == null &&
                                 operationPercent == null
-                            if (showPercent && !preparingOnly) {
-                                val shownSync = syncPercent ?: 0
+                            if (showPercent && !preparingOnly && syncPercent != null) {
+                                val shownSync = syncPercent
                                 Text(
                                     "Sincronismo $shownSync%",
                                     style = MaterialTheme.typography.headlineSmall,

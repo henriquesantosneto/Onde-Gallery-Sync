@@ -1,6 +1,8 @@
 package com.onegallery.sync.sync
 
 import com.onegallery.sync.data.local.db.SyncMetadataDao
+import com.onegallery.sync.data.local.db.forEachPage
+import com.onegallery.sync.data.local.db.loadAllPaged
 import com.onegallery.sync.ui.gallery.AlbumCoverThumbnailPlanner
 import kotlinx.coroutines.yield
 
@@ -25,62 +27,70 @@ internal class SyncGalleryThumbnailEngine(
     private val thumbnails: GalleryThumbnailService,
     private val host: SyncGalleryThumbnailEngineHost,
 ) {
-    suspend fun runPostSyncGalleryThumbnails() {
+    suspend fun runPostSyncGalleryThumbnails(quietUi: Boolean = false) {
         host.ensureNotCancelled()
         host.ensureAllLocalMediaPresentInIndex()
-        host.ensureThumbnailOverallProgress()
+        if (!quietUi) host.ensureThumbnailOverallProgress()
         yield()
-        val missing = syncMetadataDao.getAll()
-            .asSequence()
-            .filter { row ->
+        val missing = ArrayList<com.onegallery.sync.data.local.db.SyncMetadataEntity>()
+        syncMetadataDao.forEachPage { page ->
+            page.filterTo(missing) { row ->
                 thumbnails.canBuildThumbnail(row) &&
                     thumbnails.needsThumbnailPrefetch(row)
             }
-            .sortedWith(missingThumbnailPrefetchComparator)
-            .toList()
+        }
+        missing.sortWith(missingThumbnailPrefetchComparator)
         val remoteRows = missing.filter {
             !thumbnails.hasLocalThumbnailSource(it) && !it.oneDriveItemId.isNullOrBlank()
         }
         if (remoteRows.isNotEmpty() && host.isOnline() && host.isOneDriveGraphMode()) {
-            host.setSyncProgress(
-                SyncProgressPhase.PREFETCH_THUMBNAILS,
-                "Miniaturas do ${host.cloudServiceName()}…",
-                host.thumbnailOverallProgressDetail(),
-                alsoUpdateLastMessage = false,
-            )
-            host.withThumbnailPrefetchUi {
+            if (!quietUi) {
+                host.setSyncProgress(
+                    SyncProgressPhase.PREFETCH_THUMBNAILS,
+                    "Miniaturas do ${host.cloudServiceName()}…",
+                    host.thumbnailOverallProgressDetail(),
+                    alsoUpdateLastMessage = false,
+                )
+            }
+            val remotePass: suspend () -> Unit = {
                 host.runMissingThumbnailPrefetchUnified(
                     rows = remoteRows.take(REMOTE_PASS_CAP),
                     progressHeadline = "Miniaturas do ${host.cloudServiceName()}…",
-                    publishUi = true,
+                    publishUi = !quietUi,
                     cloudSourcesOnly = true,
                 )
             }
-            host.clearActiveSyncItems()
-            host.trimThumbnailRunQueueUi()
+            if (quietUi) remotePass() else host.withThumbnailPrefetchUi { remotePass() }
+            if (!quietUi) {
+                host.clearActiveSyncItems()
+                host.trimThumbnailRunQueueUi()
+            }
             host.notifyGalleryDisplayRefresh()
         }
         host.ensureNotCancelled()
         val coverPaths = AlbumCoverThumbnailPlanner.coverPathsNeedingThumbnail(
-            syncMetadataDao.getAll(),
+            syncMetadataDao.loadAllPaged(),
             mediaCacheRepository,
         )
         if (coverPaths.isNotEmpty()) {
             val coverRows = coverPaths.mapNotNull { syncMetadataDao.getByCanonicalPath(it) }
             if (coverRows.isNotEmpty()) {
-                host.setSyncProgress(
-                    SyncProgressPhase.PREFETCH_THUMBNAILS,
-                    "Capas dos álbuns…",
-                    host.thumbnailOverallProgressDetail(),
-                    alsoUpdateLastMessage = false,
-                )
-                host.withThumbnailPrefetchUi {
+                if (!quietUi) {
+                    host.setSyncProgress(
+                        SyncProgressPhase.PREFETCH_THUMBNAILS,
+                        "Capas dos álbuns…",
+                        host.thumbnailOverallProgressDetail(),
+                        alsoUpdateLastMessage = false,
+                    )
+                }
+                val coverPass: suspend () -> Unit = {
                     host.runMissingThumbnailPrefetchUnified(
                         rows = coverRows,
                         progressHeadline = "Capas dos álbuns…",
-                        publishUi = true,
+                        publishUi = !quietUi,
                     )
                 }
+                if (quietUi) coverPass() else host.withThumbnailPrefetchUi { coverPass() }
             }
         }
         host.ensureNotCancelled()
@@ -90,12 +100,14 @@ internal class SyncGalleryThumbnailEngine(
             thumbnails,
             host,
         ).materializeNonVisualThumbnails()
-        host.setSyncProgress(
-            SyncProgressPhase.PREFETCH_THUMBNAILS,
-            "Baixando miniaturas…",
-            host.thumbnailOverallProgressDetail(),
-            alsoUpdateLastMessage = false,
-        )
+        if (!quietUi) {
+            host.setSyncProgress(
+                SyncProgressPhase.PREFETCH_THUMBNAILS,
+                "Baixando miniaturas…",
+                host.thumbnailOverallProgressDetail(),
+                alsoUpdateLastMessage = false,
+            )
+        }
     }
 
     companion object {

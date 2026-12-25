@@ -7,8 +7,8 @@ internal class SyncThumbnailOrchestrator(
     private val engine: SyncGalleryThumbnailEngine,
     private val host: SyncGalleryThumbnailEngineHost,
 ) {
-    suspend fun runPostSyncThumbnailWork() {
-        engine.runPostSyncGalleryThumbnails()
+    suspend fun runPostSyncThumbnailWork(quietUi: Boolean = false) {
+        engine.runPostSyncGalleryThumbnails(quietUi)
         host.notifyGalleryDisplayRefresh()
     }
 }

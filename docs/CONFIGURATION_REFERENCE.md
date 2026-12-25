@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.601**, `versionCode` **628**.
+Em `app/build.gradle.kts`: `versionName` **0.8.609**, `versionCode` **636**.
 
 ## SyncCoordinator
 
@@ -37,7 +37,8 @@ Em `app/build.gradle.kts`: `versionName` **0.8.601**, `versionCode` **628**.
 | `thumbnailParallelism` | 4 | Ajuste de 1 a 8. Quantas miniaturas locais geram ao mesmo tempo |
 | `PARALLEL_GPS_BACKFILL` | 5 | Leituras de GPS em paralelo |
 | `PARALLEL_CLOUD_ONLY_REGISTER` | 8 | Registro simultâneo de itens só na nuvem |
-| sessão da grade | 2/3 do large heap, 128–384 MB, reserva 160 MB | Miniaturas residentes na memória da grade |
+| sessão da grade | 2/3 do large heap, até 384 MB, reserva 160 MB | Miniaturas residentes na memória da grade. O cache não come a reserva |
+| `SYNC_METADATA_PAGE_SIZE` | 400 | Página do índice Room na galeria e nas miniaturas |
 | `ROOM_UPSERT_CHUNK` | 64 | Upsert em lote no Room |
 | `THUMB_CACHE_MAX_SIDE_PX` | 1280 | Lado máximo da miniatura local |
 | `THUMB_CACHE_JPEG_QUALITY` | 88 | Qualidade JPEG da miniatura |

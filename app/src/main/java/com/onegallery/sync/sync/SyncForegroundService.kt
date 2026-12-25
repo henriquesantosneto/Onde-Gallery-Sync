@@ -103,6 +103,7 @@ class SyncForegroundService : Service() {
                 if (!destroying) {
                     app.syncPreferences.syncServiceRunActive = false
                     app.syncCoordinator.endUiSyncHandoff()
+                    app.syncCoordinator.clearAbandonedSyncStart()
                     app.syncCoordinator.releaseForegroundIfIdle()
                 }
             }

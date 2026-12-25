@@ -25,7 +25,7 @@ Graph / Dropbox / SAF ├──► SyncCoordinator ──► sync_metadata (Room
 | Auto-sync não compete | `shouldDeferAutomaticBidirectionalSync()` — usado por `SyncWorker` e `runBidirectionalSync`. Miniaturas em andamento não fazem o worker desistir; o sync espera o mutex. |
 | Intervalo mínimo auto bidirecional | `SyncPreferences.backgroundSyncIntervalMinutes` (15 min a 12 h, padrão 15 min) |
 | Cooldown pós-cancelamento | `CANCEL_COOLDOWN_MS` |
-| Fim do sync | Envio, download e índice encerram `isRunning`. Preview e data de captura seguem no mesmo processo (`groupedSyncProcess`). Enquanto as miniaturas baixam, `thumbnailWorkActive` também mantém `isSyncBusy`. A tela fica em rodando, a notificação mostra o percentual do processo inteiro e **Sincronizar agora** espera. |
+| Fim do sync | Envio, download e índice encerram `isRunning`. A tela volta ao status final e **Sincronizar agora** fica disponível. Miniaturas seguem em segundo plano, sem recolocar a tela em “Sincronizando” nem em 0%. O toque em **Sincronizar agora** marca `syncStartPending`, solta o mutex das miniaturas e o botão espera até o sync começar. |
 
 ### 2.2 Loop infinito (regressões conhecidas)
 
@@ -82,7 +82,7 @@ Throttle progresso: `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` (280 ms).
 
 Paralelismo miniaturas: Ajustes → Galeria, de **1 a 8**, padrão **4** (`thumbnailParallelism`). Na rolagem ou com a foto aberta, **1**.
 
-A grade lê a miniatura já salva durante a rolagem e desenha assim que ela entra na memória. A sessão fica em dois terços do large heap, entre 128 e 384 MB, com 160 MB reservados para o resto do app.
+A grade lê a miniatura já salva durante a rolagem e desenha assim que ela entra na memória. A sessão fica em dois terços do large heap, até 384 MB, com 160 MB reservados para o resto do app. O cache não come essa reserva. O índice da galeria e a fila de miniaturas são lidos em páginas.
 
 ## 4. Invariantes de miniaturas e rede
 
