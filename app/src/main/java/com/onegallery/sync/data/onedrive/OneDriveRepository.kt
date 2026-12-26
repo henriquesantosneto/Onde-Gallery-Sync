@@ -1366,16 +1366,20 @@ class OneDriveRepository(
         allowRetryAfter401: Boolean,
     ): Result<T> {
         val token = accessToken().getOrElse { return Result.failure(it) }
-        val first = graphCallResult { block(token) }
-        if (first.isSuccess || !allowRetryAfter401) return first
-        val http = first.exceptionOrNull() as? HttpException ?: return first
-        if (http.code() != 401) return first
+        val first = graphCallResult(recordFailure = false) { block(token) }
+        if (first.isSuccess) return first
+        val firstError = first.exceptionOrNull()
+        if (!allowRetryAfter401 || !isGraphUnauthorized(firstError)) {
+            firstError?.let { com.onegallery.sync.debug.DebugCrashLog.record("OneDrive", it) }
+            return first
+        }
         authManager.clearCachedAccessToken()
-        val refreshed = accessToken().getOrElse { return Result.failure(it) }
+        val refreshed = authManager.accessTokenForGraph(forceRefresh = true)
+            .getOrElse { return Result.failure(it) }
         return graphCallResult { block(refreshed) }.recoverCatching { retryError ->
             if (retryError is CancellationException) throw retryError
             retryError.rethrowIfSyncCanceledHttp()
-            if (retryError is HttpException && retryError.code() == 401) {
+            if (isGraphUnauthorized(retryError)) {
                 throw IllegalStateException(
                     "Sessão Microsoft expirou (401). Em Ajustes, saia da conta e entre de novo.",
                     retryError,
@@ -1385,14 +1389,19 @@ class OneDriveRepository(
         }
     }
 
-    private suspend fun <T> graphCallResult(block: suspend () -> T): Result<T> {
+    private suspend fun <T> graphCallResult(
+        recordFailure: Boolean = true,
+        block: suspend () -> T,
+    ): Result<T> {
         return try {
             Result.success(block())
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Throwable) {
             error.rethrowIfSyncCanceledHttp()
-            com.onegallery.sync.debug.DebugCrashLog.record("OneDrive", error)
+            if (recordFailure) {
+                com.onegallery.sync.debug.DebugCrashLog.record("OneDrive", error)
+            }
             Result.failure(GraphRateLimit.friendlyError(error))
         }
     }

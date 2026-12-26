@@ -355,8 +355,8 @@ class MsalAuthManager(
         return accessTokenForGraph().map { }
     }
 
-    suspend fun accessTokenForGraph(): Result<String> {
-        val result = acquireTokenSilent()
+    suspend fun accessTokenForGraph(forceRefresh: Boolean = false): Result<String> {
+        val result = acquireTokenSilent(forceRefresh)
         result.exceptionOrNull()?.let { error ->
             val message = error.message.orEmpty()
             if (!message.contains("cancelado", ignoreCase = true) &&
@@ -368,11 +368,15 @@ class MsalAuthManager(
         return result
     }
 
-    suspend fun acquireTokenSilent(): Result<String> {
-        freshCachedToken()?.let { return Result.success(it) }
+    suspend fun acquireTokenSilent(forceRefresh: Boolean = false): Result<String> {
+        if (!forceRefresh) {
+            freshCachedToken()?.let { return Result.success(it) }
+        }
         return silentTokenMutex.withLock {
-            freshCachedToken()?.let { return@withLock Result.success(it) }
-            val result = acquireTokenSilentFromMsal()
+            if (!forceRefresh) {
+                freshCachedToken()?.let { return@withLock Result.success(it) }
+            }
+            val result = acquireTokenSilentFromMsal(forceRefresh)
             if (result.isSuccess) tokenAcceptedAtMs = System.currentTimeMillis()
             result
         }
@@ -394,7 +398,7 @@ class MsalAuthManager(
         runCatching { msal.currentAccount?.currentAccount }.getOrNull()
     }
 
-    private suspend fun acquireTokenSilentFromMsal(): Result<String> {
+    private suspend fun acquireTokenSilentFromMsal(forceRefresh: Boolean): Result<String> {
         val msal = client ?: return Result.failure(IllegalStateException("MSAL não inicializado"))
         val account = currentAccountOrNull(msal) ?: run {
             _state.value = _state.value.copy(isSignedIn = false, isCheckingStoredAccount = false)
@@ -407,6 +411,7 @@ class MsalAuthManager(
                     .withScopes(scopes.toList())
                     .forAccount(account)
                     .fromAuthority(account.authority)
+                    .forceRefresh(forceRefresh)
                     .withCallback(object : AuthenticationCallback {
                         override fun onSuccess(authenticationResult: IAuthenticationResult) {
                             _state.value = _state.value.copy(

@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.657**, `versionCode` **684**.
+Em `app/build.gradle.kts`: `versionName` **0.8.658**, `versionCode` **685**.
 
 ## SyncCoordinator
 
@@ -106,6 +106,7 @@ Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncB
 | `GRAPH_LIST_PAGE_SIZE` | 999 | Itens por página da listagem e do delta |
 | `GraphRateLimit.MAX_ATTEMPTS` | 5 | Tentativas no total após HTTP 429 |
 | Espera do `Retry-After` | 1–20 s | Pausa pedida pelo OneDrive antes de continuar |
+| Token Graph | renova 2 min antes do `exp` | Depois de HTTP 401, o MSAL renova à força e a chamada é repetida uma vez |
 
 ## Dropbox
 

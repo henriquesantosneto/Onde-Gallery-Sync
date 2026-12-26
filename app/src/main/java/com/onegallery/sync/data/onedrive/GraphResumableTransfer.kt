@@ -113,11 +113,13 @@ class GraphResumableTransfer(
                         }
                         429 -> throw IOException(GraphRateLimit.MESSAGE)
                         else -> {
-                            com.onegallery.sync.debug.DebugCrashLog.record(
-                                "OneDrive upload",
-                                "HTTP ${response.code}",
-                                body,
-                            )
+                            if (response.code != 401) {
+                                com.onegallery.sync.debug.DebugCrashLog.record(
+                                    "OneDrive upload",
+                                    "HTTP ${response.code}",
+                                    body,
+                                )
+                            }
                             throw IOException("Upload falhou: HTTP ${response.code} ${response.message}")
                         }
                     }
@@ -148,7 +150,7 @@ class GraphResumableTransfer(
         inFlightCalls.execute(httpClient, request).use { response ->
             if (!response.isSuccessful && response.code != 206) {
                 val detail = response.body?.string().orEmpty()
-                if (response.code != 429 && response.code != 404) {
+                if (response.code != 429 && response.code != 404 && response.code != 401) {
                     com.onegallery.sync.debug.DebugCrashLog.record(
                         "OneDrive download",
                         "HTTP ${response.code}",
@@ -221,7 +223,7 @@ class GraphResumableTransfer(
             httpResponse.use { response ->
                 if (!response.isSuccessful && response.code != 206) {
                     val detail = response.body?.string().orEmpty()
-                    if (response.code != 429 && response.code != 404) {
+                    if (response.code != 429 && response.code != 404 && response.code != 401) {
                         com.onegallery.sync.debug.DebugCrashLog.record(
                             "OneDrive download",
                             "HTTP ${response.code}",

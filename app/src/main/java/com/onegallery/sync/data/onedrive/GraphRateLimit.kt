@@ -30,3 +30,17 @@ object GraphRateLimit {
         return IllegalStateException(MESSAGE, error)
     }
 }
+
+/**
+ * 401 da Graph. O Retrofit lança [HttpException]. O download parcial e o envio
+ * por OkHttp lançam [java.io.IOException] com "HTTP 401" na mensagem.
+ */
+internal fun isGraphUnauthorized(error: Throwable?): Boolean {
+    var current = error
+    while (current != null) {
+        if (current is HttpException && current.code() == 401) return true
+        if (current.message.orEmpty().contains("HTTP 401")) return true
+        current = current.cause
+    }
+    return false
+}

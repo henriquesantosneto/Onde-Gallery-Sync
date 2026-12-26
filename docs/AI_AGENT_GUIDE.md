@@ -104,6 +104,7 @@ A grade lê a miniatura já salva durante a rolagem e desenha assim que ela entr
 Ordem em `ensureThumbnailCachedOnIo`: cache → local URI → cached original → Graph thumb → prefix image.
 
 - Clientes HTTP do Graph e do Dropbox **com timeouts** (connect/read/call) — não remover sem substituir.
+- HTTP 401 da Graph: `runWithToken` renova o token com `forceRefresh` e repete a chamada uma vez, inclusive quando o download parcial falha com `IOException`. Não tratar só `HttpException`.
 - Miniatura na nuvem: Graph no OneDrive; `files/get_thumbnail_v2` no Dropbox, com prefixo do arquivo se a miniatura falhar.
 - Prefetch limitado por sync: `THUMB_PREFETCH_MAX_TOTAL_PER_SYNC`, `THUMB_PREFETCH_MAX_ROUNDS` — evita ficar preso só em miniaturas.
 - O app prepara as miniaturas até a galeria ficar pronta. A grade só mostra item com miniatura gravada, e na rolagem lê a miniatura já salva. O ritmo sobe com o celular em repouso e baixa enquanto a pessoa usa. Na rolagem ou com a foto aberta fica em 1.

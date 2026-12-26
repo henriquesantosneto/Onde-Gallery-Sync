@@ -19,6 +19,7 @@
 - Client ID em build: `msal.properties` → `BuildConfig` (ver [BUILTIN_MSAL.md](BUILTIN_MSAL.md)).
 - Redirect: `msauth://…` + `BrowserTabActivity` no manifest.
 - A conta é lida fora da tela principal e o token silencioso roda na thread própria da renovação. **Entrar com Microsoft** abre a entrada da conta na hora, sem esperar a saída da conta salva. A renovação da sessão espera a configuração da nuvem terminar. Com a sessão pronta, a lista de pastas abre mesmo se a escolha da nuvem estiver na tela.
+- Se a Graph responder HTTP 401, `runWithToken` descarta o token em memória, pede ao MSAL um token novo com renovação forçada e repete a chamada uma vez. Isso vale também para o download parcial e o envio por OkHttp, que falham com `IOException` e não com `HttpException`. O download parcial usa o mesmo Bearer da chamada; a URL `/content` não carrega um token próprio. O 401 só entra no histórico de erros se a repetição também falhar.
 
 ### Pasta de sync
 
