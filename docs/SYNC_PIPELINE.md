@@ -85,14 +85,14 @@ Para cada linha local indexada:
 - Local mais novo → upload. No Graph, envio simples até 4 MiB e sessão acima disso. No Dropbox, envio simples até 8 MiB e sessão em blocos de 8 MiB.
 - Arquivo que já estava na nuvem e sumiu de lá → apaga a cópia no aparelho. Se o Android pedir confirmação e ela não vier, fica `pendingDeleteTarget` e o próximo sync tenta de novo.
 
-Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Sync (`activeItems`). No Dropbox, a gravação em si fica em série e um limite de escrita espera e tenta de novo, sem gravar o JSON do Dropbox na lista de erros.
+Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Sync (`activeItems`). No Dropbox, a gravação em si fica em série e um limite de escrita espera e tenta de novo, sem gravar o JSON do Dropbox na lista de erros. Sem arquivo para enviar, o sync não abre a etapa de envio nem fica em **Envio concluído**. Em seguida o status passa para **Indexando arquivos da nuvem…**, antes de conferir o que ainda falta. Se essa conferência não achar item, a passagem da nuvem não relê a pasta de novo e segue para a verificação do índice.
 
 ### 5. Registro só na nuvem (`REGISTERING_CLOUD_ONLY`)
 
 - O passo se chama **Indexando arquivos da nuvem…**. O status e a notificação mostram esse passo geral.
 - Arquivos presentes no drive sem par local → `CloudSyncState.CLOUD_ONLY`. A listagem já gravou esses arquivos no índice.
 - Este passo vem depois do aparelho: índice local, data e miniaturas locais terminam antes da validação e da listagem da nuvem. O GPS fica para o passo final.
-- Cada item da nuvem é fechado por vez: data de captura e miniatura. O GPS não entra neste passo. O registro no índice já aconteceu durante a listagem. Só então o item sai da fila e o seguinte sobe. Não baixa o original automaticamente. Se a miniatura da nuvem ainda faltar, ela é gerada de novo nesse mesmo passo, antes de **Verificando consistência do índice…** e de **Finalizando sincronismo…**. Esse fechamento também roda quando a comparação item a item foi pulada e ainda falta miniatura ou data. A miniatura dessa indexação não fica para o cache depois de Finalizando.
+- Cada item da nuvem é fechado por vez: data de captura e miniatura. O GPS não entra neste passo. O registro no índice já aconteceu durante a listagem. Só então o item sai da fila e o seguinte sobe. Não baixa o original automaticamente. Se a miniatura da nuvem ainda faltar, ela é gerada de novo nesse mesmo passo, antes de **Verificando consistência do índice…** e de **Finalizando sincronismo…**. Esse fechamento também roda quando a comparação item a item foi pulada e ainda falta miniatura ou data. Se a conferência não achar item pendente, essa releitura não roda. A miniatura dessa indexação não fica para o cache depois de Finalizando.
 
 ### 6. Sanitização (`SANITIZING_INDEX`)
 

@@ -3136,14 +3136,14 @@ class SyncCoordinator(
                     healAllStaleLocalCopyMetadata()
                     pendingDownloadPlaceholders = syncMetadataDao.countPendingDownloadStates()
 
-                    setSyncProgress(
-                        SyncProgressPhase.RECONCILING_LOCAL,
-                        "Enviando arquivos para a nuvem…",
-                        "${uploadQueue.size} envio(s) · até ${ThumbnailPace.stageCap(PARALLEL_UPLOADS)} em paralelo.",
-                        alsoUpdateLastMessage = false,
-                    )
                     val uploadBatchSize = uploadQueue.size
                     if (uploadBatchSize > 0) {
+                        setSyncProgress(
+                            SyncProgressPhase.RECONCILING_LOCAL,
+                            "Enviando arquivos para a nuvem…",
+                            "$uploadBatchSize envio(s) · até ${ThumbnailPace.stageCap(PARALLEL_UPLOADS)} em paralelo.",
+                            alsoUpdateLastMessage = false,
+                        )
                         setRunQueueFromEntities(
                             uploadQueue.sortedWith(syncQueueEntityComparator),
                             runQueueGlobalPending = uploadBatchSize,
@@ -3156,19 +3156,28 @@ class SyncCoordinator(
                     healStalePendingUploads()
                     clearRunQueueAndActiveTransfers()
                     val uploadStillPending = syncMetadataDao.countPendingUploadOperations()
-                    setSyncProgress(
-                        SyncProgressPhase.RECONCILING_LOCAL,
-                        if (uploadStillPending == 0) "Envio concluído" else "Ainda há envios pendentes",
-                        buildString {
-                            append("$uploaded de $uploadBatchSize enviado(s) nesta execução")
-                            if (uploadStillPending > 0) {
-                                append(" · $uploadStillPending ainda aguardando (próximo sync ou rede)")
-                            }
-                        },
-                        alsoUpdateLastMessage = false,
-                    )
+                    if (uploadBatchSize > 0 || uploaded > 0 || uploadStillPending > 0) {
+                        setSyncProgress(
+                            SyncProgressPhase.RECONCILING_LOCAL,
+                            if (uploadStillPending == 0) "Envio concluído" else "Ainda há envios pendentes",
+                            buildString {
+                                append("$uploaded de $uploadBatchSize enviado(s) nesta execução")
+                                if (uploadStillPending > 0) {
+                                    append(" · $uploadStillPending ainda aguardando (próximo sync ou rede)")
+                                }
+                            },
+                            alsoUpdateLastMessage = false,
+                        )
+                    }
                     }
 
+                    // A conferência da nuvem não deixa o status parado em "Envio concluído".
+                    setSyncProgress(
+                        SyncProgressPhase.REGISTERING_CLOUD_ONLY,
+                        "Indexando arquivos da nuvem…",
+                        "Conferindo o que ainda falta na nuvem.",
+                        alsoUpdateLastMessage = false,
+                    )
                     val onDevicePaths = localCopyPathsFromIndex()
                     val cloudOnlyCandidates = countCloudOnlyWork(onDevicePaths)
                     val cloudOnlyProcessed = AtomicInteger(0)
@@ -3220,63 +3229,65 @@ class SyncCoordinator(
                             appendRunQueueDisplayRows(more, cloudOnlyDone)
                         }
                     }
-                    if (cloudOnlyCandidates > 0) topUpCloudOnlyQueue()
-                    withContext(Dispatchers.IO) {
-                        supervisorScope {
-                            List(ThumbnailPace.SYNC_SCREEN) {
-                                async {
-                                    while (true) {
-                                        val next = cloudOnlyFeed.next() ?: break
-                                        val (path, remote) = next
-                                        ThumbnailPace.withPermit(ThumbnailPace.stageCap(PARALLEL_CLOUD_ONLY_REGISTER)) {
-                                            ensureSyncMayContinue()
-                                            coroutineContext.ensureActive()
-                                            if (_state.value.isRunning) {
-                                                upsertActiveSyncItem(
-                                                    ActiveSyncItem(
-                                                        canonicalPath = path,
-                                                        displayName = remote.name,
-                                                        operationLabel = "Na nuvem…",
-                                                    ),
-                                                    force = true,
-                                                )
-                                            }
-                                            try {
-                                                if (completeCloudOnlyItem(path, remote)) {
-                                                    cloudOnlyCounted.incrementAndGet()
-                                                }
-                                                scheduleGalleryDisplayRefreshCoalesced()
-                                            } finally {
-                                                cloudOnlyDone.add(path)
-                                                val index = cloudOnlyProcessed.incrementAndGet()
-                                                if (index == 1 ||
-                                                    index % 8 == 0 ||
-                                                    index == cloudOnlyCandidates
-                                                ) {
-                                                    setSyncProgress(
-                                                        SyncProgressPhase.REGISTERING_CLOUD_ONLY,
-                                                        "Indexando arquivos da nuvem…",
-                                                        "$index / $cloudOnlyCandidates na nuvem · " +
-                                                            "${cloudOnlyCounted.get()} já gravados nesta passagem · " +
-                                                            "até ${ThumbnailPace.stageCap(PARALLEL_CLOUD_ONLY_REGISTER)} em paralelo.",
-                                                        alsoUpdateLastMessage = false,
-                                                        done = index,
-                                                        total = cloudOnlyCandidates,
+                    if (cloudOnlyCandidates > 0) {
+                        topUpCloudOnlyQueue()
+                        withContext(Dispatchers.IO) {
+                            supervisorScope {
+                                List(ThumbnailPace.SYNC_SCREEN) {
+                                    async {
+                                        while (true) {
+                                            val next = cloudOnlyFeed.next() ?: break
+                                            val (path, remote) = next
+                                            ThumbnailPace.withPermit(ThumbnailPace.stageCap(PARALLEL_CLOUD_ONLY_REGISTER)) {
+                                                ensureSyncMayContinue()
+                                                coroutineContext.ensureActive()
+                                                if (_state.value.isRunning) {
+                                                    upsertActiveSyncItem(
+                                                        ActiveSyncItem(
+                                                            canonicalPath = path,
+                                                            displayName = remote.name,
+                                                            operationLabel = "Na nuvem…",
+                                                        ),
+                                                        force = true,
                                                     )
                                                 }
-                                                removeFromRunQueue(path)
-                                                removeActiveSyncItem(path)
-                                                topUpCloudOnlyQueue()
+                                                try {
+                                                    if (completeCloudOnlyItem(path, remote)) {
+                                                        cloudOnlyCounted.incrementAndGet()
+                                                    }
+                                                    scheduleGalleryDisplayRefreshCoalesced()
+                                                } finally {
+                                                    cloudOnlyDone.add(path)
+                                                    val index = cloudOnlyProcessed.incrementAndGet()
+                                                    if (index == 1 ||
+                                                        index % 8 == 0 ||
+                                                        index == cloudOnlyCandidates
+                                                    ) {
+                                                        setSyncProgress(
+                                                            SyncProgressPhase.REGISTERING_CLOUD_ONLY,
+                                                            "Indexando arquivos da nuvem…",
+                                                            "$index / $cloudOnlyCandidates na nuvem · " +
+                                                                "${cloudOnlyCounted.get()} já gravados nesta passagem · " +
+                                                                "até ${ThumbnailPace.stageCap(PARALLEL_CLOUD_ONLY_REGISTER)} em paralelo.",
+                                                            alsoUpdateLastMessage = false,
+                                                            done = index,
+                                                            total = cloudOnlyCandidates,
+                                                        )
+                                                    }
+                                                    removeFromRunQueue(path)
+                                                    removeActiveSyncItem(path)
+                                                    topUpCloudOnlyQueue()
+                                                }
                                             }
                                         }
                                     }
-                                }
-                            }.awaitAll()
+                                }.awaitAll()
+                            }
                         }
+                        cloudOnly += cloudOnlyCounted.get()
+                        clearRunQueueOnly()
+                        finishMissingCloudThumbnailsDuringCloudIndex()
                     }
-                    cloudOnly += cloudOnlyCounted.get()
-                    if (cloudOnlyCandidates > 0) clearRunQueueOnly()
-                    finishMissingCloudThumbnailsDuringCloudIndex()
 
                     val pendingCount = syncMetadataDao.countPendingOperations()
                     var freedLocal = 0
