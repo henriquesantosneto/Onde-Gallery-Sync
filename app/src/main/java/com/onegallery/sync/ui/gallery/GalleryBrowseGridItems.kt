@@ -50,6 +50,33 @@ fun resolveBrowseGridItems(
     return emptyList()
 }
 
+/**
+ * Enquanto a biblioteca grande ainda ordena fora da tela, a rota do álbum
+ * não pode cair na grade inteira. A aba Fotos continua esperando essa ordenação.
+ */
+fun browseGridItemsUntilSorted(
+    requiresActiveBrowseFilter: Boolean,
+    libraryItems: List<GalleryDisplayItem>,
+    browseItemsFromState: List<GalleryDisplayItem>,
+    sortOrder: GallerySortOrder,
+    routeAlbumFolderKey: String?,
+    routePlaceMatchKey: String?,
+    routePlaceTitle: String?,
+    mediaCacheRepository: MediaCacheRepository,
+): List<GalleryDisplayItem> {
+    if (!requiresActiveBrowseFilter) return libraryItems
+    return resolveBrowseGridItems(
+        requiresActiveBrowseFilter = true,
+        libraryItems = libraryItems,
+        browseItemsFromState = browseItemsFromState,
+        sortOrder = sortOrder,
+        routeAlbumFolderKey = routeAlbumFolderKey,
+        routePlaceMatchKey = routePlaceMatchKey,
+        routePlaceTitle = routePlaceTitle,
+        mediaCacheRepository = mediaCacheRepository,
+    )
+}
+
 internal fun browseGridItemsAlbumFolderMatches(
     items: List<GalleryDisplayItem>,
     albumFolderKey: String,

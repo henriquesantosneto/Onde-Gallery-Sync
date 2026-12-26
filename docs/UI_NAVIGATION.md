@@ -39,7 +39,7 @@ Após setup: **três abas** (`MainTab`: Galeria, Álbuns, Ajustes).
 | Rota | Destino |
 |------|---------|
 | `settings/sync` | `SyncStatusScreen` (entrada em Ajustes → item **Sync**; barra de progresso no item enquanto roda) |
-| `albums/browse/folder/{folderKey}` | `GalleryScreen` filtrada por pasta (a aba Álbuns permanece selecionada) |
+| `albums/browse/folder/{folderKey}` | `GalleryScreen` filtrada por pasta (a aba Álbuns permanece selecionada). A grade mostra só esse álbum, inclusive enquanto a biblioteca grande ainda ordena |
 | `albums/browse/place/{placeKey}/{placeTitle}` | `GalleryScreen` filtrada por lugar |
 | `places_map` | `PlacesMapScreen` |
 | foto aberta | `MediaDetailScreen` sobre a grade, sem rota própria no NavHost |

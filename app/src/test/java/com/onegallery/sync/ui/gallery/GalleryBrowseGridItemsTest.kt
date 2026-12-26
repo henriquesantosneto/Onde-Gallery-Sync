@@ -162,6 +162,37 @@ class GalleryBrowseGridItemsTest {
     }
 
     @Test
+    fun albumRoute_doesNotShowWholeLibraryWhileLargeSortIsPending() {
+        val library = listOf(
+            item("a", "Camera"),
+            item("b", "DMSO"),
+            item("c", "WhatsApp"),
+        )
+        val pending = browseGridItemsUntilSorted(
+            requiresActiveBrowseFilter = true,
+            libraryItems = library,
+            browseItemsFromState = library,
+            sortOrder = GallerySortOrder.DATE_NEWEST,
+            routeAlbumFolderKey = "DMSO",
+            routePlaceMatchKey = null,
+            routePlaceTitle = null,
+            mediaCacheRepository = repo,
+        )
+        assertEquals(listOf("b"), pending.map { it.canonicalPath })
+        val photosTab = browseGridItemsUntilSorted(
+            requiresActiveBrowseFilter = false,
+            libraryItems = library,
+            browseItemsFromState = library,
+            sortOrder = GallerySortOrder.DATE_NEWEST,
+            routeAlbumFolderKey = null,
+            routePlaceMatchKey = null,
+            routePlaceTitle = null,
+            mediaCacheRepository = repo,
+        )
+        assertEquals(listOf("a", "b", "c"), photosTab.map { it.canonicalPath })
+    }
+
+    @Test
     fun albumRoute_usesStateWhenAlreadyFiltered() {
         val dmsoOnly = listOf(item("b", "DMSO"))
         val library = listOf(item("a", "Camera"), item("b", "DMSO"))

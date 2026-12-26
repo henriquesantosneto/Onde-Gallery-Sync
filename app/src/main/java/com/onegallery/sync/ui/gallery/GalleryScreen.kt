@@ -170,7 +170,16 @@ fun GalleryScreen(
     val resolvedBrowseGridItems = when {
         !sortOffMainThread -> inlineBrowseGridItems.orEmpty()
         deferredBrowseGridItems != null -> deferredBrowseGridItems!!
-        else -> libraryForGrid
+        else -> browseGridItemsUntilSorted(
+            requiresActiveBrowseFilter = requiresActiveBrowseFilter,
+            libraryItems = libraryForGrid,
+            browseItemsFromState = gridFrame.items,
+            sortOrder = activeSort,
+            routeAlbumFolderKey = routeAlbumFolderKey,
+            routePlaceMatchKey = routePlaceMatchKey,
+            routePlaceTitle = routePlaceTitle,
+            mediaCacheRepository = mediaCacheRepository,
+        )
     }
     // Biblioteca grande recalcula a lista fora da tela. A exclusão já saiu da publicação
     // e não pode esperar esse recálculo para sumir da grade.

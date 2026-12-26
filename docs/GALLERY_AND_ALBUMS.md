@@ -116,4 +116,4 @@ A miniatura residente é RGB_565 e, quando o aparelho aceita, vira bitmap de har
 
 ## Navegação aninhada
 
-Ver [UI_NAVIGATION.md](UI_NAVIGATION.md): filtro `GalleryBrowseFilter.AlbumFolder` / `Place` reutiliza `GalleryScreen` dentro da aba Álbuns.
+Ver [UI_NAVIGATION.md](UI_NAVIGATION.md): filtro `GalleryBrowseFilter.AlbumFolder` / `Place` reutiliza `GalleryScreen` dentro da aba Álbuns. O toque no álbum abre só os itens daquele álbum. Com biblioteca grande, a grade não mostra a lista inteira de Fotos enquanto a ordenação ainda sai da tela.
