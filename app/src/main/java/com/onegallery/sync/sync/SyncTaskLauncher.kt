@@ -84,6 +84,9 @@ class SyncTaskLauncher(
     ) {
         launchManaged {
             coordinator.connectGraphSyncFolder(itemId, driveRelativePath, label)
+            // A primeira configuração começa com o observador parado. Sem isto,
+            // foto nova no celular só entra depois de reabrir o app.
+            app.rescheduleBackgroundSync()
             SyncForegroundService.awaitSyncFinished(app)
             startSyncAfterFolderChoice(userInitiated)
         }
@@ -96,6 +99,7 @@ class SyncTaskLauncher(
     ) {
         launchManaged {
             coordinator.connectDropboxSyncFolder(path, label)
+            app.rescheduleBackgroundSync()
             SyncForegroundService.awaitSyncFinished(app)
             startSyncAfterFolderChoice(userInitiated)
         }

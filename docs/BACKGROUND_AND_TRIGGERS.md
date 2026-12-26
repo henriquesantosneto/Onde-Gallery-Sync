@@ -56,10 +56,11 @@ Miniaturas em andamento, com a notificação ainda visível, não impedem o pró
 ## MediaLibraryChangeWatcher
 
 - Observa URIs de imagens e vídeos no MediaStore enquanto a configuração inicial já terminou, mesmo com o sync em segundo plano desligado.
-- Na hora, invalida a leitura local e grava no Room só o que mudou no aparelho, depois de **400 ms**. A foto nova entra na grade com a miniatura do MediaStore, sem esperar o JPEG do app. Foto que sumiu do MediaStore sai do índice nessa mesma leitura, para não ficar célula cinza.
+- Na hora, invalida a leitura local e grava no Room só o que mudou no aparelho, depois de **400 ms**. A foto nova entra na grade com a miniatura do MediaStore, sem esperar o JPEG do app e sem esperar o sync da nuvem. A grade relê o índice nessa hora, mesmo durante prefetch ou sync. Se o mutex estiver ocupado, o arquivo novo entra assim mesmo; a saída do que sumiu espera o mutex e tenta de novo. Foto que sumiu do MediaStore sai do índice nessa leitura, para não ficar célula cinza.
+- Escolher a pasta do OneDrive ou do Dropbox, na primeira configuração ou ao reconfigurar, liga de novo o observador. Na primeira abertura o setup ainda não tinha terminado e o observador estava parado.
 - **Debounce do sync:** 8 s (`DEBOUNCE_MS`) antes de reagir.
 - Enfileira sync com delay **30 s** (`LIBRARY_CHANGE_DELAY_SEC`) para agrupar imports (WhatsApp, câmera). O `enqueueSyncSoon` padrão, usado por outros gatilhos, também é 30 s. No modo só aparelho essa fila de nuvem não entra; a leitura local do observador continua.
-- O sync em segundo plano continua **suprimido** enquanto sync está rodando e por janelas após sync / liberação de espaço (evita ciclo infinito). A gravação rápida no Room espera o mutex e tenta de novo.
+- O sync em segundo plano continua **suprimido** enquanto sync está rodando e por janelas após sync / liberação de espaço (evita ciclo infinito). A conferência completa do aparelho espera o mutex e tenta de novo. O arquivo novo não espera essa vez.
 
 ## Callback de rede (`OneGalleryApplication`)
 
@@ -96,7 +97,7 @@ A regra vem ligada, com limite padrão de **30%**. Nos Ajustes dá para desligar
 
 - Aba **Sync** ou **Ajustes** → a tela chama `SyncForegroundService.requestSync` com `userInitiated = true` (ignora alguns deferrals de tempo, mas ainda respeita mutex, rede e a regra de bateria).
 - **Cold start:** o sync automático (WorkManager / rede / MediaStore) fica **adiado** até `GalleryViewModel` sinalizar que a galeria está usável (`markGalleryUsableForAutoSync`), depois de spill/índice local/bootstrap. Só então o agendador enfileira sync com ~25 s de folga (`GALLERY_AUTO_SYNC_DELAY_AFTER_USABLE_MS`). No modo só aparelho essa fila não entra. Indexação local inicial (`warmLocalIndexIfEmpty`) e miniaturas da grade **não** esperam isso. Sync **manual** ignora a trava.
-- Primeiro sync após escolha de pasta na nuvem: continua pelo fluxo de setup (`OneGalleryApp` após login/pasta).
+- Primeiro sync após escolha de pasta na nuvem: começa na hora pelo fluxo de setup (`OneGalleryApp` após login/pasta). A reconfiguração usa o mesmo caminho. No modo só aparelho, a escolha indexa o aparelho na hora e não relança sync de nuvem.
 
 ## Diagrama simplificado
 

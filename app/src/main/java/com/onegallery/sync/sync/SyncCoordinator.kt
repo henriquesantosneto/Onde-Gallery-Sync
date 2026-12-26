@@ -351,6 +351,8 @@ class SyncCoordinator(
     private val foregroundWorkerJob = AtomicReference<Job?>(null)
     private var albumCoverRevisionJob: Job? = null
     private var libraryChangeIndexJob: Job? = null
+    /** Foto ou vídeo novo no aparelho: a grade relê o índice sem o atraso do prefetch. */
+    private val libraryChangeGalleryEpoch = MutableStateFlow(0L)
     private var bulkGalleryDisplayRefreshJob: Job? = null
     private var backgroundThumbPrefetchJob: Job? = null
     private val backgroundThumbPrefetchDeferred = java.util.concurrent.atomic.AtomicBoolean(false)
@@ -1523,6 +1525,12 @@ class SyncCoordinator(
             }
         }
         if (rowCount > 0) emitFullIndex()
+        val emitLock = Mutex()
+        launch {
+            libraryChangeGalleryEpoch.drop(1).collect {
+                emitLock.withLock { emitFullIndex() }
+            }
+        }
         syncMetadataDao.observeGalleryIndexSignature()
             .distinctUntilChanged()
             .debounce {
@@ -1536,7 +1544,7 @@ class SyncCoordinator(
                     else -> GALLERY_METADATA_DEBOUNCE_MS
                 }
             }
-            .collect { emitFullIndex() }
+            .collect { emitLock.withLock { emitFullIndex() } }
     }.flowOn(Dispatchers.IO)
     private val indexStatsSqlQuery =
         androidx.sqlite.db.SimpleSQLiteQuery(GalleryMapper.buildSyncIndexStatsSql())
@@ -1703,7 +1711,9 @@ class SyncCoordinator(
         libraryChangeIndexJob = scope.launch(Dispatchers.IO) {
             delay(LIBRARY_CHANGE_INDEX_DEBOUNCE_MS)
             if (!syncPreferences.hasCompletedSetup) return@launch
-            repeat(4) { attempt ->
+            // Sync ou miniatura pode segurar o mutex. A foto nova entra mesmo assim.
+            // A conferência do que sumiu espera o mutex e tenta de novo, sem desistir.
+            while (isActive) {
                 if (longTaskMutex.tryLock()) {
                     try {
                         localMediaRepository.invalidateLocalGallerySnapshot()
@@ -1712,15 +1722,53 @@ class SyncCoordinator(
                             val pass = applyLocalIndexPass(items, lightMetadataOnly = true)
                             reconcileMissingLocalItems(pass.seenPaths)
                         }
-                        notifyGalleryDisplayRefresh()
+                        noteLibraryChangeForGallery()
                     } finally {
                         longTaskMutex.unlock()
                     }
                     return@launch
                 }
-                if (attempt < 3) delay(LIBRARY_CHANGE_INDEX_RETRY_MS)
+                indexNewLocalMediaWithoutWaitingForSync()
+                noteLibraryChangeForGallery()
+                delay(LIBRARY_CHANGE_INDEX_RETRY_MS)
             }
         }
+    }
+
+    private fun noteLibraryChangeForGallery() {
+        libraryChangeGalleryEpoch.value = System.nanoTime()
+        notifyGalleryDisplayRefresh()
+    }
+
+    /**
+     * Grava só arquivo do aparelho que ainda não está no índice.
+     * Não apaga linha e não espera o sync da nuvem nem a leva de miniaturas.
+     */
+    private suspend fun indexNewLocalMediaWithoutWaitingForSync() {
+        localMediaRepository.invalidateLocalGallerySnapshot()
+        val items = localMediaRepository.loadLocalGallerySnapshot()
+        if (items.isEmpty()) return
+        val existing = syncMetadataDao.getAll()
+        val knownPaths = existing.mapTo(HashSet()) { it.canonicalPath }
+        val knownIds = existing.mapNotNullTo(HashSet()) { it.localMediaId }
+        val fresh = ArrayList<SyncMetadataEntity>()
+        for (item in items) {
+            val canonical = SyncPaths.canonicalFromLocal(item)
+            if (!localMediaIsNewToIndex(canonical, item.id, knownPaths, knownIds, userDeletedPaths)) {
+                continue
+            }
+            fresh.add(
+                mergeLocalIntoEntity(
+                    item = item,
+                    canonical = canonical,
+                    existing = null,
+                    lightMetadataOnly = true,
+                ),
+            )
+            knownPaths.add(canonical)
+            knownIds.add(item.id)
+        }
+        if (fresh.isNotEmpty()) upsertMetadataRows(fresh)
     }
 
     /** Estilo galeria: só os álbuns afetados, após miniatura local gravada (lote curto). */
@@ -8017,3 +8065,17 @@ data class SyncSummary(
     val pendingDownloadPlaceholders: Int,
     val cloudOnly: Int,
 )
+
+/** Arquivo do aparelho que a grade ainda não tem. Caminho já excluído pelo usuário fica de fora. */
+internal fun localMediaIsNewToIndex(
+    canonicalPath: String,
+    localMediaId: Long,
+    knownCanonicalPaths: Set<String>,
+    knownLocalMediaIds: Set<Long>,
+    deletedCanonicalPaths: Set<String>,
+): Boolean {
+    if (canonicalPath in deletedCanonicalPaths) return false
+    if (canonicalPath in knownCanonicalPaths) return false
+    if (localMediaId in knownLocalMediaIds) return false
+    return true
+}

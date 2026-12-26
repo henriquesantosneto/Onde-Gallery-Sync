@@ -72,6 +72,8 @@ Arquivo: `GalleryBrowseVisibility.kt`
 - `SyncForegroundService` chama `startForeground` no `onCreate` e no `onStartCommand` antes de qualquer parada ou leitura lenta. Zerar o índice espera essa promoção fora da thread principal. Não começar a limpeza do índice enquanto o serviço ainda não entrou em primeiro plano.
 - A notificação visível espera `VISIBLE_DELAY_MS` (5 s). O `startForeground` continua imediato, com canal silencioso. Se o trabalho acabar antes, o ícone da barra não aparece.
 - No modo só aparelho, não enfileirar sync de nuvem (periódico, rede, bateria, watcher, boot). O observador do MediaStore continua indexando o aparelho. `runBidirectionalSync` nesse modo não valida a nuvem, não deixa `resumeCloudAfterLocalPrep` ligado e não falha com “Modo só galeria local”.
+- Escolher o modo na primeira configuração ou reconfigurar começa o trabalho na hora: pasta da nuvem chama o mesmo `runBidirectionalSync`; só aparelho indexa o aparelho. Escolher a pasta da nuvem também religa o observador do MediaStore. Não disparar outro auto-sync na abertura do app.
+- Foto ou vídeo criado no celular entra no índice e na grade sem esperar o sync da nuvem. Se o mutex estiver ocupado, gravar só o arquivo novo. A grade relê o índice na hora, sem o atraso longo do prefetch.
 
 Alterar visibilidade **sem** alterar esta função (ou o mapper) quebra o contrato documentado em `GALLERY_AND_ALBUMS.md`.
 
