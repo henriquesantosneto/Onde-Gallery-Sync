@@ -1015,6 +1015,7 @@ class SyncCoordinator(
         val scope = backgroundScope ?: return
         scope.launch(Dispatchers.IO) {
             if (!syncPreferences.backgroundSyncAlwaysEnabled || !syncPreferences.hasCompletedSetup) return@launch
+            if (syncPreferences.syncMode == SyncMode.LOCAL_ONLY) return@launch
             if (syncPreferences.isAutoSyncPaused()) return@launch
             delay(GALLERY_AUTO_SYNC_DELAY_AFTER_USABLE_MS)
             if (_state.value.isRunning) return@launch
@@ -2745,6 +2746,17 @@ class SyncCoordinator(
         if (!SyncCapability.bidirectionalSyncEnabled) {
             clearAbandonedSyncStart()
             return Result.failure(UnsupportedOperationException(SyncCapability.NOT_ENABLED_MESSAGE))
+        }
+        if (syncPreferences.syncMode == SyncMode.LOCAL_ONLY) {
+            // Sem nuvem: não entra no sync que falha e relança. O índice do aparelho
+            // segue pelo observador da galeria, ou por um pedido explícito.
+            syncPreferences.resumeCloudAfterLocalPrep = false
+            if (userInitiated) {
+                indexLocalLibrary(userInitiated = true)
+            }
+            syncPreferences.lastBidirectionalSyncCompletedAtMs = System.currentTimeMillis()
+            clearAbandonedSyncStart()
+            return Result.success(SyncSummary(0, 0, 0))
         }
 
         if (!longTaskMutex.tryLock()) {

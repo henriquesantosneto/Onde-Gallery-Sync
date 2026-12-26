@@ -105,6 +105,7 @@ class SyncTaskLauncher(
     fun switchToLocalOnly() {
         launchManaged {
             coordinator.useLocalOnlyMode()
+            app.rescheduleBackgroundSync()
             SyncForegroundService.awaitSyncFinished(app)
             coordinator.indexLocalLibrary(userInitiated = true)
         }

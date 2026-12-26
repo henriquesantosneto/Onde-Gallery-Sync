@@ -70,6 +70,8 @@ Arquivo: `GalleryBrowseVisibility.kt`
 - Na galeria só no aparelho, o ícone da grade é o celular para foto que está no aparelho. Não mostrar a nuvem com visto só porque o índice ainda guarda o id antigo da nuvem. Foto `LOCAL_ONLY` também fica com o celular.
 - Arquivo no aparelho que ainda não cruzou com a nuvem mostra o ícone do aparelho. A nuvem com visto só aparece depois que a comparação marcou `SYNCED` e o id remoto está no índice. A listagem pode gravar o id antes disso; a indexação do aparelho não promove `LOCAL_ONLY` para `SYNCED` só porque esse id existe.
 - `SyncForegroundService` chama `startForeground` no `onCreate` e no `onStartCommand` antes de qualquer parada ou leitura lenta. Zerar o índice espera essa promoção fora da thread principal. Não começar a limpeza do índice enquanto o serviço ainda não entrou em primeiro plano.
+- A notificação visível espera `VISIBLE_DELAY_MS` (5 s). O `startForeground` continua imediato, com canal silencioso. Se o trabalho acabar antes, o ícone da barra não aparece.
+- No modo só aparelho, não enfileirar sync de nuvem (periódico, rede, bateria, watcher, boot). O observador do MediaStore continua indexando o aparelho. `runBidirectionalSync` nesse modo não valida a nuvem, não deixa `resumeCloudAfterLocalPrep` ligado e não falha com “Modo só galeria local”.
 
 Alterar visibilidade **sem** alterar esta função (ou o mapper) quebra o contrato documentado em `GALLERY_AND_ALBUMS.md`.
 

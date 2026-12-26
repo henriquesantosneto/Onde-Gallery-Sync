@@ -201,6 +201,12 @@ class SyncForegroundStartTest {
     }
 
     @Test
+    fun visibleNotification_waitsFiveSeconds() {
+        org.junit.Assert.assertEquals(5_000L, SyncForegroundNotifications.VISIBLE_DELAY_MS)
+        assertFalse(SyncForegroundNotifications.visibleNotificationAllowed)
+    }
+
+    @Test
     fun foregroundGate_opensWhenTheServicePromotes() {
         val gate = ForegroundReadyGate()
         gate.close()

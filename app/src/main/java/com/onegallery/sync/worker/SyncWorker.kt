@@ -27,6 +27,9 @@ class SyncWorker(
         }
         val userInitiated = inputData.getBoolean(KEY_USER_INITIATED, false)
         val handoff = inputData.getBoolean(KEY_HANDOFF, false)
+        if (!userInitiated && prefs.syncMode == com.onegallery.sync.sync.SyncMode.LOCAL_ONLY) {
+            return Result.success()
+        }
         app.syncCoordinator.setWorkerForegroundSession(true)
         app.syncCoordinator.setSyncWorkerSession(true)
         app.syncCoordinator.noteWorkerForegroundJob(coroutineContext[Job])
@@ -98,6 +101,9 @@ class SyncWorker(
             )
             if (!resumed) return Result.retry()
             com.onegallery.sync.sync.SyncForegroundService.awaitSyncFinished(app)
+            return Result.success()
+        }
+        if (!userInitiated && prefs.syncMode == com.onegallery.sync.sync.SyncMode.LOCAL_ONLY) {
             return Result.success()
         }
         if (!userInitiated && !prefs.backgroundSyncAlwaysEnabled) {

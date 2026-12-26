@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
@@ -35,7 +36,13 @@ class SyncForegroundService : Service() {
 
     private val serviceJob = SupervisorJob()
     private val serviceScope = CoroutineScope(serviceJob + Dispatchers.Default)
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var destroying = false
+    private val revealVisibleNotification = Runnable {
+        if (!foregroundReady.get() || destroying) return@Runnable
+        SyncForegroundNotifications.visibleNotificationAllowed = true
+        promote(syncNotificationMessage(null))
+    }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -138,6 +145,8 @@ class SyncForegroundService : Service() {
         destroying = true
         serviceScope.cancel()
         if (liveService === this) liveService = null
+        mainHandler.removeCallbacks(revealVisibleNotification)
+        SyncForegroundNotifications.visibleNotificationAllowed = false
         if (foregroundReady.getAndSet(false)) {
             runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         }
@@ -177,7 +186,18 @@ class SyncForegroundService : Service() {
         if (postForeground(immediate, percent = null, indeterminate = true)) {
             foregroundReady.set(true)
             foregroundGate.open()
+            scheduleVisibleNotification()
         }
+    }
+
+    /** startForeground já aconteceu. O ícone da barra só aparece se o trabalho passar do atraso. */
+    private fun scheduleVisibleNotification() {
+        if (SyncForegroundNotifications.visibleNotificationAllowed) return
+        mainHandler.removeCallbacks(revealVisibleNotification)
+        mainHandler.postDelayed(
+            revealVisibleNotification,
+            SyncForegroundNotifications.VISIBLE_DELAY_MS,
+        )
     }
 
     private fun promote(message: String) {
@@ -223,6 +243,8 @@ class SyncForegroundService : Service() {
             return
         }
         foregroundReady.set(false)
+        mainHandler.removeCallbacks(revealVisibleNotification)
+        SyncForegroundNotifications.visibleNotificationAllowed = false
         if (removeNotification) {
             runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
             SyncForegroundNotifications.cancel(this)

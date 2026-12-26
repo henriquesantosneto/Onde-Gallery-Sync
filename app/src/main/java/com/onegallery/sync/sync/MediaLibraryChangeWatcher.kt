@@ -33,6 +33,7 @@ class MediaLibraryChangeWatcher(
 
     private fun scheduleDebouncedSync() {
         if (!syncPreferences.backgroundSyncAlwaysEnabled) return
+        if (syncPreferences.syncMode == SyncMode.LOCAL_ONLY) return
         if (syncPreferences.isAutoSyncPaused()) return
         if (syncPreferences.isMediaLibraryWatchSuppressed()) {
             BackgroundSyncScheduler.enqueueDeferredAutoSync(context, syncPreferences)

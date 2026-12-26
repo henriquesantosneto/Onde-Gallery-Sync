@@ -46,6 +46,13 @@ object BackgroundSyncScheduler {
             return
         }
         app.mediaLibraryChangeWatcher.start()
+        if (prefs.syncMode == com.onegallery.sync.sync.SyncMode.LOCAL_ONLY) {
+            prefs.resumeCloudAfterLocalPrep = false
+            WorkManager.getInstance(app).cancelUniqueWork(SyncWorker.UNIQUE_NAME)
+            WorkManager.getInstance(app).cancelUniqueWork(IMMEDIATE_UNIQUE)
+            WorkManager.getInstance(app).cancelUniqueWork(DEFERRED_UNIQUE)
+            return
+        }
         if (!prefs.backgroundSyncAlwaysEnabled) {
             WorkManager.getInstance(app).cancelUniqueWork(SyncWorker.UNIQUE_NAME)
             WorkManager.getInstance(app).cancelUniqueWork(IMMEDIATE_UNIQUE)
@@ -59,6 +66,7 @@ object BackgroundSyncScheduler {
     fun enqueuePeriodic(app: OneGalleryApplication) {
         val prefs = app.syncPreferences
         if (!prefs.backgroundSyncAlwaysEnabled || !prefs.hasCompletedSetup) return
+        if (prefs.syncMode == com.onegallery.sync.sync.SyncMode.LOCAL_ONLY) return
         val request = PeriodicWorkRequestBuilder<SyncWorker>(
             prefs.backgroundSyncIntervalMinutes.toLong(),
             TimeUnit.MINUTES,
@@ -83,6 +91,7 @@ object BackgroundSyncScheduler {
         policy: ExistingWorkPolicy = ExistingWorkPolicy.REPLACE,
     ) {
         if (!prefs.backgroundSyncAlwaysEnabled || !prefs.hasCompletedSetup) return
+        if (prefs.syncMode == com.onegallery.sync.sync.SyncMode.LOCAL_ONLY) return
         if (prefs.isAutoSyncPaused()) return
         if (BatteryMonitor(context).blocksSync(prefs)) return
         val cooldownMs = prefs.millisUntilBackgroundSyncAllowed()
@@ -114,6 +123,7 @@ object BackgroundSyncScheduler {
         extraDelayMs: Long = 0L,
     ) {
         if (!prefs.backgroundSyncAlwaysEnabled || !prefs.hasCompletedSetup) return
+        if (prefs.syncMode == com.onegallery.sync.sync.SyncMode.LOCAL_ONLY) return
         if (prefs.isAutoSyncPaused()) return
         if (BatteryMonitor(context).blocksSync(prefs)) return
         val waitMs = (prefs.millisUntilBackgroundSyncAllowed() + extraDelayMs).coerceAtLeast(0L)

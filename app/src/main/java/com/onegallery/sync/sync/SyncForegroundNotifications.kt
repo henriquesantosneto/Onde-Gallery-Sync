@@ -22,9 +22,16 @@ import com.onegallery.sync.R
 object SyncForegroundNotifications {
     /** v2: IMPORTANCE_DEFAULT para aparecer na barra de status (v1 era LOW). */
     const val CHANNEL_ID = "onegallery_sync_v2"
+    /** Canal silencioso: o serviço sobe na hora, sem ícone na barra. */
+    const val QUIET_CHANNEL_ID = "onegallery_sync_quiet"
     const val NOTIFICATION_ID = 4101
+    /** A notificação visível só entra se o trabalho ainda estiver rodando depois disso. */
+    const val VISIBLE_DELAY_MS = 5_000L
     /** Outro id: o worker de miniaturas não pode apagar a notificação do sync ao terminar. */
     const val THUMBNAIL_NOTIFICATION_ID = 4102
+
+    @Volatile
+    var visibleNotificationAllowed: Boolean = false
 
     fun cancel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -43,6 +50,18 @@ object SyncForegroundNotifications {
             setShowBadge(true)
         }
         manager.createNotificationChannel(channel)
+        val quiet = NotificationChannel(
+            QUIET_CHANNEL_ID,
+            context.getString(R.string.sync_notification_channel),
+            NotificationManager.IMPORTANCE_MIN,
+        ).apply {
+            description = context.getString(R.string.sync_notification_channel_desc)
+            setShowBadge(false)
+            setSound(null, null)
+            enableVibration(false)
+            enableLights(false)
+        }
+        manager.createNotificationChannel(quiet)
     }
 
     fun buildNotification(
@@ -59,7 +78,8 @@ object SyncForegroundNotifications {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val builder = NotificationCompat.Builder(context, CHANNEL_ID)
+        val visible = visibleNotificationAllowed
+        val builder = NotificationCompat.Builder(context, if (visible) CHANNEL_ID else QUIET_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_sync)
             .setContentTitle(context.getString(R.string.sync_notification_title))
             .setContentText(message)
@@ -67,6 +87,7 @@ object SyncForegroundNotifications {
             .setContentIntent(openApp)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
+            .setSilent(!visible)
         if (percent != null) {
             builder.setProgress(100, percent, false)
         } else if (indeterminate) {
@@ -74,8 +95,14 @@ object SyncForegroundNotifications {
         }
         builder
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
-            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
-            .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+            .setVisibility(
+                if (visible) NotificationCompat.VISIBILITY_PUBLIC
+                else NotificationCompat.VISIBILITY_SECRET,
+            )
+            .setForegroundServiceBehavior(
+                if (visible) NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE
+                else NotificationCompat.FOREGROUND_SERVICE_DEFERRED,
+            )
         return builder.build()
     }
 

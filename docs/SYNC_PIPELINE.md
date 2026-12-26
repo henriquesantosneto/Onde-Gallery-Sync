@@ -10,7 +10,7 @@ O motor central é `SyncCoordinator` (`app/src/main/java/com/onegallery/sync/syn
 | `clearSyncIndex` | Limpa índice, miniaturas, sessão da galeria, ponto de listagem e progresso. **Zerar índice** e qualquer troca de modo, pasta ou provedor chamam esta função. Não apaga foto do celular nem arquivo na nuvem. A conta da nuvem continua |
 | `resetSyncIndexForFreshStart` | Chama `clearSyncIndex`. A tela mostra **Zerando índice…** |
 | `indexLocalLibrary()` / `prepareDeviceLibraryBeforeCloudValidation` | A indexação do aparelho |
-| `runBidirectionalSync(userInitiated)` | Indexa o aparelho e depois a nuvem. Configurar a pasta e zerar o índice chamam este mesmo sync depois da limpeza |
+| `runBidirectionalSync(userInitiated)` | Indexa o aparelho e depois a nuvem. Configurar a pasta e zerar o índice chamam este mesmo sync depois da limpeza. No modo só aparelho, um pedido explícito indexa o aparelho e não tenta a nuvem. O sync automático não entra nesse caminho |
 | `reprocessEntireGallery()` | Checagem manual da galeria inteira. Só completa o que ainda falta |
 | Miniaturas e data de captura | Preview e data de captura mantêm a tela em rodando e a notificação até terminarem |
 | `ensureThumbnailCached(path)` | Uma miniatura (grade, detalhe, prefetch) |

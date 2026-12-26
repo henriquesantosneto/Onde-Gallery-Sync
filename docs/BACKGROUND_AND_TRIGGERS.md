@@ -34,6 +34,7 @@ Manter o índice `sync_metadata` alinhado com o MediaStore e com a nuvem ativa (
 ### Pré-condições (não enfileira se)
 
 - `backgroundSyncAlwaysEnabled == false`
+- modo só galeria local (`SyncMode.LOCAL_ONLY`): o watcher ainda indexa o aparelho, mas não agenda sync de nuvem
 - Setup incompleto (`hasCompletedSetup == false`)
 - `isAutoSyncPaused()` (usuário pausou)
 - `shouldDeferBackgroundSyncByTime()` (cooldown pós-cancelamento / intervalo mínimo entre auto-sync)
@@ -57,7 +58,7 @@ Miniaturas em andamento, com a notificação ainda visível, não impedem o pró
 - Observa URIs de imagens e vídeos no MediaStore enquanto a configuração inicial já terminou, mesmo com o sync em segundo plano desligado.
 - Na hora, invalida a leitura local e grava no Room só o que mudou no aparelho, depois de **400 ms**. A foto nova entra na grade com a miniatura do MediaStore, sem esperar o JPEG do app. Foto que sumiu do MediaStore sai do índice nessa mesma leitura, para não ficar célula cinza.
 - **Debounce do sync:** 8 s (`DEBOUNCE_MS`) antes de reagir.
-- Enfileira sync com delay **30 s** (`LIBRARY_CHANGE_DELAY_SEC`) para agrupar imports (WhatsApp, câmera). O `enqueueSyncSoon` padrão, usado por outros gatilhos, também é 30 s.
+- Enfileira sync com delay **30 s** (`LIBRARY_CHANGE_DELAY_SEC`) para agrupar imports (WhatsApp, câmera). O `enqueueSyncSoon` padrão, usado por outros gatilhos, também é 30 s. No modo só aparelho essa fila de nuvem não entra; a leitura local do observador continua.
 - O sync em segundo plano continua **suprimido** enquanto sync está rodando e por janelas após sync / liberação de espaço (evita ciclo infinito). A gravação rápida no Room espera o mutex e tenta de novo.
 
 ## Callback de rede (`OneGalleryApplication`)
@@ -72,6 +73,7 @@ Miniaturas em andamento, com a notificação ainda visível, não impedem o pró
 - Se o Android recriar o serviço no meio do sync, o trabalho que já está no processo continua. `syncServiceRunActive` só pede o serviço de novo se esse trabalho tiver morrido com o processo. Parar, Wi‑Fi ou bateria limpam essa marca.
 - A notificação **Sincronizando** aparece enquanto há operação longa: sync, zerar o índice, a checagem da galeria, limpar órfãos, indexar o aparelho, GPS, download de preview ou data de captura. Vale também se o app foi minimizado no meio. O texto mostra o passo geral em curso, como listar a pasta da nuvem, e a barra usa o percentual do processo inteiro, sem o nome do arquivo. Operações de cada arquivo não trocam esse texto. Quando o passo muda, a notificação acompanha. O serviço sobe uma vez; as mudanças seguintes só atualizam a notificação, para o Android não fechar o app com `ForegroundServiceDidNotStartInTimeException` enquanto a grade reconstrói o índice.
 - `onCreate` e `onStartCommand` chamam `startForeground` na hora, com um texto fixo, antes de ler o sync. Zerar o índice pede o serviço fora da thread principal e espera essa promoção, até 4 s, antes de apagar o índice. Assim a limpeza da galeria não segura a thread principal antes do serviço entrar em primeiro plano.
+- Esse primeiro `startForeground` usa o canal silencioso. O ícone da barra só aparece se o trabalho ainda estiver rodando depois de **5 s** (`VISIBLE_DELAY_MS`). Processo curto não pisca o ícone. Se o serviço precisar subir na hora, a promoção não espera esse atraso.
 - Quando essa operação termina, para ou falha, a notificação sai.
 - Se o processo voltar sem sync ativo, o serviço encerra e remove o aviso que tiver ficado.
 - Ref-count em `SyncForegroundGuard` durante o sync.
@@ -93,7 +95,7 @@ A regra vem ligada, com limite padrão de **30%**. Nos Ajustes dá para desligar
 ## Sync manual
 
 - Aba **Sync** ou **Ajustes** → a tela chama `SyncForegroundService.requestSync` com `userInitiated = true` (ignora alguns deferrals de tempo, mas ainda respeita mutex, rede e a regra de bateria).
-- **Cold start:** o sync automático (WorkManager / rede / MediaStore) fica **adiado** até `GalleryViewModel` sinalizar que a galeria está usável (`markGalleryUsableForAutoSync`), depois de spill/índice local/bootstrap. Só então o agendador enfileira sync com ~25 s de folga (`GALLERY_AUTO_SYNC_DELAY_AFTER_USABLE_MS`). Indexação local inicial (`warmLocalIndexIfEmpty`) e miniaturas da grade **não** esperam isso. Sync **manual** ignora a trava.
+- **Cold start:** o sync automático (WorkManager / rede / MediaStore) fica **adiado** até `GalleryViewModel` sinalizar que a galeria está usável (`markGalleryUsableForAutoSync`), depois de spill/índice local/bootstrap. Só então o agendador enfileira sync com ~25 s de folga (`GALLERY_AUTO_SYNC_DELAY_AFTER_USABLE_MS`). No modo só aparelho essa fila não entra. Indexação local inicial (`warmLocalIndexIfEmpty`) e miniaturas da grade **não** esperam isso. Sync **manual** ignora a trava.
 - Primeiro sync após escolha de pasta na nuvem: continua pelo fluxo de setup (`OneGalleryApp` após login/pasta).
 
 ## Diagrama simplificado
