@@ -40,7 +40,7 @@ O app continua até não faltar miniatura. A notificação e o status mostram o 
 
 ### UI durante prefetch
 
-- Fase `PREFETCH_THUMBNAILS`, headline *“Completando cache da galeria…”*. O detalhe mostra a contagem e **até N em paralelo**, com o N do ritmo atual. Se o celular apertar ou aquecer, esse N desce junto com o teto. Quando o uso deste app fica abaixo de 70% e o calor baixa, o N sobe de novo. A leva em curso acompanha esse N, sem ficar presa no valor do início.
+- Fase `PREFETCH_THUMBNAILS`, headline *“Completando cache da galeria…”*. O detalhe mostra a contagem e **até N em paralelo**, com o N do ritmo atual. Se o celular aquecer, ou a thread principal ficar parada, esse N desce junto com o teto. O processador alto deste app, sozinho, não baixa o N. Sem calor e com a tela respondendo, o N sobe de novo. A leva em curso acompanha esse N, sem ficar presa no valor do início.
 - **`activeItems`**: transferências em andamento (lista backing + throttle de progresso 280 ms).
 - **`runQueue`**: itens da leva atual. A tela Sync mostra no máximo 48 linhas de miniatura (`THUMB_RUN_QUEUE_UI_CAP`); o contador usa o total.
 

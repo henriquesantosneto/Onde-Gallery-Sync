@@ -4,6 +4,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
@@ -34,9 +36,10 @@ object ThumbnailPace {
     const val QUIET = 1
     const val IDLE_AFTER_MS = 8_000L
     const val LIGHT_CPU_MAX = 40
-    const val BUSY_CPU_MIN = 70
     const val LIGHT_SAMPLES_NEEDED = 3
     const val LOAD_SAMPLE_MS = 2_000L
+    /** Thread principal parada além disso: o aparelho não está dando conta da tela. */
+    const val MAIN_STALL_MS = 1_500L
     /** Degraus da queda e da volta quando o celular aperta ou alivia. */
     val LOAD_STEPS = intArrayOf(16, 8, 4, 2, 1)
 
@@ -155,6 +158,8 @@ object ThumbnailPace {
         } else {
             app.registerReceiver(receiver, filter)
         }
+        mainHandler = Handler(Looper.getMainLooper())
+        lastMainBeatMs = SystemClock.elapsedRealtime()
         startLoadSampler(power)
     }
 
@@ -180,16 +185,17 @@ object ThumbnailPace {
                     previousCpuMs = cpuMs
                     previousWallMs = wallMs
                 }
+                mainHandler?.post { lastMainBeatMs = SystemClock.elapsedRealtime() }
                 val thermalBusy = thermalBusy(power)
+                val overloaded = mainThreadStalled(wallMs, lastMainBeatMs)
                 val next = nextLightState(phoneLightlyUsed, cpu, thermalBusy, lowStreak, cpuReadable = cpuReadable)
                 phoneLightlyUsed = next.light
                 lowStreak = next.lowStreak
                 val load = nextLoadCeiling(
                     current = loadCeiling,
-                    cpuPercent = cpu,
                     thermalBusy = thermalBusy,
+                    overloaded = overloaded,
                     easeStreak = easeStreak,
-                    cpuReadable = cpuReadable,
                 )
                 loadCeiling = load.ceiling
                 easeStreak = load.easeStreak
@@ -219,6 +225,12 @@ object ThumbnailPace {
 
     @Volatile
     private var samplerStarted = false
+
+    @Volatile
+    private var mainHandler: Handler? = null
+
+    @Volatile
+    private var lastMainBeatMs = 0L
 }
 
 internal data class LightSample(val light: Boolean, val lowStreak: Int)
@@ -270,23 +282,25 @@ internal fun nextLightState(
  * Um degrau por amostra enquanto aperta. A volta também é um degrau,
  * e só depois de algumas amostras folgadas seguidas.
  */
+internal fun mainThreadStalled(nowMs: Long, lastBeatMs: Long): Boolean =
+    lastBeatMs > 0L && nowMs - lastBeatMs >= ThumbnailPace.MAIN_STALL_MS
+
+/**
+ * O processador deste app sobe no cache e no sync. Isso é trabalho normal e não baixa o teto.
+ * Calor, ou a thread principal parada, descem um degrau. A volta também é um degrau.
+ */
 internal fun nextLoadCeiling(
     current: Int,
-    cpuPercent: Int?,
     thermalBusy: Boolean,
+    overloaded: Boolean,
     easeStreak: Int,
-    cpuReadable: Boolean,
 ): LoadCeilingSample {
     val ceiling = current.coerceIn(ThumbnailPace.QUIET, ThumbnailPace.SYNC_SCREEN)
-    val pressured = thermalBusy ||
-        (cpuReadable && cpuPercent != null && cpuPercent >= ThumbnailPace.BUSY_CPU_MIN)
+    val pressured = thermalBusy || overloaded
     if (pressured) {
         return LoadCeilingSample(stepLoadCeiling(ceiling, down = true), easeStreak = 0)
     }
-    // Sobe ao sair da faixa de aperto. Sem leitura do processador, o calor que já baixou basta.
-    val eased = !thermalBusy && (
-        !cpuReadable || (cpuPercent != null && cpuPercent < ThumbnailPace.BUSY_CPU_MIN)
-    )
+    val eased = !thermalBusy && !overloaded
     if (!eased) return LoadCeilingSample(ceiling, easeStreak = 0)
     val streak = easeStreak + 1
     if (streak < ThumbnailPace.LIGHT_SAMPLES_NEEDED) {

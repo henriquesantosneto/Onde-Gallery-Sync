@@ -68,35 +68,23 @@ class ThumbnailPrefetchRunnerAdaptiveTest {
     fun loadCeiling_stepsDownWhileBusyAndBackUpWhenThePhoneEases() {
         var ceiling = ThumbnailPace.SYNC_SCREEN
         var ease = 0
+        val busyApp = nextLoadCeiling(ThumbnailPace.SYNC_SCREEN, thermalBusy = false, overloaded = false, easeStreak = 0)
+        assertEquals(ThumbnailPace.SYNC_SCREEN, busyApp.ceiling)
         repeat(4) {
-            val next = nextLoadCeiling(ceiling, cpuPercent = 80, thermalBusy = false, easeStreak = ease, cpuReadable = true)
+            val next = nextLoadCeiling(ceiling, thermalBusy = false, overloaded = true, easeStreak = ease)
             ceiling = next.ceiling
             ease = next.easeStreak
         }
         assertEquals(1, ceiling)
         repeat(3) {
-            val next = nextLoadCeiling(ceiling, cpuPercent = 50, thermalBusy = false, easeStreak = ease, cpuReadable = true)
+            val next = nextLoadCeiling(ceiling, thermalBusy = false, overloaded = false, easeStreak = ease)
             ceiling = next.ceiling
             ease = next.easeStreak
         }
         assertEquals(2, ceiling)
-        val stillPressed = nextLoadCeiling(2, cpuPercent = 70, thermalBusy = false, easeStreak = 0, cpuReadable = true)
-        assertEquals(1, stillPressed.ceiling)
-        var unreadCeiling = 1
-        var unreadEase = 0
-        repeat(3) {
-            val next = nextLoadCeiling(
-                unreadCeiling,
-                cpuPercent = null,
-                thermalBusy = false,
-                easeStreak = unreadEase,
-                cpuReadable = false,
-            )
-            unreadCeiling = next.ceiling
-            unreadEase = next.easeStreak
-        }
-        assertEquals(2, unreadCeiling)
-        val hot = nextLoadCeiling(8, cpuPercent = 20, thermalBusy = true, easeStreak = 2, cpuReadable = true)
+        assertTrue(mainThreadStalled(nowMs = 4_000L, lastBeatMs = 2_000L))
+        assertFalse(mainThreadStalled(nowMs = 2_400L, lastBeatMs = 2_000L))
+        val hot = nextLoadCeiling(8, thermalBusy = true, overloaded = false, easeStreak = 2)
         assertEquals(4, hot.ceiling)
         ThumbnailPace.loadCeiling = 4
         ThumbnailPace.syncQueueScreenVisible = true
