@@ -66,7 +66,7 @@ internal class ThumbnailPrefetchRunner(
     suspend fun runMissingThumbnailPrefetch(
         rows: List<SyncMetadataEntity>,
         honorSyncCancel: Boolean,
-        parallelSlots: Int = PARALLEL_THUMBNAILS,
+        @Suppress("UNUSED_PARAMETER") parallelSlots: Int = PARALLEL_THUMBNAILS,
         localSourcesOnly: Boolean = false,
         cloudSourcesOnly: Boolean = false,
         progressHeadline: String = "Completando cache da galeria…",
@@ -97,7 +97,6 @@ internal class ThumbnailPrefetchRunner(
             total += runMissingThumbnailPrefetchChunk(
                 chunk,
                 honorSyncCancel,
-                parallelSlots,
                 localSourcesOnly,
                 cloudSourcesOnly,
                 progressHeadline,
@@ -137,7 +136,6 @@ internal class ThumbnailPrefetchRunner(
     private suspend fun runMissingThumbnailPrefetchChunk(
         rows: List<SyncMetadataEntity>,
         honorSyncCancel: Boolean,
-        parallelSlots: Int,
         localSourcesOnly: Boolean,
         cloudSourcesOnly: Boolean,
         progressHeadline: String,
@@ -145,12 +143,12 @@ internal class ThumbnailPrefetchRunner(
         overallTotal: Int,
     ): Int {
         if (rows.isEmpty()) return 0
-        val slots = adaptiveParallelSlots(parallelSlots).coerceIn(1, ThumbnailPace.stageCap(PARALLEL_THUMBNAILS))
         val completed = AtomicInteger(0)
         return supervisorScope {
             rows.map { row ->
                 async {
-                    ThumbnailPace.withPermit(slots) {
+                    // currentSlots() relê o teto a cada espera. A leva não prende o N do início.
+                    ThumbnailPace.withPermit {
                         try {
                             if (honorSyncCancel) {
                                 coroutineContext.ensureActive()

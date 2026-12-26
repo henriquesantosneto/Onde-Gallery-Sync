@@ -75,11 +75,27 @@ class ThumbnailPrefetchRunnerAdaptiveTest {
         }
         assertEquals(1, ceiling)
         repeat(3) {
-            val next = nextLoadCeiling(ceiling, cpuPercent = 20, thermalBusy = false, easeStreak = ease, cpuReadable = true)
+            val next = nextLoadCeiling(ceiling, cpuPercent = 50, thermalBusy = false, easeStreak = ease, cpuReadable = true)
             ceiling = next.ceiling
             ease = next.easeStreak
         }
         assertEquals(2, ceiling)
+        val stillPressed = nextLoadCeiling(2, cpuPercent = 70, thermalBusy = false, easeStreak = 0, cpuReadable = true)
+        assertEquals(1, stillPressed.ceiling)
+        var unreadCeiling = 1
+        var unreadEase = 0
+        repeat(3) {
+            val next = nextLoadCeiling(
+                unreadCeiling,
+                cpuPercent = null,
+                thermalBusy = false,
+                easeStreak = unreadEase,
+                cpuReadable = false,
+            )
+            unreadCeiling = next.ceiling
+            unreadEase = next.easeStreak
+        }
+        assertEquals(2, unreadCeiling)
         val hot = nextLoadCeiling(8, cpuPercent = 20, thermalBusy = true, easeStreak = 2, cpuReadable = true)
         assertEquals(4, hot.ceiling)
         ThumbnailPace.loadCeiling = 4
@@ -98,9 +114,16 @@ class ThumbnailPrefetchRunnerAdaptiveTest {
 
     @Test
     fun minimizedBoostWaitsForLowCpuAndDropsWhenBusyOrHot() {
-        val first = parseProcStat("cpu  10 0 10 80 0 0 0 0 0 0")
-        val second = parseProcStat("cpu  20 0 20 160 0 0 0 0 0 0")
-        assertEquals(20, cpuUsagePercent(first!!, second!!))
+        assertEquals(
+            25,
+            processCpuPercent(
+                previousCpuMs = 1_000L,
+                currentCpuMs = 3_000L,
+                previousWallMs = 10_000L,
+                currentWallMs = 12_000L,
+                cores = 4,
+            ),
+        )
         var state = nextLightState(false, 20, thermalBusy = false, lowStreak = 0, cpuReadable = true)
         state = nextLightState(state.light, 20, thermalBusy = false, lowStreak = state.lowStreak, cpuReadable = true)
         assertFalse(state.light)

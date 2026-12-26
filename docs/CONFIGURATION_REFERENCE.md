@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.660**, `versionCode` **687**.
+Em `app/build.gradle.kts`: `versionName` **0.8.661**, `versionCode` **688**.
 
 ## SyncCoordinator
 
@@ -37,7 +37,7 @@ Em `app/build.gradle.kts`: `versionName` **0.8.660**, `versionCode` **687**.
 | `UPLOAD_SINGLE_FILE_TIMEOUT_MS` | 45 min | Tempo máximo de um envio |
 | `PARALLEL_THUMBNAILS` | 8 | Teto. A tela apagada usa 8. A tela da fila usa 16. O app minimizado usa 8, ou 16 se o celular estiver folgado |
 | `PARALLEL_THUMBNAILS_FOREGROUND_IDLE` | 6 | Miniaturas com o app aberto, se o modo econômico estiver ativo |
-| `ThumbnailPace` | 16 / 8 / 4 / 2 / 1 | Ritmo do sync em massa: tela da fila 16; app minimizado e celular folgado 16; tela apagada ou app minimizado 8; app parado 4; pessoa usando 2; rolagem ou foto aberta 1. O 16 é o teto desses dois reforços: cada item da nuvem pode segurar 512 KiB de EXIF e uma miniatura de até 1280 px, e acima disso a memória e o HTTP 429 comem o ganho. Os ritmos baixos de uso ficam iguais. Com processador a 70% ou mais, ou temperatura moderada, o teto desce um degrau a cada 2 s até o celular aliviar. A volta também é um degrau, depois de 3 amostras a 40% ou menos e sem aquecer |
+| `ThumbnailPace` | 16 / 8 / 4 / 2 / 1 | Ritmo do sync em massa: tela da fila 16; app minimizado e celular folgado 16; tela apagada ou app minimizado 8; app parado 4; pessoa usando 2; rolagem ou foto aberta 1. O 16 é o teto desses dois reforços: cada item da nuvem pode segurar 512 KiB de EXIF e uma miniatura de até 1280 px, e acima disso a memória e o HTTP 429 comem o ganho. Os ritmos baixos de uso ficam iguais. O uso do processador é o deste app (`Process.getElapsedCpuTime()`), leitura que qualquer celular libera. Com esse uso a 70% ou mais, ou temperatura moderada, o teto desce um degrau a cada 2 s até o celular aliviar. A volta também é um degrau, depois de 3 amostras abaixo de 70% e sem aquecer. Se a leitura do processador falhar, o teto volta a subir quando o calor baixa |
 | `PARALLEL_GPS_BACKFILL` | 5 | Teto de leituras de GPS. Na tela da fila, ou com o app minimizado e o celular folgado, sobe para 16. O ritmo do celular pode baixar |
 | `PARALLEL_CLOUD_ONLY_REGISTER` | 8 | Teto de itens só na nuvem. Na tela da fila, ou com o app minimizado e o celular folgado, sobe para 16. O ritmo do celular pode baixar |
 | `MAX_THUMBNAIL_PARALLELISM` | 16 | Threads de decode e leitura de miniatura. Acompanha o teto 16 da tela da fila |

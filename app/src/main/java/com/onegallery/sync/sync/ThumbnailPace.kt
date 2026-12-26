@@ -5,8 +5,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.PowerManager
+import android.os.Process
+import android.os.SystemClock
 import com.onegallery.sync.ui.gallery.GalleryGridScrollGate
-import java.io.File
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.delay
@@ -161,19 +162,26 @@ object ThumbnailPace {
         if (samplerStarted) return
         samplerStarted = true
         Thread({
-            var previous: CpuTimes? = null
+            var previousCpuMs: Long? = null
+            var previousWallMs: Long? = null
             var lowStreak = 0
             var easeStreak = 0
+            val cores = Runtime.getRuntime().availableProcessors().coerceAtLeast(1)
             while (true) {
-                val current = readCpuTimes()
-                val cpu = if (previous != null && current != null) {
-                    cpuUsagePercent(previous, current)
+                val cpuMs = readProcessCpuMs()
+                val wallMs = SystemClock.elapsedRealtime()
+                val cpuReadable = cpuMs != null
+                val cpu = if (cpuMs != null && previousCpuMs != null && previousWallMs != null) {
+                    processCpuPercent(previousCpuMs, cpuMs, previousWallMs, wallMs, cores)
                 } else {
                     null
                 }
-                if (current != null) previous = current
+                if (cpuMs != null) {
+                    previousCpuMs = cpuMs
+                    previousWallMs = wallMs
+                }
                 val thermalBusy = thermalBusy(power)
-                val next = nextLightState(phoneLightlyUsed, cpu, thermalBusy, lowStreak, cpuReadable = current != null)
+                val next = nextLightState(phoneLightlyUsed, cpu, thermalBusy, lowStreak, cpuReadable = cpuReadable)
                 phoneLightlyUsed = next.light
                 lowStreak = next.lowStreak
                 val load = nextLoadCeiling(
@@ -181,7 +189,7 @@ object ThumbnailPace {
                     cpuPercent = cpu,
                     thermalBusy = thermalBusy,
                     easeStreak = easeStreak,
-                    cpuReadable = current != null,
+                    cpuReadable = cpuReadable,
                 )
                 loadCeiling = load.ceiling
                 easeStreak = load.easeStreak
@@ -202,39 +210,33 @@ object ThumbnailPace {
         return power.currentThermalStatus >= PowerManager.THERMAL_STATUS_MODERATE
     }
 
-    private fun readCpuTimes(): CpuTimes? {
-        val line = runCatching { File("/proc/stat").bufferedReader().use { it.readLine() } }.getOrNull()
-            ?: return null
-        return parseProcStat(line)
-    }
+    /**
+     * Tempo de processador deste app. Qualquer celular libera essa leitura.
+     * `/proc/stat` do aparelho inteiro fica bloqueado para app comum desde o Android 8.
+     */
+    private fun readProcessCpuMs(): Long? =
+        runCatching { Process.getElapsedCpuTime() }.getOrNull()?.takeIf { it >= 0L }
 
     @Volatile
     private var samplerStarted = false
 }
 
-internal data class CpuTimes(val idle: Long, val total: Long)
-
 internal data class LightSample(val light: Boolean, val lowStreak: Int)
 
 internal data class LoadCeilingSample(val ceiling: Int, val easeStreak: Int)
 
-internal fun parseProcStat(line: String): CpuTimes? {
-    val parts = line.trim().split(Regex("\\s+"))
-    if (parts.size < 5 || parts[0] != "cpu") return null
-    val values = parts.drop(1).mapNotNull { it.toLongOrNull() }
-    if (values.size < 4) return null
-    val idle = values[3] + values.getOrElse(4) { 0L }
-    val total = values.sum()
-    if (total <= 0L) return null
-    return CpuTimes(idle = idle, total = total)
-}
-
-internal fun cpuUsagePercent(previous: CpuTimes, current: CpuTimes): Int? {
-    val totalDelta = current.total - previous.total
-    val idleDelta = current.idle - previous.idle
-    if (totalDelta <= 0L) return null
-    val busy = (totalDelta - idleDelta).coerceAtLeast(0L)
-    return ((busy * 100L) / totalDelta).toInt().coerceIn(0, 100)
+/** Fatia do processador usada por este app, de 0 a 100, já dividida pelos núcleos. */
+internal fun processCpuPercent(
+    previousCpuMs: Long,
+    currentCpuMs: Long,
+    previousWallMs: Long,
+    currentWallMs: Long,
+    cores: Int,
+): Int? {
+    val wallDelta = currentWallMs - previousWallMs
+    val cpuDelta = currentCpuMs - previousCpuMs
+    if (wallDelta <= 0L || cpuDelta < 0L || cores <= 0) return null
+    return ((cpuDelta * 100L) / (wallDelta * cores.toLong())).toInt().coerceIn(0, 100)
 }
 
 internal fun nextLightState(
@@ -281,8 +283,10 @@ internal fun nextLoadCeiling(
     if (pressured) {
         return LoadCeilingSample(stepLoadCeiling(ceiling, down = true), easeStreak = 0)
     }
-    val eased = !thermalBusy && cpuReadable && cpuPercent != null &&
-        cpuPercent <= ThumbnailPace.LIGHT_CPU_MAX
+    // Sobe ao sair da faixa de aperto. Sem leitura do processador, o calor que já baixou basta.
+    val eased = !thermalBusy && (
+        !cpuReadable || (cpuPercent != null && cpuPercent < ThumbnailPace.BUSY_CPU_MIN)
+    )
     if (!eased) return LoadCeilingSample(ceiling, easeStreak = 0)
     val streak = easeStreak + 1
     if (streak < ThumbnailPace.LIGHT_SAMPLES_NEEDED) {
