@@ -5301,8 +5301,7 @@ class SyncCoordinator(
         val total = thumbnailOverallTotal
         if (total <= 0) return "Contando o total de miniaturas…"
         val done = thumbnailOverallDone.get().coerceAtMost(total)
-        val remaining = (total - done).coerceAtLeast(0)
-        return "$done/$total · faltam $remaining"
+        return ThumbnailPrefetchRunner.thumbnailProgressDetail(done, total)
     }
 
     private fun holdGroupedForeground() {

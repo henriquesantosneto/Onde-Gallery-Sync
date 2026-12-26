@@ -81,11 +81,10 @@ internal class ThumbnailPrefetchRunner(
         val overallTotal = host.thumbnailOverallTotal().takeIf { it > 0 } ?: rows.size
         if (publishUi && host.shouldPublishSyncActivityUi()) {
             val overallDone = host.thumbnailOverallDone()
-            val remaining = (overallTotal - overallDone).coerceAtLeast(0)
             host.setSyncProgress(
                 SyncProgressPhase.PREFETCH_THUMBNAILS,
                 progressHeadline,
-                "$overallDone/$overallTotal · faltam ~$remaining",
+                thumbnailProgressDetail(overallDone, overallTotal, approximateRemaining = true),
                 alsoUpdateLastMessage = false,
                 done = overallDone,
                 total = overallTotal,
@@ -107,11 +106,10 @@ internal class ThumbnailPrefetchRunner(
             )
             if (publishUi && host.shouldPublishSyncActivityUi() && index < chunks.lastIndex) {
                 val overallDone = host.thumbnailOverallDone()
-                val remaining = (overallTotal - overallDone).coerceAtLeast(0)
                 host.setSyncProgress(
                     SyncProgressPhase.PREFETCH_THUMBNAILS,
                     progressHeadline,
-                    "$overallDone/$overallTotal · faltam ~$remaining",
+                    thumbnailProgressDetail(overallDone, overallTotal, approximateRemaining = true),
                     alsoUpdateLastMessage = false,
                     done = overallDone,
                     total = overallTotal,
@@ -221,11 +219,14 @@ internal class ThumbnailPrefetchRunner(
                             if (publishUi && host.shouldPublishSyncActivityUi() &&
                                 (done % 8 == 0 || done == rows.size)
                             ) {
-                                val remaining = (overallTotal - overallDone).coerceAtLeast(0)
                                 host.setSyncProgress(
                                     SyncProgressPhase.PREFETCH_THUMBNAILS,
                                     progressHeadline,
-                                    "$overallDone/$overallTotal · faltam ~$remaining · " +
+                                    thumbnailProgressDetail(
+                                        overallDone,
+                                        overallTotal,
+                                        approximateRemaining = true,
+                                    ) + " · " +
                                         host.thumbnailPrefetchProgressDetailSuffix(
                                             localSourcesOnly,
                                             cloudSourcesOnly,
@@ -254,6 +255,20 @@ internal class ThumbnailPrefetchRunner(
         fun adaptiveParallelSlots(requested: Int = PARALLEL_THUMBNAILS): Int {
             val max = ThumbnailPace.stageCap(requested.coerceAtLeast(1))
             return ThumbnailPace.currentSlots().coerceAtMost(max).coerceAtLeast(1)
+        }
+
+        /** Quantas miniaturas esta etapa pode fazer ao mesmo tempo, já com o ritmo do celular. */
+        fun parallelProgressPhrase(): String =
+            "até ${adaptiveParallelSlots()} em paralelo."
+
+        fun thumbnailProgressDetail(
+            done: Int,
+            total: Int,
+            approximateRemaining: Boolean = false,
+        ): String {
+            val remaining = (total - done).coerceAtLeast(0)
+            val tilde = if (approximateRemaining) "~" else ""
+            return "$done/$total · faltam $tilde$remaining · ${parallelProgressPhrase()}"
         }
 
         private const val THUMB_PREFETCH_RUN_CHUNK = 40

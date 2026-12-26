@@ -28,6 +28,16 @@ class ThumbnailPrefetchRunnerAdaptiveTest {
             assertEquals(2, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
             ThumbnailPace.syncQueueScreenVisible = true
             assertEquals(16, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
+            assertEquals(
+                "12/40 · faltam 28 · até 16 em paralelo.",
+                ThumbnailPrefetchRunner.thumbnailProgressDetail(12, 40),
+            )
+            ThumbnailPace.loadCeiling = 4
+            assertEquals(
+                "12/40 · faltam ~28 · até 4 em paralelo.",
+                ThumbnailPrefetchRunner.thumbnailProgressDetail(12, 40, approximateRemaining = true),
+            )
+            ThumbnailPace.loadCeiling = ThumbnailPace.SYNC_SCREEN
             ThumbnailPace.syncQueueScreenVisible = false
             ThumbnailPace.lastInteractionElapsed = ThumbnailPace.nowMs() - ThumbnailPace.IDLE_AFTER_MS - 1
             assertEquals(4, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))

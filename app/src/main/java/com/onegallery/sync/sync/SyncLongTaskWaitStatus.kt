@@ -62,8 +62,7 @@ internal fun syncLongTaskWaitStatus(
             0
         }
         val detail = if (total > 0) {
-            val remaining = (total - done).coerceAtLeast(0)
-            "$done/$total · faltam $remaining"
+            ThumbnailPrefetchRunner.thumbnailProgressDetail(done, total)
         } else {
             "Contando o total de miniaturas…"
         }

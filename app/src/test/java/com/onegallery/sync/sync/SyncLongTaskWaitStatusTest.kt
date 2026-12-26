@@ -2,6 +2,7 @@ package com.onegallery.sync.sync
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SyncLongTaskWaitStatusTest {
@@ -21,7 +22,11 @@ class SyncLongTaskWaitStatusTest {
         )
         assertEquals(SyncProgressPhase.PREFETCH_THUMBNAILS, status.phase)
         assertEquals("Completando miniaturas no cache…", status.headline)
-        assertEquals("120/800 · faltam 680", status.detail)
+        assertEquals(
+            ThumbnailPrefetchRunner.thumbnailProgressDetail(120, 800),
+            status.detail,
+        )
+        assertTrue(status.detail.contains("em paralelo"))
         assertEquals(120, status.done)
         assertEquals(800, status.total)
         assertFalse(status.headline.startsWith("Aguardando as miniaturas"))
@@ -61,6 +66,7 @@ class SyncLongTaskWaitStatusTest {
             currentPhase = SyncProgressPhase.PREFETCH_THUMBNAILS,
         )
         assertEquals("Miniaturas do Dropbox…", status.headline)
-        assertEquals("9/12 · faltam 3", status.detail)
+        assertEquals(ThumbnailPrefetchRunner.thumbnailProgressDetail(9, 12), status.detail)
+        assertTrue(status.detail.contains("em paralelo"))
     }
 }
