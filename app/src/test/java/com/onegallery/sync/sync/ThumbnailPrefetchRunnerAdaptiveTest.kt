@@ -19,6 +19,7 @@ class ThumbnailPrefetchRunnerAdaptiveTest {
         ThumbnailPace.lastInteractionElapsed = 0L
         ThumbnailPace.syncQueueScreenVisible = false
         ThumbnailPace.phoneLightlyUsed = false
+        ThumbnailPace.loadCeiling = ThumbnailPace.SYNC_SCREEN
         try {
             assertEquals(8, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
             ThumbnailPace.screenInteractive = true
@@ -49,6 +50,39 @@ class ThumbnailPrefetchRunnerAdaptiveTest {
             ThumbnailPace.lastInteractionElapsed = 0L
             ThumbnailPace.syncQueueScreenVisible = false
             ThumbnailPace.phoneLightlyUsed = false
+            ThumbnailPace.loadCeiling = ThumbnailPace.SYNC_SCREEN
+        }
+    }
+
+    @Test
+    fun loadCeiling_stepsDownWhileBusyAndBackUpWhenThePhoneEases() {
+        var ceiling = ThumbnailPace.SYNC_SCREEN
+        var ease = 0
+        repeat(4) {
+            val next = nextLoadCeiling(ceiling, cpuPercent = 80, thermalBusy = false, easeStreak = ease, cpuReadable = true)
+            ceiling = next.ceiling
+            ease = next.easeStreak
+        }
+        assertEquals(1, ceiling)
+        repeat(3) {
+            val next = nextLoadCeiling(ceiling, cpuPercent = 20, thermalBusy = false, easeStreak = ease, cpuReadable = true)
+            ceiling = next.ceiling
+            ease = next.easeStreak
+        }
+        assertEquals(2, ceiling)
+        val hot = nextLoadCeiling(8, cpuPercent = 20, thermalBusy = true, easeStreak = 2, cpuReadable = true)
+        assertEquals(4, hot.ceiling)
+        ThumbnailPace.loadCeiling = 4
+        ThumbnailPace.syncQueueScreenVisible = true
+        ThumbnailPace.appInForeground = true
+        ThumbnailPace.screenInteractive = true
+        try {
+            assertEquals(4, ThumbnailPace.currentSlots())
+            assertEquals(4, ThumbnailPace.stageCap(5))
+        } finally {
+            ThumbnailPace.loadCeiling = ThumbnailPace.SYNC_SCREEN
+            ThumbnailPace.syncQueueScreenVisible = false
+            ThumbnailPace.appInForeground = false
         }
     }
 
@@ -63,8 +97,10 @@ class ThumbnailPrefetchRunnerAdaptiveTest {
         state = nextLightState(state.light, 20, thermalBusy = false, lowStreak = state.lowStreak, cpuReadable = true)
         assertTrue(state.light)
         state = nextLightState(state.light, 80, thermalBusy = false, lowStreak = state.lowStreak, cpuReadable = true)
-        assertFalse(state.light)
+        assertTrue(state.light)
         state = nextLightState(true, 20, thermalBusy = true, lowStreak = 3, cpuReadable = true)
+        assertTrue(state.light)
+        state = nextLightState(false, 20, thermalBusy = true, lowStreak = 0, cpuReadable = true)
         assertFalse(state.light)
     }
 

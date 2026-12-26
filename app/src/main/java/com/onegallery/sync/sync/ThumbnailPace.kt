@@ -36,6 +36,8 @@ object ThumbnailPace {
     const val BUSY_CPU_MIN = 70
     const val LIGHT_SAMPLES_NEEDED = 3
     const val LOAD_SAMPLE_MS = 2_000L
+    /** Degraus da queda e da volta quando o celular aperta ou alivia. */
+    val LOAD_STEPS = intArrayOf(16, 8, 4, 2, 1)
 
     @Volatile
     var appInForeground: Boolean = false
@@ -54,6 +56,13 @@ object ThumbnailPace {
     @Volatile
     var phoneLightlyUsed: Boolean = false
 
+    /**
+     * Teto que desce um degrau a cada amostra enquanto o processador está alto
+     * ou o celular aquece, e sobe um degrau quando alivia. Começa em 16.
+     */
+    @Volatile
+    var loadCeiling: Int = SYNC_SCREEN
+
     fun syncScreenBoost(): Boolean =
         syncQueueScreenVisible && appInForeground && screenInteractive
 
@@ -62,8 +71,10 @@ object ThumbnailPace {
 
     fun highPace(): Boolean = syncScreenBoost() || minimizedLightBoost()
 
-    fun stageCap(base: Int): Int =
-        if (highPace()) SYNC_SCREEN else base.coerceAtLeast(1)
+    fun stageCap(base: Int): Int {
+        val wanted = if (highPace()) SYNC_SCREEN else base.coerceAtLeast(1)
+        return wanted.coerceAtMost(loadCeiling).coerceAtLeast(1)
+    }
 
     private val lock = Any()
     private var active = 0
@@ -75,13 +86,15 @@ object ThumbnailPace {
     }
 
     fun currentSlots(now: Long = nowMs()): Int {
-        if (highPace()) return SYNC_SCREEN
-        if (GalleryGridScrollGate.shouldUseQuietThumbnailSlot()) return QUIET
-        if (!screenInteractive) return RESTING
-        val usingNow = now - lastInteractionElapsed < IDLE_AFTER_MS
-        if (appInForeground && usingNow) return USER_ACTIVE
-        if (appInForeground) return APP_LOOKING
-        return OTHER_APP
+        val wanted = when {
+            highPace() -> SYNC_SCREEN
+            GalleryGridScrollGate.shouldUseQuietThumbnailSlot() -> QUIET
+            !screenInteractive -> RESTING
+            appInForeground && now - lastInteractionElapsed < IDLE_AFTER_MS -> USER_ACTIVE
+            appInForeground -> APP_LOOKING
+            else -> OTHER_APP
+        }
+        return wanted.coerceAtMost(loadCeiling).coerceAtLeast(1)
     }
 
     suspend fun <T> withPermit(
@@ -150,6 +163,7 @@ object ThumbnailPace {
         Thread({
             var previous: CpuTimes? = null
             var lowStreak = 0
+            var easeStreak = 0
             while (true) {
                 val current = readCpuTimes()
                 val cpu = if (previous != null && current != null) {
@@ -162,6 +176,15 @@ object ThumbnailPace {
                 val next = nextLightState(phoneLightlyUsed, cpu, thermalBusy, lowStreak, cpuReadable = current != null)
                 phoneLightlyUsed = next.light
                 lowStreak = next.lowStreak
+                val load = nextLoadCeiling(
+                    current = loadCeiling,
+                    cpuPercent = cpu,
+                    thermalBusy = thermalBusy,
+                    easeStreak = easeStreak,
+                    cpuReadable = current != null,
+                )
+                loadCeiling = load.ceiling
+                easeStreak = load.easeStreak
                 try {
                     Thread.sleep(LOAD_SAMPLE_MS)
                 } catch (_: InterruptedException) {
@@ -193,6 +216,8 @@ internal data class CpuTimes(val idle: Long, val total: Long)
 
 internal data class LightSample(val light: Boolean, val lowStreak: Int)
 
+internal data class LoadCeilingSample(val ceiling: Int, val easeStreak: Int)
+
 internal fun parseProcStat(line: String): CpuTimes? {
     val parts = line.trim().split(Regex("\\s+"))
     if (parts.size < 5 || parts[0] != "cpu") return null
@@ -219,22 +244,56 @@ internal fun nextLightState(
     lowStreak: Int,
     cpuReadable: Boolean,
 ): LightSample {
-    if (thermalBusy) return LightSample(light = false, lowStreak = 0)
+    if (thermalBusy) {
+        // O reforço não entra agora. Se já estava valendo, o teto de carga desce aos poucos.
+        return LightSample(light = currentlyLight, lowStreak = 0)
+    }
     if (!cpuReadable) {
         // Sem leitura do processador, o aquecimento já barrado acima libera o reforço.
         return LightSample(light = true, lowStreak = ThumbnailPace.LIGHT_SAMPLES_NEEDED)
     }
     val usage = cpuPercent ?: return LightSample(currentlyLight, lowStreak)
     if (currentlyLight) {
-        return if (usage >= ThumbnailPace.BUSY_CPU_MIN) {
-            LightSample(light = false, lowStreak = 0)
-        } else {
-            LightSample(light = true, lowStreak = ThumbnailPace.LIGHT_SAMPLES_NEEDED)
-        }
+        // Processador alto não derruba o reforço de uma vez. O teto de carga desce um degrau.
+        return LightSample(light = true, lowStreak = ThumbnailPace.LIGHT_SAMPLES_NEEDED)
     }
     val streak = if (usage <= ThumbnailPace.LIGHT_CPU_MAX) lowStreak + 1 else 0
     return LightSample(
         light = streak >= ThumbnailPace.LIGHT_SAMPLES_NEEDED,
         lowStreak = streak,
     )
+}
+
+/**
+ * Um degrau por amostra enquanto aperta. A volta também é um degrau,
+ * e só depois de algumas amostras folgadas seguidas.
+ */
+internal fun nextLoadCeiling(
+    current: Int,
+    cpuPercent: Int?,
+    thermalBusy: Boolean,
+    easeStreak: Int,
+    cpuReadable: Boolean,
+): LoadCeilingSample {
+    val ceiling = current.coerceIn(ThumbnailPace.QUIET, ThumbnailPace.SYNC_SCREEN)
+    val pressured = thermalBusy ||
+        (cpuReadable && cpuPercent != null && cpuPercent >= ThumbnailPace.BUSY_CPU_MIN)
+    if (pressured) {
+        return LoadCeilingSample(stepLoadCeiling(ceiling, down = true), easeStreak = 0)
+    }
+    val eased = !thermalBusy && cpuReadable && cpuPercent != null &&
+        cpuPercent <= ThumbnailPace.LIGHT_CPU_MAX
+    if (!eased) return LoadCeilingSample(ceiling, easeStreak = 0)
+    val streak = easeStreak + 1
+    if (streak < ThumbnailPace.LIGHT_SAMPLES_NEEDED) {
+        return LoadCeilingSample(ceiling, easeStreak = streak)
+    }
+    return LoadCeilingSample(stepLoadCeiling(ceiling, down = false), easeStreak = 0)
+}
+
+internal fun stepLoadCeiling(current: Int, down: Boolean): Int {
+    val steps = ThumbnailPace.LOAD_STEPS
+    val index = steps.indexOfFirst { it <= current }.let { if (it < 0) steps.lastIndex else it }
+    val next = if (down) (index + 1).coerceAtMost(steps.lastIndex) else (index - 1).coerceAtLeast(0)
+    return steps[next]
 }
