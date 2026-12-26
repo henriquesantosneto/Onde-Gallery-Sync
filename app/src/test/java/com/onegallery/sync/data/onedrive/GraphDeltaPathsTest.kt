@@ -83,4 +83,14 @@ class GraphDeltaPathsTest {
             ),
         )
     }
+
+    @Test
+    fun forcedComplementStillAsksForTheRecursivePass() {
+        assertTrue(
+            shouldRunRecursiveRemoteComplement(
+                forceRecursiveComplement = true,
+                unresolvedDeltaSkips = 0,
+            ),
+        )
+    }
 }

@@ -367,16 +367,6 @@ class OneDriveRepository(
         )
     }
 
-    private fun shouldRunRecursiveRemoteComplement(
-        unresolvedDeltaSkips: Int,
-        forceRecursiveComplement: Boolean,
-    ): Boolean {
-        return shouldRunRecursiveRemoteComplement(
-            forceRecursiveComplement = forceRecursiveComplement,
-            unresolvedDeltaSkips = unresolvedDeltaSkips,
-        )
-    }
-
     private fun rememberListedPaths(
         rootId: String,
         knownByItemId: MutableMap<String, String>,
