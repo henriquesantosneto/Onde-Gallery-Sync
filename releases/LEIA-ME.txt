@@ -1,9 +1,9 @@
-OneGallery Sync — APK 0.8.655 (versionCode 682)
+OneGallery Sync — APK 0.8.656 (versionCode 683)
 =============================================
 
 Download:
 
-  https://github.com/henriquesantosneto/Onde-Gallery-Sync/releases/download/v0.8.655-debug/OneGallerySync-0.8.655-debug.apk
+  https://github.com/henriquesantosneto/Onde-Gallery-Sync/releases/download/v0.8.656-debug/OneGallerySync-0.8.656-debug.apk
 
 Hash Azure (Assinatura debug deste build): pH93hJ0fsCAwFF5NxVPK0Snx6Ws=
 
