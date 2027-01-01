@@ -79,6 +79,7 @@ object DebugCrashLog {
             val dir = attachedFilesDir ?: return
             val text = summary.trim()
             if (text.isBlank()) return
+            if (isExpectedMissingVideoThumbnail(text) || isExpectedMissingVideoThumbnail(detail)) return
             val key = "$where|$text"
             val now = System.currentTimeMillis()
             if (key == lastRecordedKey && now - lastRecordedAtMs < 15_000L) return
@@ -104,7 +105,17 @@ object DebugCrashLog {
         if (message.contains("Sincronismo cancelado")) return false
         if (message.contains("HTTP 429") || message.contains("too_many_requests")) return false
         if (message.contains("HTTP 404") || message.contains("itemNotFound", ignoreCase = true)) return false
+        if (isExpectedMissingVideoThumbnail(message)) return false
         return true
+    }
+
+    /** 406, 416 e lista sem miniatura: o vídeo ainda não tem quadro. Não é falha do app. */
+    internal fun isExpectedMissingVideoThumbnail(text: String): Boolean {
+        if (text.contains("HTTP 406")) return true
+        if (text.contains("HTTP 416")) return true
+        if (text.contains("Graph não listou miniatura utilizável")) return true
+        if (text.contains("VideoThumbnailProcessingFailure", ignoreCase = true)) return true
+        return false
     }
 
     internal fun errorDetail(error: Throwable): String {

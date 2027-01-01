@@ -2852,6 +2852,9 @@ class SyncCoordinator(
                     return@withSyncForeground Result.failure(cancelled)
                 }
                 bindActiveLongTaskJob()
+                if (!userInitiated) {
+                    retryParkedVideoThumbnailsOnScheduledSync()
+                }
                 clearThumbnailOverallProgress()
                 groupedSyncProcess = true
                 val resumeCloudAtStart = syncPreferences.resumeCloudAfterLocalPrep &&
@@ -3531,6 +3534,7 @@ class SyncCoordinator(
                 )
                 val result = runCatching {
                     ensureNotCancelled()
+                    reopenVideoThumbnailsForFullCheck()
                     val localCount = indexLocalLibraryBody(manageRunningState = false).getOrThrow()
                     finishMissingLocalThumbnailsBeforeCloud()
                     checkCloudOnlyGaps()
@@ -3578,6 +3582,50 @@ class SyncCoordinator(
                 result
             }
         }
+    }
+
+    /**
+     * Sync agendado seguinte ao completo: tenta de novo o vídeo que ficou sem miniatura.
+     * Se as tentativas acabarem, grava o ícone de sem miniatura.
+     */
+    private suspend fun retryParkedVideoThumbnailsOnScheduledSync() {
+        val parked = syncPreferences.videoThumbsAwaitingScheduledRetry()
+        if (parked.isEmpty()) return
+        var changed = false
+        for (path in parked) {
+            ensureNotCancelled()
+            var recovered = false
+            repeat(THUMB_VIDEO_SCHEDULED_RETRY_ATTEMPTS) {
+                if (recovered) return@repeat
+                if (galleryThumbnailService.retryScheduledVideoThumbnail(path)) {
+                    recovered = true
+                }
+            }
+            if (!recovered) {
+                val row = syncMetadataDao.getByCanonicalPath(path)
+                if (row != null) {
+                    galleryThumbnailService.persistMinimalPlaceholderThumbnail(row)
+                }
+            }
+            syncPreferences.clearVideoThumbScheduledRetry(path)
+            syncPreferences.clearThumbnailFailure(path)
+            changed = true
+        }
+        if (changed) notifyGalleryDisplayRefresh()
+    }
+
+    private suspend fun reopenVideoThumbnailsForFullCheck() {
+        var changed = false
+        syncMetadataDao.getAll().forEach { row ->
+            ensureNotCancelled()
+            val waiting = syncPreferences.isVideoThumbAwaitingScheduledRetry(row.canonicalPath)
+            val gaveUp = galleryThumbnailService.hasGiveUpThumbnail(row)
+            if (!waiting && !gaveUp) return@forEach
+            if (!GalleryMapper.isVideoFileName(row.displayName)) return@forEach
+            galleryThumbnailService.reopenVideoThumbnailForFullCheck(row)
+            changed = true
+        }
+        if (changed) notifyGalleryDisplayRefresh()
     }
 
     private suspend fun checkCloudOnlyGaps() {
@@ -8006,6 +8054,8 @@ class SyncCoordinator(
         const val SYNC_WAIT_STATUS_REFRESH_MS = 400L
         const val THUMB_MAX_FAILURE_ATTEMPTS = 5
         const val THUMB_MAX_FAILURE_ATTEMPTS_VIDEO = 5
+        /** Depois do sync completo, o próximo sync agendado tenta o vídeo estas vezes. */
+        const val THUMB_VIDEO_SCHEDULED_RETRY_ATTEMPTS = 3
         /** Por item na fila de miniaturas (fotos locais / JPEG rápido). */
         const val THUMB_PREFETCH_ITEM_TIMEOUT_MS = 30_000L
         /** MediaStore / retriever em MP4 local durante prefetch. */

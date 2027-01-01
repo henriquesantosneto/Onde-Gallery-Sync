@@ -26,6 +26,8 @@ data class GalleryDisplayItem(
     val localReleasedForSpace: Boolean = false,
     /** Calculado ao mapear o índice — evita 21k checagens de visibilidade na montagem. */
     val showInBrowseGrid: Boolean = true,
+    /** Vídeo sem quadro depois das tentativas: a célula mostra o ícone de sem miniatura. */
+    val missingThumbnail: Boolean = false,
 ) {
     val thumbnailModel: Any?
         get() = when (cloudState) {

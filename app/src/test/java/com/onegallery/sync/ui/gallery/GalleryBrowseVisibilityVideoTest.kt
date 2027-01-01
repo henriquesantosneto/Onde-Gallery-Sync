@@ -178,4 +178,26 @@ class GalleryBrowseVisibilityVideoTest {
         assertFalse(item.hasBrowsableThumbnail(repo))
         assertFalse(recomputeShowInBrowseGrid(item))
     }
+
+    @Test
+    fun cloudOnlyVideo_missingThumbnailIcon_staysOnTheGrid() {
+        val item = GalleryDisplayItem(
+            canonicalPath = "v.mp4",
+            displayName = "v.mp4",
+            albumName = "A",
+            kind = MediaKind.VIDEO,
+            cloudState = CloudSyncState.CLOUD_ONLY,
+            localMediaId = null,
+            oneDriveItemId = "remote",
+            pendingDeleteTarget = PendingDeleteTarget.NONE,
+            localUri = null,
+            cachedOriginal = null,
+            sortTimestamp = 1L,
+            showInBrowseGrid = true,
+            missingThumbnail = true,
+        )
+        assertTrue(item.appearsInOneDriveGalleryBrowse(repo))
+        assertTrue(recomputeShowInBrowseGrid(item))
+        assertTrue(item.belongsOnBrowseGridWithoutDisk())
+    }
 }

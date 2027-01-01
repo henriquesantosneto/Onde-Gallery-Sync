@@ -98,6 +98,8 @@ class GalleryThumbnailService(
             canBuild = canBuildThumbnail(row),
             hasDisplayableThumb = rowHasGalleryThumbnail(row),
             hasGiveUpPlaceholder = hasGiveUpThumbnail(row),
+            awaitingScheduledRetry = GalleryMapper.isVideoFileName(row.displayName) &&
+                syncPreferences.isVideoThumbAwaitingScheduledRetry(row.canonicalPath),
         )
 
     /** Cinza 96px: a tentativa acabou. Não entra de novo na fila automática. */
@@ -167,6 +169,7 @@ class GalleryThumbnailService(
         cloudVideoAggressive: Boolean = false,
         decodeVideoFrames: Boolean = true,
         retryDespiteGiveUp: Boolean = false,
+        scheduledVideoRetry: Boolean = false,
     ): Result<File?> {
         val row = syncMetadataDao.getByCanonicalPath(canonicalPath) ?: return Result.success(null)
         if (!GalleryMapper.supportsGeneratedThumbnail(row.displayName)) {
@@ -179,6 +182,13 @@ class GalleryThumbnailService(
             )
         }
         val isVideo = GalleryMapper.isVideoFileName(row.displayName)
+        if (isVideo &&
+            syncPreferences.isVideoThumbAwaitingScheduledRetry(canonicalPath) &&
+            !scheduledVideoRetry &&
+            !retryDespiteGiveUp
+        ) {
+            return Result.success(null)
+        }
         val hasLocalSource = localContentUri(row) != null
         val syncedOnGraph = !row.oneDriveItemId.isNullOrBlank() &&
             syncPreferences.syncMode.usesCloudApi()
@@ -194,6 +204,7 @@ class GalleryThumbnailService(
         if (!syncedOnGraph && !cloudFirst) {
             if (rowHasGalleryThumbnail(row)) {
                 syncPreferences.clearThumbnailFailure(canonicalPath)
+                syncPreferences.clearVideoThumbScheduledRetry(canonicalPath)
                 return Result.success(
                     mediaCacheRepository.galleryThumbnailResolved(
                         canonicalPath,
@@ -206,6 +217,7 @@ class GalleryThumbnailService(
         } else if (syncedOnGraph || cloudFirst) {
             if (rowHasGalleryThumbnail(row)) {
                 syncPreferences.clearThumbnailFailure(canonicalPath)
+                syncPreferences.clearVideoThumbScheduledRetry(canonicalPath)
                 return Result.success(
                     mediaCacheRepository.galleryThumbnailResolved(
                         canonicalPath,
@@ -248,6 +260,7 @@ class GalleryThumbnailService(
         fun successFromStaging(allowGraphVideoPoster: Boolean = false): Result<File?> {
             commitIfReady(allowGraphVideoPoster)?.let { file ->
                 syncPreferences.clearThumbnailFailure(canonicalPath)
+                syncPreferences.clearVideoThumbScheduledRetry(canonicalPath)
                 onProgress?.invoke(file.length(), file.length())
                 return Result.success(file)
             }
@@ -395,13 +408,19 @@ class GalleryThumbnailService(
             }
         }
 
-        if (retryDespiteGiveUp) {
+        if (retryDespiteGiveUp || scheduledVideoRetry) {
             return Result.success(
                 mediaCacheRepository.thumbnailIfCached(canonicalPath, row.oneDriveItemId),
             )
         }
 
         if (syncPreferences.incrementThumbnailFailure(canonicalPath) >= THUMB_MAX_FAILURE_ATTEMPTS) {
+            if (isVideo) {
+                // O sync completo já tentou. O próximo sync agendado tenta de novo antes do ícone.
+                syncPreferences.markVideoThumbAwaitingScheduledRetry(canonicalPath)
+                syncPreferences.clearThumbnailFailure(canonicalPath)
+                return Result.success(null)
+            }
             persistMinimalPlaceholderThumbnail(row)?.let { placeholder ->
                 syncPreferences.clearThumbnailFailure(canonicalPath)
                 return Result.success(placeholder)
@@ -439,6 +458,56 @@ class GalleryThumbnailService(
         }
         val file = result.getOrNull() ?: return false
         return !mediaCacheRepository.isSyncFailurePlaceholderThumbnail(file)
+    }
+
+    /**
+     * Sync agendado: tenta de novo o vídeo que o sync completo não conseguiu.
+     * Não grava o ícone nesta chamada.
+     */
+    suspend fun retryScheduledVideoThumbnail(canonicalPath: String): Boolean {
+        val row = syncMetadataDao.getByCanonicalPath(canonicalPath) ?: return false
+        if (!GalleryMapper.isVideoFileName(row.displayName)) return false
+        if (!syncPreferences.isVideoThumbAwaitingScheduledRetry(canonicalPath)) return false
+        if (rowHasGalleryThumbnail(row)) {
+            syncPreferences.clearVideoThumbScheduledRetry(canonicalPath)
+            syncPreferences.clearThumbnailFailure(canonicalPath)
+            return true
+        }
+        val mutex = thumbnailMutexes.getOrPut(canonicalPath) { Mutex() }
+        val result = mutex.withLock {
+            withContext(Dispatchers.IO) {
+                ensureThumbnailCachedOnIo(
+                    canonicalPath,
+                    cloudVideoAggressive = true,
+                    decodeVideoFrames = true,
+                    scheduledVideoRetry = true,
+                )
+            }
+        }
+        val latest = syncMetadataDao.getByCanonicalPath(canonicalPath) ?: return false
+        if (!rowHasGalleryThumbnail(latest)) return false
+        syncPreferences.clearVideoThumbScheduledRetry(canonicalPath)
+        syncPreferences.clearThumbnailFailure(canonicalPath)
+        return result.isSuccess
+    }
+
+    fun parkVideoThumbnailForScheduledRetry(row: SyncMetadataEntity) {
+        if (!GalleryMapper.isVideoFileName(row.displayName)) return
+        syncPreferences.markVideoThumbAwaitingScheduledRetry(row.canonicalPath)
+        syncPreferences.clearThumbnailFailure(row.canonicalPath)
+    }
+
+    /** Checagem completa: tira o ícone e a espera, para a miniatura ser tentada de novo. */
+    fun reopenVideoThumbnailForFullCheck(row: SyncMetadataEntity) {
+        if (!GalleryMapper.isVideoFileName(row.displayName)) return
+        val waiting = syncPreferences.isVideoThumbAwaitingScheduledRetry(row.canonicalPath)
+        val gaveUp = hasGiveUpThumbnail(row)
+        if (!waiting && !gaveUp) return
+        if (gaveUp) {
+            mediaCacheRepository.invalidateCommittedThumbnail(row.canonicalPath, row.oneDriveItemId)
+        }
+        syncPreferences.clearThumbnailFailure(row.canonicalPath)
+        syncPreferences.clearVideoThumbScheduledRetry(row.canonicalPath)
     }
 
     private suspend fun fetchDropboxThumbnail(
@@ -642,8 +711,9 @@ internal fun thumbnailStillNeedsPrefetch(
     canBuild: Boolean,
     hasDisplayableThumb: Boolean,
     hasGiveUpPlaceholder: Boolean,
+    awaitingScheduledRetry: Boolean = false,
 ): Boolean {
     if (!canBuild) return false
-    if (hasGiveUpPlaceholder || hasDisplayableThumb) return false
+    if (hasGiveUpPlaceholder || hasDisplayableThumb || awaitingScheduledRetry) return false
     return true
 }

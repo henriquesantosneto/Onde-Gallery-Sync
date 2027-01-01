@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.outlined.CloudDone
+import androidx.compose.material.icons.outlined.HideImage
 import androidx.compose.material.icons.outlined.Smartphone
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -380,6 +381,7 @@ internal class GalleryBlitGridView(
     private var iconCloud: Bitmap? = null
     private var iconSynced: Bitmap? = null
     private var iconLocal: Bitmap? = null
+    private var iconMissingThumb: Bitmap? = null
     private var pinchDistance: Float = 0f
     private var pinchLocked: Boolean = false
     private var pinchActive: Boolean = false
@@ -571,11 +573,16 @@ internal class GalleryBlitGridView(
         invalidate()
     }
 
-    fun bindIcons(cloud: Bitmap, synced: Bitmap, local: Bitmap) {
-        if (cloud === iconCloud && synced === iconSynced && local === iconLocal) return
+    fun bindIcons(cloud: Bitmap, synced: Bitmap, local: Bitmap, missingThumb: Bitmap) {
+        if (cloud === iconCloud && synced === iconSynced && local === iconLocal &&
+            missingThumb === iconMissingThumb
+        ) {
+            return
+        }
         iconCloud = cloud
         iconSynced = synced
         iconLocal = local
+        iconMissingThumb = missingThumb
         invalidate()
     }
 
@@ -757,6 +764,13 @@ internal class GalleryBlitGridView(
         dst.set(slot.left, slot.top, slot.left + slot.width, slot.top + slot.height)
         val bitmap = bitmapFor(item)
         if (bitmap == null || bitmap.isRecycled) {
+            if (item.missingThumbnail && !item.canBrowseFromMediaStore()) {
+                drawMissingThumbnail(canvas, slot)
+                drawBadge(canvas, slot, item)
+                if (item.kind == MediaKind.VIDEO) {
+                    drawDuration(canvas, slot, item.videoDurationMs)
+                }
+            }
             return
         }
         centerCrop(bitmap, dst)
@@ -801,6 +815,18 @@ internal class GalleryBlitGridView(
         badgeText.textSize = radius
         canvas.drawText("✓", cx, cy - (badgeText.ascent() + badgeText.descent()) / 2f, badgeText)
         }
+    }
+
+    private fun drawMissingThumbnail(canvas: Canvas, slot: BlitSlot) {
+        fillPaint.color = placeholderColor
+        canvas.drawRect(dst, fillPaint)
+        val icon = iconMissingThumb ?: return
+        val iconPx = (slot.width * 0.38f).coerceIn(28f, 72f)
+        val left = slot.left + (slot.width - iconPx) / 2f
+        val top = slot.top + (slot.height - iconPx) / 2f
+        dst.set(left.toInt(), top.toInt(), (left + iconPx).toInt(), (top + iconPx).toInt())
+        canvas.drawBitmap(icon, null, dst, bitmapPaint)
+        dst.set(slot.left, slot.top, slot.left + slot.width, slot.top + slot.height)
     }
 
     private fun drawBadge(canvas: Canvas, slot: BlitSlot, item: GalleryDisplayItem) {
@@ -1472,9 +1498,13 @@ internal class GalleryBlitGridView(
     }
 
     private fun savedThumbFile(item: GalleryDisplayItem): File? {
-        mediaCache.gridThumbIfReady(item.canonicalPath)?.let { return it }
+        if (item.missingThumbnail) return null
+        mediaCache.gridThumbIfReady(item.canonicalPath)?.let { grid ->
+            if (!mediaCache.isSyncFailurePlaceholderThumbnail(grid)) return grid
+        }
         val full = (gridPaintModel(item, mediaCache) as? DiskThumb)?.file?.takeIf { it.isFile }
             ?: return null
+        if (mediaCache.isSyncFailurePlaceholderThumbnail(full)) return null
         mediaCache.scheduleGridThumb(item.canonicalPath, full)
         return full
     }
@@ -1559,6 +1589,7 @@ internal class GalleryBlitGridView(
         val model = gridPaintModel(item, mediaCache) ?: return null
         val file = (model as? DiskThumb)?.file?.takeIf { it.isFile }
         if (file == null) return null
+        if (mediaCache.isSyncFailurePlaceholderThumbnail(file)) return null
         return file to null
     }
 }
@@ -1646,6 +1677,7 @@ internal fun GalleryBlitPhotoGrid(
     val cloudIcon = rememberBadgeIcon(Icons.Outlined.Cloud, OneDriveBlue)
     val syncedIcon = rememberBadgeIcon(Icons.Outlined.CloudDone, OneDriveBlue)
     val localIcon = rememberBadgeIcon(Icons.Outlined.Smartphone, localTint)
+    val missingThumbIcon = rememberBadgeIcon(Icons.Outlined.HideImage, localTint)
     val density = androidx.compose.ui.platform.LocalDensity.current
     val gapPx = with(density) { 4.dp.roundToPx() }
     val padStart = with(density) { 8.dp.roundToPx() }
@@ -1686,7 +1718,7 @@ internal fun GalleryBlitPhotoGrid(
                 view.headerBackground = headerBackground
                 view.headerTextColor = headerText
                 view.selectionColor = selection
-                view.bindIcons(cloudIcon, syncedIcon, localIcon)
+                view.bindIcons(cloudIcon, syncedIcon, localIcon, missingThumbIcon)
                 view.onOpenPath = onOpen
                 view.onTogglePath = onToggle
                 view.onLongPressPath = onLongPress

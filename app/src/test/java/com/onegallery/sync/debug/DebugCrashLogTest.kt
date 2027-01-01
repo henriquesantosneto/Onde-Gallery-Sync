@@ -95,6 +95,10 @@ class DebugCrashLogTest {
         assertEquals("HTTP 403", entry.summary)
         assertTrue(DebugCrashLog.readHistory(dir, entry.id).orEmpty().contains("access denied"))
         assertFalse(DebugCrashLog.shouldKeepError(kotlinx.coroutines.CancellationException("Sincronismo cancelado")))
+        assertFalse(DebugCrashLog.shouldKeepError(IllegalStateException("HTTP 406 Not Acceptable")))
+        assertFalse(DebugCrashLog.shouldKeepError(IllegalStateException("Download parcial falhou: HTTP 416")))
+        assertFalse(DebugCrashLog.shouldKeepError(IllegalStateException("Graph não listou miniatura utilizável.")))
+        assertTrue(DebugCrashLog.shouldKeepError(IllegalStateException("HTTP 403")))
         dir.deleteRecursively()
     }
 

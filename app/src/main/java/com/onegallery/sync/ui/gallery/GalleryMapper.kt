@@ -88,6 +88,13 @@ object GalleryMapper {
                     requireVideoAcceptable = kind == MediaKind.VIDEO,
                 )
         }
+        val giveUpThumb = if (kind == MediaKind.VIDEO) {
+            mediaCacheRepository.thumbnailIfCached(entity.canonicalPath, entity.oneDriveItemId)
+                ?.takeIf { mediaCacheRepository.isSyncFailurePlaceholderThumbnail(it) }
+        } else {
+            null
+        }
+        val missingThumbnail = giveUpThumb != null
         val hasThumb = if (forIndexBuild) {
             placeholderThumb != null &&
                 placeholderThumb.isFile &&
@@ -97,7 +104,8 @@ object GalleryMapper {
             MediaKind.VIDEO ->
                 placeholderThumb != null &&
                     com.onegallery.sync.data.local.VideoThumbnailHelper
-                        .isDisplayableVideoThumbnailFile(placeholderThumb)
+                        .isDisplayableVideoThumbnailFile(placeholderThumb) &&
+                    !missingThumbnail
             else ->
                 placeholderThumb != null &&
                     mediaCacheRepository.isDisplayableGalleryThumbFile(placeholderThumb) &&
@@ -120,14 +128,15 @@ object GalleryMapper {
             pendingDeleteTarget = entity.pendingDeleteTarget,
             localUri = localUri,
             cachedOriginal = cached,
-            cachedPlaceholderThumb = placeholderThumb,
+            cachedPlaceholderThumb = placeholderThumb ?: giveUpThumb,
             sortTimestamp = sort,
             locationLabel = entity.locationLabel,
             latitude = entity.latitude,
             longitude = entity.longitude,
             videoDurationMs = entity.videoDurationMs,
             localReleasedForSpace = entity.localReleasedForSpace,
-            showInBrowseGrid = hasThumb,
+            showInBrowseGrid = hasThumb || missingThumbnail,
+            missingThumbnail = missingThumbnail,
         ).let { item ->
             if (item.showInBrowseGrid || !item.canBrowseFromMediaStore()) item
             else item.copy(showInBrowseGrid = true)

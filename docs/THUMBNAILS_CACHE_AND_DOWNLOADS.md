@@ -11,7 +11,8 @@ Ordem em `ensureThumbnailCachedOnIo`:
    - OneDrive: `downloadThumbnailToFile` (large, fallback medium). Se falhar e for imagem: `downloadImagePrefixForThumbnail` (Range 0–2 MiB) + decode. Vídeo tenta pôster e quadro.
    - Dropbox: `files/get_thumbnail_v2`. Se falhar, lê um prefixo de até 2 MiB. Vídeo sem miniatura tenta um quadro a partir do começo do arquivo.
 5. Commit via `MediaCacheRepository.commitThumbnail` → dispara `onThumbnailCommitted`.
-6. O mesmo commit grava uma cópia menor em `cache/thumbs_grid/` (lado máximo **512 px**, JPEG **80%**). A grade lê esse arquivo. A foto aberta continua no JPEG de **1280 px** em `cache/thumbs/`. A visibilidade do item só na nuvem continua exigindo o arquivo de `cache/thumbs/`. Foto ou vídeo no aparelho entra na grade com a miniatura do MediaStore.
+6. Vídeo que falha 5 vezes não ganha o ícone nesse sync. Fica esperando o **próximo sync agendado**, que tenta mais **3** vezes (`THUMB_VIDEO_SCHEDULED_RETRY_ATTEMPTS`). Se ainda não houver quadro, a grade mostra o ícone de sem miniatura. **Checagem completa da galeria** apaga esse ícone e tenta de novo. HTTP 406, HTTP 416 e “Graph não listou miniatura utilizável” não entram em **Erros**.
+7. O mesmo commit grava uma cópia menor em `cache/thumbs_grid/` (lado máximo **512 px**, JPEG **80%**). A grade lê esse arquivo. A foto aberta continua no JPEG de **1280 px** em `cache/thumbs/`. A visibilidade do item só na nuvem continua exigindo o arquivo de `cache/thumbs/`. Foto ou vídeo no aparelho entra na grade com a miniatura do MediaStore.
 
 Parâmetros de qualidade local:
 

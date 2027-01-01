@@ -22,6 +22,7 @@ Manter o índice `sync_metadata` alinhado com o MediaStore e com a nuvem ativa (
 
 - **Nome único:** `onegallery_bidirectional_sync` (`SyncWorker.UNIQUE_NAME`).
 - **Intervalo:** o escolhido em Ajustes, de 15 min a 12 h, padrão 15 min (`PeriodicWorkRequestBuilder`).
+- **Vídeo sem miniatura:** o sync agendado (`userInitiated = false`) tenta de novo, até 3 vezes, o vídeo que o sync completo não conseguiu. Só depois disso a grade mostra o ícone de sem miniatura.
 - **Rede:** `UNMETERED` se “só Wi‑Fi” ligado; senão `CONNECTED`.
 
 ### Trabalho imediato (debounced)

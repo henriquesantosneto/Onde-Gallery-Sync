@@ -51,6 +51,18 @@ class ThumbnailPrefetchSettleTest {
     }
 
     @Test
+    fun videoWaitingForScheduledRetryLeavesTheAutomaticQueue() {
+        assertFalse(
+            thumbnailStillNeedsPrefetch(
+                canBuild = true,
+                hasDisplayableThumb = false,
+                hasGiveUpPlaceholder = false,
+                awaitingScheduledRetry = true,
+            ),
+        )
+    }
+
+    @Test
     fun missingThumbStaysPendingUntilARealFileOrGiveUp() {
         assertTrue(
             thumbnailStillNeedsPrefetch(

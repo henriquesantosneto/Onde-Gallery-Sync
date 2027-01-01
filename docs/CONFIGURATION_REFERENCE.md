@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.662**, `versionCode` **689**.
+Em `app/build.gradle.kts`: `versionName` **0.8.663**, `versionCode` **690**.
 
 ## SyncCoordinator
 
@@ -49,6 +49,7 @@ Em `app/build.gradle.kts`: `versionName` **0.8.662**, `versionCode` **689**.
 | `GalleryThumbnailEncodePolicy.GRID_MAX_SIDE_PX` | 512 | Lado máximo do JPEG em `cache/thumbs_grid/`, usado só pela grade |
 | `GalleryThumbnailEncodePolicy.GRID_JPEG_QUALITY` | 80 | Qualidade JPEG da miniatura da grade |
 | `THUMB_PREFETCH_BATCH` | 512 | Itens por leva de miniatura |
+| `THUMB_VIDEO_SCHEDULED_RETRY_ATTEMPTS` | 3 | Depois do sync completo, o próximo sync agendado tenta de novo o vídeo sem miniatura. Se ainda falhar, a grade mostra o ícone de sem miniatura |
 | `LOCAL_PASS_CAP` | 1 200 | Fotos e vídeos locais na leva depois que o status do sync solta |
 | `REMOTE_PASS_CAP` | 400 | Itens só na nuvem nessa mesma leva |
 | `THUMB_BACKGROUND_MAX_TOTAL_PER_PASS` | 800 | Continuação curta, com preparar miniaturas desligado |

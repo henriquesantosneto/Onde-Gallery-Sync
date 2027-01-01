@@ -27,6 +27,7 @@ fun GalleryDisplayItem.appearsInOneDriveGalleryBrowse(
     if (GalleryMapper.isAudioFileName(displayName)) return false
     if (kind != MediaKind.IMAGE && kind != MediaKind.VIDEO) return false
     if (canBrowseFromMediaStore()) return true
+    if (missingThumbnail) return true
     return hasCachedThumbnailFile(this, mediaCacheRepository)
 }
 
@@ -59,8 +60,18 @@ fun GalleryDisplayItem.preparedForBrowseGrid(
     if (kind != MediaKind.IMAGE && kind != MediaKind.VIDEO) return null
     val file = cachedBrowseThumbFile(this, mediaCacheRepository)
     if (file != null) {
-        if (showInBrowseGrid && cachedPlaceholderThumb == file) return this
-        return copy(showInBrowseGrid = true, cachedPlaceholderThumb = file)
+        val missing = kind == MediaKind.VIDEO &&
+            mediaCacheRepository.isSyncFailurePlaceholderThumbnail(file)
+        if (showInBrowseGrid && cachedPlaceholderThumb == file && missingThumbnail == missing) return this
+        return copy(
+            showInBrowseGrid = true,
+            cachedPlaceholderThumb = file,
+            missingThumbnail = missing,
+        )
+    }
+    if (missingThumbnail) {
+        if (showInBrowseGrid) return this
+        return copy(showInBrowseGrid = true)
     }
     if (!canBrowseFromMediaStore()) return null
     if (showInBrowseGrid) return this
@@ -68,4 +79,4 @@ fun GalleryDisplayItem.preparedForBrowseGrid(
 }
 
 fun recomputeOneDriveShowInBrowseGrid(item: GalleryDisplayItem): Boolean =
-    item.hasStubBrowseThumbnailFile() || item.canBrowseFromMediaStore()
+    item.missingThumbnail || item.hasStubBrowseThumbnailFile() || item.canBrowseFromMediaStore()

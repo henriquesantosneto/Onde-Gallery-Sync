@@ -285,9 +285,15 @@ internal class ThumbnailSyncPipeline(
         if (stubborn.isEmpty()) return 0
         var saved = 0
         stubborn.forEach { row ->
-            thumbnails.persistMinimalPlaceholderThumbnail(row)?.let {
+            if (GalleryMapper.isVideoFileName(row.displayName)) {
+                thumbnails.parkVideoThumbnailForScheduledRetry(row)
                 onPlaceholderSaved(row)
                 saved++
+            } else {
+                thumbnails.persistMinimalPlaceholderThumbnail(row)?.let {
+                    onPlaceholderSaved(row)
+                    saved++
+                }
             }
         }
         return saved

@@ -219,12 +219,36 @@ class SyncPreferences(context: Context) {
         prefs.edit().remove(KEY_THUMB_FAIL_COUNTS).apply()
     }
 
+    fun isVideoThumbAwaitingScheduledRetry(canonicalPath: String): Boolean = synchronized(thumbFailLock) {
+        val set = prefs.getStringSet(KEY_VIDEO_THUMB_SCHEDULED_RETRY, emptySet()) ?: emptySet()
+        canonicalPath in set
+    }
+
+    fun videoThumbsAwaitingScheduledRetry(): Set<String> = synchronized(thumbFailLock) {
+        (prefs.getStringSet(KEY_VIDEO_THUMB_SCHEDULED_RETRY, emptySet()) ?: emptySet()).toSet()
+    }
+
+    fun markVideoThumbAwaitingScheduledRetry(canonicalPath: String) = synchronized(thumbFailLock) {
+        val set = (prefs.getStringSet(KEY_VIDEO_THUMB_SCHEDULED_RETRY, emptySet()) ?: emptySet()).toMutableSet()
+        if (set.add(canonicalPath)) {
+            prefs.edit().putStringSet(KEY_VIDEO_THUMB_SCHEDULED_RETRY, set).apply()
+        }
+    }
+
+    fun clearVideoThumbScheduledRetry(canonicalPath: String) = synchronized(thumbFailLock) {
+        val set = (prefs.getStringSet(KEY_VIDEO_THUMB_SCHEDULED_RETRY, emptySet()) ?: emptySet()).toMutableSet()
+        if (set.remove(canonicalPath)) {
+            prefs.edit().putStringSet(KEY_VIDEO_THUMB_SCHEDULED_RETRY, set).apply()
+        }
+    }
+
     /** Cursores e contadores ligados ao índice antigo — após zerar e reindexar. */
     fun resetIndexMaintenanceState() = synchronized(thumbFailLock) {
         prefs.edit()
             .putInt(KEY_GPS_BACKFILL_CURSOR, 0)
             .putInt(KEY_THUMB_PREFETCH_CURSOR, 0)
             .remove(KEY_THUMB_FAIL_COUNTS)
+            .remove(KEY_VIDEO_THUMB_SCHEDULED_RETRY)
             .putBoolean(KEY_RESUME_CLOUD_AFTER_LOCAL, false)
             .apply()
     }
@@ -398,6 +422,7 @@ class SyncPreferences(context: Context) {
         private const val KEY_MEDIA_WATCH_SUPPRESS_UNTIL_MS = "media_watch_suppress_until_ms"
         private const val KEY_GPS_BACKFILL_CURSOR = "gps_backfill_cursor"
         private const val KEY_THUMB_FAIL_COUNTS = "thumb_fail_counts"
+        private const val KEY_VIDEO_THUMB_SCHEDULED_RETRY = "video_thumb_scheduled_retry"
         private const val KEY_THUMB_PREFETCH_CURSOR = "thumb_prefetch_cursor"
         private const val KEY_FORCE_REMOTE_FULL_LISTING = "force_remote_full_listing_once"
         private const val KEY_INDEX_STATS_CACHED = "index_stats_cached"

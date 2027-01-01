@@ -27,7 +27,7 @@ Limites em `GalleryLargeLibrary.kt` (`REBUILD_DEFER_ROW_COUNT` ≈ 5 000):
 
 ## Visibilidade na grade (`GalleryBrowseVisibility`)
 
-Regra central: foto ou vídeo **ainda no aparelho** entra na galeria e nos álbuns com a miniatura do MediaStore (`canBrowseFromMediaStore`). Item **só na nuvem** só aparece quando a miniatura já está gravada em `cache/thumbs`. Sem esse JPEG o item da nuvem fica de fora. A grade não pinta quadrado cinza enquanto a miniatura da nuvem ainda não entrou na memória.
+Regra central: foto ou vídeo **ainda no aparelho** entra na galeria e nos álbuns com a miniatura do MediaStore (`canBrowseFromMediaStore`). Item **só na nuvem** só aparece quando a miniatura já está gravada em `cache/thumbs`. Sem esse JPEG o item da nuvem fica de fora. A grade não pinta quadrado cinza enquanto a miniatura da nuvem ainda não entrou na memória. Vídeo só na nuvem que esgotou as tentativas do sync agendado entra com o ícone de sem miniatura.
 
 ```kotlin
 // GalleryBrowseVisibility.kt — resumo
