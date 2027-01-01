@@ -427,6 +427,13 @@ class GalleryViewModel(
         }
     }
 
+    /** Sobe a janela até o índice pedido pela barra, sem voltar ao limite inicial. */
+    fun ensureGridWindowLimit(neededPhotos: Int) {
+        gridWindowLimit.update { current ->
+            GalleryGridPagination.windowLimitCovering(neededPhotos, current)
+        }
+    }
+
     private data class LibrarySnapshot(
         /** Índice completo (contagens, capas, locais). */
         val catalogItems: List<GalleryDisplayItem>,

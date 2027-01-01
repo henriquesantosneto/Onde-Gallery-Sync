@@ -106,6 +106,29 @@ internal fun blitFirstVisibleIndex(slots: List<BlitSlot>, scrollY: Int): Int {
     return answer
 }
 
+/** Fração da barra sobre a biblioteca inteira, não sobre a janela montada. */
+internal fun blitLibraryScrollFraction(
+    firstIndex: Int,
+    libraryCount: Int,
+    atStart: Boolean,
+    atEnd: Boolean,
+): Float = when {
+    atEnd -> 1f
+    atStart || libraryCount <= 1 -> 0f
+    else -> firstIndex.toFloat() / (libraryCount - 1)
+}
+
+/** Fim só no último item real. Janela parcial ainda não é o fim. */
+internal fun blitAtLibraryEnd(
+    contentOffset: Int,
+    maxScroll: Int,
+    laidOutCount: Int,
+    libraryCount: Int,
+): Boolean {
+    if (libraryCount > 0 && laidOutCount < libraryCount) return false
+    return contentOffset >= maxScroll - 1
+}
+
 internal fun blitPathAt(slots: List<BlitSlot>, x: Int, contentY: Int): String? {
     if (slots.isEmpty() || contentY < 0) return null
     var low = 0

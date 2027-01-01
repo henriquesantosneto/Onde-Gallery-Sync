@@ -82,6 +82,8 @@ O toque cresce o quadrado da grade até a foto caber na tela, quadro a quadro, c
 
 A lista de metadados pode ficar inteira na memória. A grade monta só uma janela: a primeira pintura usa `GalleryGridPagination.initialLimit` (160 fotos), perto do que cabe na tela, com folga curta. A página seguinte (`pageSize` 160) entra antes do fim da janela, com `preloadTailSlots` 48 abaixo da tela, inclusive durante a rolagem. Sem essa folga a rolagem chega no vazio. `loadMoreGridItems` não descarta a página seguinte.
 
+A altura da lista e a barra de data valem para a biblioteca inteira desde o início. O layout reserva os slots do que ainda não foi montado; a página nova só preenche esses slots no fim, sem mudar o topo dos já visíveis nem o `contentOffset`. `maxScroll` não cresce no meio da rolagem. A fração da barra usa o índice atual sobre o total real. `atEnd` e a fração 1 só valem no último item da biblioteca, não no fim da janela de 160. Arrastar a barra usa o índice da biblioteca: se esse índice ainda não está montado, `ensureGridWindowLimit` sobe a janela até alcançá-lo e só então a grade rola, sem pular a posição atual no meio. No embalo, o máximo do `OverScroller` acompanha o máximo já reservado. `gridWindowLimit` só volta a 160, e a grade só pede o topo, na ordenação, no filtro ou no toque de novo na aba.
+
 A grade (`GalleryBlitGridView`) desenha numa view só. Com o dedo na tela ou no embalo:
 
 - copia na hora a miniatura que já está na memória;

@@ -401,16 +401,28 @@ fun GalleryScreen(
                 val timelineGrouping = timelineGroupingForGridScale(gridPinch.scale)
                 val galleryScrollToTop by viewModel.galleryScrollToTopRequests.collectAsStateWithLifecycle()
                 val timelinePresorted = isDateTimelineSort(activeSort)
-                val gridEntries = remember(gridItems, activeSort, timelineGrouping, timelinePresorted) {
+                val libraryGridEntries = remember(
+                    fullBrowseGridItems,
+                    activeSort,
+                    timelineGrouping,
+                    timelinePresorted,
+                ) {
                     buildGalleryGridEntries(
-                        gridItems,
+                        fullBrowseGridItems,
                         activeSort,
                         timelineGrouping,
                         itemsAlreadySortedForTimeline = timelinePresorted,
                     )
                 }
+                val gridEntries = remember(libraryGridEntries, state.gridWindowLimit) {
+                    GalleryGridPagination.takeMountedGridEntries(
+                        libraryGridEntries,
+                        state.gridWindowLimit,
+                    )
+                }
                 GalleryBlitPhotoGrid(
                     entries = gridEntries,
+                    libraryEntries = libraryGridEntries,
                     dateTimeline = dateTimeline,
                     gridScale = gridPinch.scale,
                     cellMinPx = with(density) { mediaCellMin.roundToPx() },
@@ -435,6 +447,14 @@ fun GalleryScreen(
                     onMultiTouch = gridPinch.setMultiTouch,
                     onNearEnd = {
                         if (browseGridHasMore) viewModel.loadMoreGridItems()
+                    },
+                    onNeedMountThrough = { entryIndex ->
+                        viewModel.ensureGridWindowLimit(
+                            GalleryGridPagination.photosNeededToMountEntryIndex(
+                                libraryGridEntries,
+                                entryIndex,
+                            ),
+                        )
                     },
                     onScrollEnd = {
                         syncCoordinator.flushPendingGalleryDisplayRefreshIfAny()

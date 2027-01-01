@@ -241,4 +241,71 @@ class GalleryBlitLayoutTest {
             ),
         )
     }
+
+    @Test
+    fun reservedLibraryLayoutKeepsTheTopsOfTheMountedPrefix() {
+        val prefix = buildBlitLayout(
+            count = 4,
+            isHeader = { false },
+            isYear = { false },
+            pathAt = { "p$it" },
+            titleAt = { null },
+            width = 100,
+            cellMin = 100,
+            gap = 0,
+            padStart = 0,
+            padEnd = 0,
+            padTop = 0,
+            padBottom = 0,
+            headerHeight = 10,
+            yearHeaderHeight = 10,
+        )
+        val full = buildBlitLayout(
+            count = 8,
+            isHeader = { false },
+            isYear = { false },
+            pathAt = { if (it < 4) "p$it" else null },
+            titleAt = { null },
+            width = 100,
+            cellMin = 100,
+            gap = 0,
+            padStart = 0,
+            padEnd = 0,
+            padTop = 0,
+            padBottom = 0,
+            headerHeight = 10,
+            yearHeaderHeight = 10,
+        )
+        assertEquals(prefix.slots.map { it.top }, full.slots.take(4).map { it.top })
+        assertTrue(full.contentHeight > prefix.contentHeight)
+        val filled = full.slots.mapIndexed { index, slot ->
+            if (index < 4) slot else slot.copy(path = "p$index")
+        }
+        assertEquals(full.slots.map { it.top }, filled.map { it.top })
+    }
+
+    @Test
+    fun scrollFractionAndEndUseTheWholeLibrary() {
+        assertEquals(0f, blitLibraryScrollFraction(0, 400, atStart = true, atEnd = false))
+        assertEquals(0.25f, blitLibraryScrollFraction(100, 401, atStart = false, atEnd = false))
+        assertEquals(1f, blitLibraryScrollFraction(399, 400, atStart = false, atEnd = true))
+        assertFalse(
+            blitAtLibraryEnd(
+                contentOffset = 800,
+                maxScroll = 800,
+                laidOutCount = 160,
+                libraryCount = 400,
+            ),
+        )
+        assertTrue(
+            blitAtLibraryEnd(
+                contentOffset = 2400,
+                maxScroll = 2400,
+                laidOutCount = 400,
+                libraryCount = 400,
+            ),
+        )
+        assertEquals(320, GalleryGridPagination.windowLimitCovering(neededPhotos = 200, currentLimit = 160))
+        assertEquals(160, GalleryGridPagination.windowLimitCovering(neededPhotos = 80, currentLimit = 160))
+    }
 }

@@ -150,6 +150,17 @@ class GalleryGridFrameTest {
     }
 
     @Test
+    fun mountedWindowIsAPrefixOfTheLibraryEntries() {
+        val library = (0 until 5).map { index ->
+            GalleryGridEntry.Photo(photo("p$index.jpg", null))
+        }
+        val mounted = GalleryGridPagination.takeMountedGridEntries(library, photoLimit = 2)
+        assertEquals(listOf("p0.jpg", "p1.jpg"), mounted.map { (it as GalleryGridEntry.Photo).item.canonicalPath })
+        assertEquals(3, GalleryGridPagination.photosNeededToMountEntryIndex(library, entryIndex = 2))
+        assertEquals(library, GalleryGridPagination.takeMountedGridEntries(library, photoLimit = 5))
+    }
+
+    @Test
     fun sortAndAlbumFilterSwapImmediately() {
         val current = frame(listOf(photo("a.jpg", null)))
         val resorted = current.copy(sortOrder = GallerySortOrder.DATE_OLDEST)

@@ -340,6 +340,7 @@ internal class GalleryBlitGridView(
     var onScrollEnd: () -> Unit = {}
     var onUserScrollActive: (Boolean) -> Unit = {}
     var onNearEnd: () -> Unit = {}
+    var onNeedMountThrough: (Int) -> Unit = {}
     /** Ligado: na rolagem só desenha o que já está na memória. Desligado: lê a miniatura salva na hora. */
     var zeroDecodeWhileScrolling: Boolean = false
 
@@ -360,6 +361,8 @@ internal class GalleryBlitGridView(
     var timeline: Boolean = true
 
     private var entries: List<GalleryGridEntry> = emptyList()
+    private var libraryEntries: List<GalleryGridEntry> = emptyList()
+    private var pendingScrollIndex: Int = -1
     private var slots: List<BlitSlot> = emptyList()
     private var contentHeight: Int = 0
     private var cellSize: Int = 1
@@ -492,15 +495,55 @@ internal class GalleryBlitGridView(
         },
     )
 
+    fun bindLibraryEntries(next: List<GalleryGridEntry>) {
+        if (next === libraryEntries && slots.isNotEmpty()) return
+        if (slots.isNotEmpty() && sameBlitEntryLayout(libraryEntries, next)) {
+            libraryEntries = next
+            return
+        }
+        val offset = contentOffset
+        libraryEntries = next
+        rebuild()
+        contentOffset = offset.coerceIn(0, maxScroll())
+        updateFirstIndex()
+        invalidate()
+        refreshFlingMax()
+        maybeLoadMore()
+        applyPendingScroll()
+    }
+
     fun bindEntries(next: List<GalleryGridEntry>) {
-        if (next === entries && slots.isNotEmpty()) return
+        if (next === entries && slots.isNotEmpty()) {
+            applyPendingScroll()
+            return
+        }
         if (slots.isNotEmpty() && sameBlitEntryLayout(entries, next)) {
             dropChangedThumbs(entries, next)
             entries = next
+            fillMountedSlotPaths()
             invalidate()
             scheduleDecode()
             scheduleBadgeResolve()
             maybeLoadMore()
+            applyPendingScroll()
+            return
+        }
+        val reserved = libraryEntries.isNotEmpty() &&
+            slots.size == libraryEntries.size &&
+            next.size <= libraryEntries.size
+        if (reserved) {
+            dropChangedThumbs(entries, next)
+            entries = next
+            retainMountedBadges()
+            fillMountedSlotPaths()
+            updateFirstIndex()
+            invalidate()
+            scheduleDecode()
+            scheduleBadgeResolve()
+            refreshFlingMax()
+            maybeLoadMore()
+            applyPendingScroll()
+            if (!scrollActive && !pinchActive) trimSession()
             return
         }
         val offset = contentOffset
@@ -509,21 +552,16 @@ internal class GalleryBlitGridView(
         decodeAgain = false
         for (handler in decodeHandlers) handler.removeCallbacksAndMessages(null)
         entries = next
-        val live = HashSet<String>()
-        for (entry in next) {
-            val path = (entry as? GalleryGridEntry.Photo)?.item?.canonicalPath ?: continue
-            live.add(path)
-        }
-        badgeReady.retainAll(live)
-        badgeState.keys.retainAll(live)
-        badgeSignature.keys.retainAll(live)
+        retainMountedBadges()
         rebuild()
         contentOffset = offset.coerceIn(0, maxScroll())
         updateFirstIndex()
         invalidate()
         scheduleDecode()
         scheduleBadgeResolve()
+        refreshFlingMax()
         maybeLoadMore()
+        applyPendingScroll()
         if (!scrollActive && !pinchActive) trimSession()
     }
 
@@ -594,10 +632,19 @@ internal class GalleryBlitGridView(
     }
 
     fun scrollToEntry(index: Int) {
+        val library = layoutEntries()
+        if (library.isEmpty()) return
+        val target = index.coerceIn(0, library.lastIndex)
+        if (target >= entries.size && entries.size < library.size) {
+            pendingScrollIndex = target
+            onNeedMountThrough(target)
+            return
+        }
+        pendingScrollIndex = -1
         scroller.forceFinished(true)
         coast.onFlingSettled()
         if (slots.isEmpty()) return
-        val slot = slots[index.coerceIn(0, slots.lastIndex)]
+        val slot = slots[target.coerceIn(0, slots.lastIndex)]
         contentOffset = slot.top.coerceIn(0, maxScroll())
         updateFirstIndex()
         invalidate()
@@ -726,10 +773,10 @@ internal class GalleryBlitGridView(
             while (index <= slots.lastIndex) {
                 val slot = slots[index]
                 if (slot.top >= bottom) break
-                if (slot.path == null) {
-                    drawHeader(canvas, slot)
-                } else {
-                    drawPhoto(canvas, slot)
+                when {
+                    slot.path != null -> drawPhoto(canvas, slot)
+                    slot.title != null -> drawHeader(canvas, slot)
+                    else -> drawReservedPhoto(canvas, slot)
                 }
                 index++
             }
@@ -864,18 +911,25 @@ internal class GalleryBlitGridView(
         )
     }
 
+    private fun layoutEntries(): List<GalleryGridEntry> =
+        if (libraryEntries.isNotEmpty()) libraryEntries else entries
+
     private fun rebuild() {
-        if (width <= 0 || entries.isEmpty()) {
+        val source = layoutEntries()
+        if (width <= 0 || source.isEmpty()) {
             slots = emptyList()
             contentHeight = 0
             return
         }
         val layout = buildBlitLayout(
-            count = entries.size,
-            isHeader = { entries[it] is GalleryGridEntry.Header },
-            isYear = { (entries[it] as? GalleryGridEntry.Header)?.header?.kind == TimelineHeaderKind.YEAR },
-            pathAt = { (entries[it] as? GalleryGridEntry.Photo)?.item?.canonicalPath },
-            titleAt = { (entries[it] as? GalleryGridEntry.Header)?.header?.title },
+            count = source.size,
+            isHeader = { source[it] is GalleryGridEntry.Header },
+            isYear = { (source[it] as? GalleryGridEntry.Header)?.header?.kind == TimelineHeaderKind.YEAR },
+            pathAt = { index ->
+                if (index >= entries.size) null
+                else (entries[index] as? GalleryGridEntry.Photo)?.item?.canonicalPath
+            },
+            titleAt = { (source[it] as? GalleryGridEntry.Header)?.header?.title },
             width = width,
             cellMin = cellMinPx.coerceAtLeast(1),
             gap = gapPx,
@@ -889,6 +943,74 @@ internal class GalleryBlitGridView(
         slots = layout.slots
         contentHeight = layout.contentHeight
         cellSize = layout.cellSize
+    }
+
+    private fun fillMountedSlotPaths() {
+        if (slots.isEmpty()) return
+        val filled = ArrayList<BlitSlot>(slots.size)
+        for (index in slots.indices) {
+            val slot = slots[index]
+            val path = if (index < entries.size) {
+                (entries[index] as? GalleryGridEntry.Photo)?.item?.canonicalPath
+            } else {
+                null
+            }
+            filled.add(if (slot.path == path) slot else slot.copy(path = path))
+        }
+        slots = filled
+    }
+
+    private fun retainMountedBadges() {
+        val live = HashSet<String>()
+        for (entry in entries) {
+            val path = (entry as? GalleryGridEntry.Photo)?.item?.canonicalPath ?: continue
+            live.add(path)
+        }
+        badgeReady.retainAll(live)
+        badgeState.keys.retainAll(live)
+        badgeSignature.keys.retainAll(live)
+    }
+
+    private fun applyPendingScroll() {
+        val target = pendingScrollIndex
+        if (target < 0) return
+        if (target >= entries.size) {
+            onNeedMountThrough(target)
+            return
+        }
+        scrollToEntry(target)
+    }
+
+    /**
+     * O embalo começou com o máximo já reservado. Se a página entra no meio,
+     * o OverScroller precisa desse mesmo máximo para não parar no fim falso.
+     */
+    private fun refreshFlingMax() {
+        if (coast.fingerDown || scroller.isFinished) return
+        val speed = scroller.currVelocity.roundToInt().coerceAtLeast(0)
+        val signed = if (scrollingDown) speed else -speed
+        scroller.fling(
+            0,
+            contentOffset,
+            0,
+            signed,
+            0,
+            0,
+            0,
+            maxScroll(),
+        )
+        postInvalidateOnAnimation()
+    }
+
+    private fun drawReservedPhoto(canvas: Canvas, slot: BlitSlot) {
+        fillPaint.color = placeholderColor
+        canvas.drawRect(
+            slot.left.toFloat(),
+            slot.top.toFloat(),
+            (slot.left + slot.width).toFloat(),
+            (slot.top + slot.height).toFloat(),
+            fillPaint,
+        )
     }
 
     private fun scrollBy(dy: Int) {
@@ -937,7 +1059,12 @@ internal class GalleryBlitGridView(
             publishFirstIndex(force = false)
         }
         val start = contentOffset <= 0
-        val end = contentOffset >= maxScroll() - 1
+        val end = blitAtLibraryEnd(
+            contentOffset = contentOffset,
+            maxScroll = maxScroll(),
+            laidOutCount = slots.size,
+            libraryCount = layoutEntries().size,
+        )
         if (start != atStart || end != atEnd) {
             atStart = start
             atEnd = end
@@ -971,8 +1098,9 @@ internal class GalleryBlitGridView(
         // A página seguinte entra ainda na rolagem, com folga abaixo da tela.
         // Esperar a lista parar deixava o fim da janela vazio no meio do embalo.
         if (pinchActive || slots.isEmpty()) return
-        val count = slots.size
-        if (count == loadMoreArmedForCount) return
+        val count = entries.size.coerceAtMost(slots.size)
+        if (count <= 0 || count == loadMoreArmedForCount) return
+        if (libraryEntries.isNotEmpty() && count >= libraryEntries.size) return
         val last = blitFirstVisibleIndex(slots, contentOffset + height)
         if (!GalleryGridPagination.needsAnotherPage(count, last)) return
         loadMoreArmedForCount = count
@@ -1238,13 +1366,15 @@ internal class GalleryBlitGridView(
         while (last < slots.lastIndex && slots[last + 1].top < bottom) last++
         var more = false
         if (scrollActive) {
+            val mountedCount = entries.size.coerceAtMost(slots.size)
+            val mountedLast = last.coerceAtMost((mountedCount - 1).coerceAtLeast(0))
             val indexes = blitScrollDecodeIndexes(
-                slotCount = slots.size,
-                visibleFrom = first,
-                visibleTo = last,
+                slotCount = mountedCount,
+                visibleFrom = first.coerceAtMost(mountedLast),
+                visibleTo = mountedLast,
                 scrollingDown = scrollingDown,
                 aheadSlots = BLIT_SCROLL_AHEAD_SLOTS,
-                maxIndexes = (last - first + 1) + BLIT_SCROLL_AHEAD_SLOTS * 2,
+                maxIndexes = (mountedLast - first.coerceAtMost(mountedLast) + 1) + BLIT_SCROLL_AHEAD_SLOTS * 2,
             )
             for (index in indexes) {
                 val visible = index in first..last
@@ -1255,13 +1385,15 @@ internal class GalleryBlitGridView(
         } else {
             // Com a lista parada, decodifica a janela visível e a folga curta.
             // Não percorre o lote montado inteiro no primeiro idle.
+            val mountedCount = entries.size.coerceAtMost(slots.size)
+            val mountedLast = last.coerceAtMost((mountedCount - 1).coerceAtLeast(0))
             val indexes = blitScrollDecodeIndexes(
-                slotCount = slots.size,
-                visibleFrom = first,
-                visibleTo = last,
+                slotCount = mountedCount,
+                visibleFrom = first.coerceAtMost(mountedLast),
+                visibleTo = mountedLast,
                 scrollingDown = scrollingDown,
                 aheadSlots = BLIT_SCROLL_AHEAD_SLOTS,
-                maxIndexes = (last - first + 1) + BLIT_SCROLL_AHEAD_SLOTS * 2,
+                maxIndexes = (mountedLast - first.coerceAtMost(mountedLast) + 1) + BLIT_SCROLL_AHEAD_SLOTS * 2,
             )
             var visited = 0
             var budgetStop = false
@@ -1614,6 +1746,7 @@ private fun sampleSize(width: Int, height: Int, target: Int): Int {
 @Composable
 internal fun GalleryBlitPhotoGrid(
     entries: List<GalleryGridEntry>,
+    libraryEntries: List<GalleryGridEntry> = entries,
     dateTimeline: Boolean,
     gridScale: Float,
     cellMinPx: Int,
@@ -1630,6 +1763,7 @@ internal fun GalleryBlitPhotoGrid(
     onPinch: (Float) -> Unit,
     onMultiTouch: (Boolean) -> Unit,
     onNearEnd: () -> Unit,
+    onNeedMountThrough: (Int) -> Unit = {},
     onScrollEnd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -1721,6 +1855,7 @@ internal fun GalleryBlitPhotoGrid(
                     if (active) inlinePreview = null
                 }
                 view.onNearEnd = onNearEnd
+                view.onNeedMountThrough = onNeedMountThrough
                 view.bindMetrics(
                     cellMin = cellMinPx,
                     gap = gapPx,
@@ -1734,6 +1869,7 @@ internal fun GalleryBlitPhotoGrid(
                 )
                 view.zeroDecodeWhileScrolling = zeroDecodeWhileScrolling
                 view.bindSelection(selectionMode, selectedPaths)
+                view.bindLibraryEntries(libraryEntries)
                 view.bindEntries(entries)
             },
         )
@@ -1743,7 +1879,7 @@ internal fun GalleryBlitPhotoGrid(
         if (dateTimeline) {
             BlitGridChrome(
                 bridge = bridge,
-                entries = entries,
+                entries = libraryEntries,
                 gridScale = gridScale,
                 modifier = Modifier.fillMaxSize(),
             )
@@ -1866,11 +2002,12 @@ private fun BlitGridChrome(
     val markers = remember(entries, gridScale) {
         buildGalleryFastScrollMarkers(entries, timelineGroupingForGridScale(gridScale))
     }
-    val fraction = when {
-        bridge.atEnd -> 1f
-        bridge.atStart || entries.size <= 1 -> 0f
-        else -> first.toFloat() / (entries.size - 1)
-    }
+    val fraction = blitLibraryScrollFraction(
+        firstIndex = first,
+        libraryCount = entries.size,
+        atStart = bridge.atStart,
+        atEnd = bridge.atEnd,
+    )
     Box(modifier) {
         GalleryStickyTimelineBar(
             title = label,
