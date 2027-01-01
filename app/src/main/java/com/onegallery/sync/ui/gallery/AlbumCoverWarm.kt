@@ -149,8 +149,8 @@ internal fun preparedCoverCoilModel(model: Any?): Any? {
 }
 
 /**
- * Grava e decodifica a capa de cada álbum com a lista parada,
- * para a grade abrir com a foto já em memória.
+ * Grava e decodifica só as capas da janela pedida, com a lista parada.
+ * A abertura não percorre a lista inteira de álbuns.
  */
 internal class AlbumCoverWarmer(
     private val context: Context,

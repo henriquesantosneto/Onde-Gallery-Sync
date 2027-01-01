@@ -57,6 +57,7 @@ Ao trazer um arquivo da nuvem, `SyncPaths.galleryFolderFromCanonicalForImport` g
 - `buildAlbums()` → `MediaAlbum` com contagem foto/vídeo, `sortTimestamp`, capa.
 - Capa: `AlbumCoverLocalIndex` + `resolveAlbumCoverItem` (prioriza item com miniatura local recente).
 - Tile na `AlbumsScreen` usa `coverRevision` e `liveAlbumCoverFor()` para capa ao vivo ao rolar.
+- A aba Álbuns mostra nome e quantidade da lista. A `LazyVerticalGrid` monta as células; a capa só decodifica quando a célula entra na janela visível, com folga curta de `AlbumCoverLoadWindow.preloadBelow` (6) álbuns abaixo. A abertura não pré-decodifica a capa de todos os álbuns. `AlbumCoverBitmapCache` guarda só as capas vistas há pouco (`MAX_ENTRIES` 32).
 
 ## Álbuns de lugar
 
@@ -89,7 +90,7 @@ A grade (`GalleryBlitGridView`) desenha numa view só. Com o dedo na tela ou no 
 - desliga o filtro bilinear e liga de novo quando a lista para;
 - a barra de data atualiza no máximo a cada 48 ms.
 
-Com a lista parada, o decode da grade cobre a janela visível e a mesma folga de 48, em levas de 32. O primeiro idle não pré-decodifica um lote grande de fotos fora da tela. A montagem dos álbuns espera a rolagem parar e não segura a grade de fotos.
+Com a lista parada, o decode da grade cobre a janela visível e a mesma folga de 48, em levas de 32. O primeiro idle não pré-decodifica um lote grande de fotos fora da tela. A montagem dos álbuns espera a rolagem das fotos parar e não segura a grade de fotos. Nome e quantidade dos álbuns podem aparecer depois dessa espera; a capa de cada álbum espera a célula da aba Álbuns.
 
 A miniatura residente é RGB_565 e, quando o aparelho aceita, vira bitmap de hardware. A sessão guarda dois terços do large heap, até 384 MB, e reserva 160 MB para o resto do app. O cache não ultrapassa o que sobra depois dessa reserva. O que está longe da tela sai primeiro. A janela visível permanece.
 

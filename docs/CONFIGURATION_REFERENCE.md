@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.669**, `versionCode` **696**.
+Em `app/build.gradle.kts`: `versionName` **0.8.670**, `versionCode` **697**.
 
 ## SyncCoordinator
 
@@ -46,6 +46,7 @@ Em `app/build.gradle.kts`: `versionName` **0.8.669**, `versionCode` **696**.
 | `GalleryGridPagination.initialLimit` | 160 | Primeira montagem da grade, perto do que está visível |
 | `GalleryGridPagination.preloadTailSlots` | 48 | Folga abaixo da tela antes de pedir a próxima página. Curta e maior que zero |
 | decode da grade na rolagem e no idle | visível + 48 | Não pré-decodifica a janela montada inteira no primeiro idle |
+| `AlbumCoverLoadWindow.preloadBelow` | 6 | Folga curta abaixo da tela na grade de álbuns. A capa só decodifica no visível e nesses poucos álbuns |
 | `SYNC_METADATA_PAGE_SIZE` | 400 | Página do índice Room na galeria e nas miniaturas |
 | `ROOM_UPSERT_CHUNK` | 64 | Upsert em lote no Room |
 | `THUMB_CACHE_MAX_SIDE_PX` | 1280 | Lado máximo da miniatura local e da foto aberta |
@@ -141,7 +142,7 @@ Chaves comuns: `wifiOnly` (padrão ligado; o sync automático espera o Wi‑Fi, 
 |------------|-----------|
 | VideoThumbnailHelper | MAX_EDGE 512 px |
 | MapMarkerBitmapCache | MAX_ENTRIES 512 |
-| AlbumCoverBitmapCache | MAX_ENTRIES 400 |
+| AlbumCoverBitmapCache | MAX_ENTRIES 32; 16–32 MB conforme o large heap. Capas vistas há pouco; o JPEG de cada álbum continua no disco |
 | DebugCrashLog | MAX_HISTORY 80 erros |
 
 ## Capacidade

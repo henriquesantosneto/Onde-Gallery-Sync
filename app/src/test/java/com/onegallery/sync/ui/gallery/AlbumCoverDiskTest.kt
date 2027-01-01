@@ -23,9 +23,9 @@ class AlbumCoverDiskTest {
 
     @Test
     fun coverBudgetIsASliceOfTheLargeHeap() {
-        assertEquals(85 * 1024 * 1024, albumCoverCacheBytes(512))
-        assertEquals(48 * 1024 * 1024, albumCoverCacheBytes(256))
-        assertEquals(48 * 1024 * 1024, albumCoverCacheBytes(128))
-        assertEquals(96 * 1024 * 1024, albumCoverCacheBytes(900))
+        assertEquals(32 * 1024 * 1024, albumCoverCacheBytes(512))
+        assertEquals(16 * 1024 * 1024, albumCoverCacheBytes(256))
+        assertEquals(16 * 1024 * 1024, albumCoverCacheBytes(128))
+        assertEquals(32 * 1024 * 1024, albumCoverCacheBytes(900))
     }
 }

@@ -17,8 +17,8 @@ internal object AlbumCoverBitmapCache {
         val empty: Boolean,
     )
 
-    private const val MAX_ENTRIES = 400
-    private const val DEFAULT_BITMAP_BYTES = 28 * 1024 * 1024
+    internal const val MAX_ENTRIES = 32
+    private const val DEFAULT_BITMAP_BYTES = 16 * 1024 * 1024
 
     private val lock = Any()
     private val entries = LinkedHashMap<String, Hit>(64, 0.75f, true)
@@ -109,9 +109,9 @@ internal object AlbumCoverBitmapCache {
     }
 }
 
-/** Uma fatia do large heap para as capas já decodificadas. O JPEG de cada álbum fica no disco. */
+/** Capas vistas há pouco. O JPEG de cada álbum fica no disco. */
 internal fun albumCoverCacheBytes(largeHeapMb: Int): Int {
-    val mb = (largeHeapMb / 6).coerceIn(48, 96)
+    val mb = (largeHeapMb / 16).coerceIn(16, 32)
     return mb * 1024 * 1024
 }
 

@@ -950,7 +950,6 @@ class GalleryViewModel(
             ) {
                 return@launch
             }
-            val deferCovers = catalogItems.size > 3_000
             fun publish(
                 albums: List<MediaAlbum>,
                 placeAlbums: List<MediaAlbum>,
@@ -996,10 +995,8 @@ class GalleryViewModel(
                 ),
                 albumSort,
             )
-            if (deferCovers) {
-                awaitIdleGridForAlbumLists()
-                publish(skeletonAlbums, skeletonPlaces)
-            }
+            awaitIdleGridForAlbumLists()
+            publish(skeletonAlbums, skeletonPlaces)
             awaitIdleGridForAlbumLists()
             publish(
                 buildAlbums(
@@ -1193,10 +1190,8 @@ class GalleryViewModel(
                 onlyItemsWithThumbnail = onlyThumb,
                 resolveCoverModels = false,
             )
-            if (deferCovers) {
-                awaitIdleGridForAlbumLists()
-                publishLists(skeletonAlbums, skeletonPlaces, coverRevisionStamp)
-            }
+            awaitIdleGridForAlbumLists()
+            publishLists(skeletonAlbums, skeletonPlaces, coverRevisionStamp)
             awaitIdleGridForAlbumLists()
             val withCovers = GalleryAlbumIndexBuilder.buildFolderAlbums(
                 metadata = metadata,
@@ -1421,7 +1416,6 @@ class GalleryViewModel(
         val placeBrowse = controls.browseFilter as? GalleryBrowseFilter.Place
         val locationFilter = placeBrowse?.displayName
         val placeBrowseMatchKey = placeBrowse?.matchKey
-        scheduleAlbumCoverWarm(displayAlbums, displayPlaceAlbums, coverRevisions)
 
         return GalleryUiState(
             isLoading = controls.isLoading,
@@ -1625,14 +1619,13 @@ class GalleryViewModel(
         val revisions: Map<String, Long>,
     )
 
-    /** Pré-grava a capa de cada álbum enquanto a grade não está em movimento. */
-    private fun scheduleAlbumCoverWarm(
+    /** Decodifica só as capas visíveis e a folga curta abaixo, com a grade de álbuns parada. */
+    fun warmAlbumCoversInWindow(
         albums: List<MediaAlbum>,
-        placeAlbums: List<MediaAlbum>,
         revisions: Map<String, Long>,
     ) {
-        if (albums.isEmpty() && placeAlbums.isEmpty()) return
-        albumWarmPending.set(AlbumWarmRequest(albums + placeAlbums, revisions))
+        if (albums.isEmpty()) return
+        albumWarmPending.set(AlbumWarmRequest(albums, revisions))
         if (albumWarmJob?.isActive == true) return
         albumWarmJob = viewModelScope.launch(Dispatchers.IO) {
             while (true) {
