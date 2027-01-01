@@ -636,14 +636,16 @@ fun SettingsScreen(
                 SettingsSwitchRow(
                     title = "Pausar sync com bateria baixa",
                     summary = if (pauseSyncOnLowBattery) {
-                        "Com ${pauseSyncBatteryPercent.toInt()}% ou menos, e sem carregar, o sync e as miniaturas param."
+                        "Com ${pauseSyncBatteryPercent.toInt()}% ou menos, e sem carregar, só o sync automático da nuvem pausa. O aparelho segue. Sincronizar agora faz o sync completo."
                     } else {
                         "O sync segue mesmo com a bateria baixa."
                     },
                     info = SettingsInfoDialog(
                         title = "Pausa com bateria baixa",
-                        body = "Ligado, o sync e as miniaturas param quando a bateria chega no percentual escolhido " +
-                            "e o aparelho não está carregando. Com o carregador, o sync segue. " +
+                        body = "Ligado, só o sync automático da nuvem pausa quando a bateria chega no percentual escolhido " +
+                            "e o aparelho não está carregando. Índice, miniaturas do aparelho e o modo só aparelho seguem. " +
+                            "Sincronizar agora faz o sync completo, inclusive a nuvem, mesmo com a bateria baixa. " +
+                            "Com o carregador, o sync automático segue. " +
                             "O percentual vai de ${SyncPreferences.MIN_PAUSE_SYNC_BATTERY_PERCENT}% a " +
                             "${SyncPreferences.MAX_PAUSE_SYNC_BATTERY_PERCENT}%. O padrão é " +
                             "${SyncPreferences.DEFAULT_PAUSE_SYNC_BATTERY_PERCENT}%.",

@@ -114,10 +114,6 @@ class SyncWorker(
             runAutoReleaseOnly(app)
             return Result.success()
         }
-        if (!userInitiated && app.syncCoordinator.violatesBatteryPolicy()) {
-            runAutoReleaseOnly(app)
-            return Result.success()
-        }
         app.syncCoordinator.refreshPendingTransferCache()
         var syncResult: Result = Result.success()
         if (userInitiated || !app.syncCoordinator.shouldDeferAutomaticBidirectionalSync()) {
@@ -155,9 +151,6 @@ class SyncWorker(
         val prefs = app.syncPreferences
         val slot = inputData.getString(KEY_CONTINUATION_SLOT)
         if (!app.syncCoordinator.shouldPersistThumbnailContinuation()) {
-            return Result.success()
-        }
-        if (app.syncCoordinator.violatesBatteryPolicy()) {
             return Result.success()
         }
         if (app.syncCoordinator.syncWorkProtected()) {

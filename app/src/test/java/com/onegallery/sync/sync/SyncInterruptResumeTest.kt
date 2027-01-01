@@ -6,6 +6,13 @@ import org.junit.Test
 
 class SyncInterruptResumeTest {
     @Test
+    fun manualSyncIgnoresBatteryPause() {
+        assertFalse(automaticCloudPausedByBattery(batteryBlocked = true, userInitiatedSync = true))
+        assertTrue(automaticCloudPausedByBattery(batteryBlocked = true, userInitiatedSync = false))
+        assertFalse(automaticCloudPausedByBattery(batteryBlocked = false, userInitiatedSync = false))
+    }
+
+    @Test
     fun batteryPauseDoesNotRestartThumbnails() {
         assertFalse(
             shouldResumeWorkAfterSyncInterrupt(

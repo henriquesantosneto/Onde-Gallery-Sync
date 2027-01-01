@@ -92,11 +92,11 @@ Chamado em `OneGalleryApplication.rescheduleBackgroundSync()` quando preferênci
 
 ## Bateria
 
-A regra vem ligada, com limite padrão de **30%**. Nos Ajustes dá para desligar ou escolher outro percentual, de 5% a 80%. Com a regra ligada, bateria no limite ou abaixo e sem carregador, o app não inicia sync nem miniaturas. Se o sync já estiver rodando, inclusive na listagem da nuvem, ele para, a barra e a notificação saem, e **Sincronizar agora** volta a ficar disponível quando o trabalho encerrar. Com o carregador ligado, o sync segue. Quando a bateria passa do limite, o carregador entra, ou a regra é desligada, a pausa da bateria é liberada e o sync automático é agendado de novo.
+A regra vem ligada, com limite padrão de **30%**. Nos Ajustes dá para desligar ou escolher outro percentual, de 5% a 80%. Com a regra ligada, bateria no limite ou abaixo e sem carregador, o sync automático da nuvem pausa. A passagem do aparelho segue: índice, miniaturas do MediaStore, observador e modo só aparelho. Se o sync automático já estiver na nuvem, essa etapa para. **Sincronizar agora** faz o sync completo, inclusive a nuvem, mesmo com a bateria baixa, e a queda da bateria não cancela esse sync manual. Com o carregador ligado, o sync automático segue. Quando a bateria passa do limite, o carregador entra, ou a regra é desligada, a pausa da bateria é liberada e o sync automático é agendado de novo.
 
 ## Sync manual
 
-- Aba **Sync** ou **Ajustes** → a tela chama `SyncForegroundService.requestSync` com `userInitiated = true` (ignora alguns deferrals de tempo, mas ainda respeita mutex, rede e a regra de bateria).
+- Aba **Sync** ou **Ajustes** → a tela chama `SyncForegroundService.requestSync` com `userInitiated = true` (ignora alguns deferrals de tempo e a pausa de bateria, mas ainda respeita mutex e rede).
 - **Cold start:** o sync automático (WorkManager / rede / MediaStore) fica **adiado** até `GalleryViewModel` sinalizar que a galeria está usável (`markGalleryUsableForAutoSync`), depois de spill/índice local/bootstrap. Só então o agendador enfileira sync com ~25 s de folga (`GALLERY_AUTO_SYNC_DELAY_AFTER_USABLE_MS`). No modo só aparelho essa fila não entra. Indexação local inicial (`warmLocalIndexIfEmpty`) e miniaturas da grade **não** esperam isso. Sync **manual** ignora a trava.
 - Primeiro sync após escolha de pasta na nuvem: começa na hora pelo fluxo de setup (`OneGalleryApp` após login/pasta). A reconfiguração usa o mesmo caminho. No modo só aparelho, a escolha indexa o aparelho na hora e não relança sync de nuvem.
 

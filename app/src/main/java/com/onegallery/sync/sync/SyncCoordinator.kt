@@ -111,6 +111,12 @@ private const val WIFI_POLICY_MESSAGE =
 private fun batteryPolicyMessage(limitPercent: Int): String =
     "Sync pausado: bateria em $limitPercent% ou menos. Conecte o carregador ou espere a bateria passar de $limitPercent%."
 
+/** Sync automático da nuvem espera a bateria. O toque em Sincronizar segue. */
+internal fun automaticCloudPausedByBattery(
+    batteryBlocked: Boolean,
+    userInitiatedSync: Boolean,
+): Boolean = batteryBlocked && !userInitiatedSync
+
 /** Pausa por bateria ou Wi‑Fi não reabre miniaturas nem a listagem. */
 internal fun shouldResumeWorkAfterSyncInterrupt(
     cancelReason: SyncCancelReason,
@@ -328,6 +334,8 @@ class SyncCoordinator(
     }
 
     private val syncCancelRequested = AtomicBoolean(false)
+    private val userInitiatedSyncActive = AtomicBoolean(false)
+    private val automaticCloudPhase = AtomicBoolean(false)
     private val syncCancelReason = AtomicReference(SyncCancelReason.NONE)
     private val syncEpoch = AtomicInteger(0)
     private val uiEpoch = AtomicInteger(0)
@@ -736,6 +744,13 @@ class SyncCoordinator(
 
     fun violatesBatteryPolicy(): Boolean = batteryMonitor.blocksSync(syncPreferences)
 
+    /** Bateria baixa segura só o sync automático da nuvem. */
+    fun batteryPausesAutomaticCloud(): Boolean =
+        automaticCloudPausedByBattery(
+            batteryBlocked = violatesBatteryPolicy(),
+            userInitiatedSync = userInitiatedSyncActive.get(),
+        )
+
     private fun batteryPolicyMessage(): String =
         batteryPolicyMessage(syncPreferences.pauseSyncBatteryPercent)
 
@@ -754,17 +769,14 @@ class SyncCoordinator(
      */
     fun onBatteryChanged(wasBlocked: Boolean) {
         if (violatesBatteryPolicy()) {
+            // Sincronizar agora segue, inclusive a nuvem. Índice e miniatura do aparelho também.
+            if (userInitiatedSyncActive.get()) return
+            if (automaticCloudPhase.get()) {
+                oneDriveRepository.cancelInFlightCalls()
+                dropboxRepository.cancelInFlightCalls()
+            }
             val ui = _state.value
-            if (
-                ui.isRunning ||
-                ui.prefetchingThumbnails ||
-                ui.extraCancellableWork ||
-                ui.thumbnailWorkActive ||
-                ui.groupedSyncProcess ||
-                ui.indexingCaptureDate
-            ) {
-                cancelSyncForBatteryPolicy()
-            } else if (ui.lastMessage != batteryPolicyMessage()) {
+            if (!ui.isRunning && ui.lastMessage != batteryPolicyMessage()) {
                 _state.update { it.copy(lastMessage = batteryPolicyMessage()) }
             }
             return
@@ -1299,9 +1311,7 @@ class SyncCoordinator(
             syncCancelRequested.set(true)
             throw CancellationException(WIFI_POLICY_MESSAGE)
         }
-        if (violatesBatteryPolicy()) {
-            syncCancelReason.compareAndSet(SyncCancelReason.NONE, SyncCancelReason.BATTERY_POLICY)
-            syncCancelRequested.set(true)
+        if (automaticCloudPhase.get() && batteryPausesAutomaticCloud()) {
             throw CancellationException(batteryPolicyMessage())
         }
     }
@@ -2763,7 +2773,7 @@ class SyncCoordinator(
         if (violatesWifiOnlyPolicy()) {
             return Result.failure(IllegalStateException(WIFI_POLICY_MESSAGE))
         }
-        if (violatesBatteryPolicy()) {
+        if (batteryPausesAutomaticCloud()) {
             return Result.failure(IllegalStateException(batteryPolicyMessage()))
         }
         return Result.success(Unit)
@@ -2852,6 +2862,8 @@ class SyncCoordinator(
                     return@withSyncForeground Result.failure(cancelled)
                 }
                 bindActiveLongTaskJob()
+                userInitiatedSyncActive.set(userInitiated)
+                automaticCloudPhase.set(false)
                 if (!userInitiated) {
                     retryParkedVideoThumbnailsOnScheduledSync()
                 }
@@ -2918,6 +2930,13 @@ class SyncCoordinator(
                         preparingAccountDetail(),
                         indeterminate = true,
                     )
+                    if (!userInitiated && violatesBatteryPolicy()) {
+                        syncPreferences.resumeCloudAfterLocalPrep = false
+                        finishBidirectionalSyncAndRelease(batteryPolicyMessage())
+                        summary = SyncSummary(0, 0, 0)
+                        continue
+                    }
+                    automaticCloudPhase.set(true)
                     validateCloudSyncReady().getOrThrow()
                     setSyncProgress(
                         SyncProgressPhase.PREPARING,
@@ -2942,7 +2961,7 @@ class SyncCoordinator(
                         done = 0,
                         total = indexBeforeRemote.coerceAtLeast(1),
                     )
-                    ensureNotCancelled()
+                    ensureSyncMayContinue()
                     val remoteListing = listRemoteFiles(
                         userInitiated = userInitiated,
                         estimatedTotal = indexBeforeRemote,
@@ -3414,6 +3433,8 @@ class SyncCoordinator(
             }
             throw cancelled
         } finally {
+            automaticCloudPhase.set(false)
+            userInitiatedSyncActive.set(false)
             clearSyncStartPending()
             longTaskMutex.unlock()
         }
@@ -5383,7 +5404,20 @@ class SyncCoordinator(
         } else {
             null
         }
-        return galleryThumbnailIndex.buildMissingBatch(maxPerRun, queueOrder)
+        val batch = galleryThumbnailIndex.buildMissingBatch(maxPerRun, queueOrder)
+        if (!batteryPausesAutomaticCloud()) return batch
+        return batch.filter { row -> hasLocalThumbnailSource(row) }
+    }
+
+    private suspend fun hasLocalThumbnailSourcePending(): Boolean {
+        var found = false
+        syncMetadataDao.forEachPage { page ->
+            if (found) return@forEachPage
+            found = page.any { row ->
+                hasLocalThumbnailSource(row) && rowNeedsThumbnailPrefetch(row)
+            }
+        }
+        return found
     }
 
     private suspend fun countIndexedMissingThumbnails(): Int =
@@ -6216,7 +6250,7 @@ class SyncCoordinator(
         val scope = backgroundScope ?: return
         val job = scope.launch {
             if (syncCancelRequested.get()) return@launch
-            if (violatesBatteryPolicy() || violatesWifiOnlyPolicy()) return@launch
+            if (violatesWifiOnlyPolicy()) return@launch
             if (!longTaskMutex.tryLock()) return@launch
             try {
                 if (syncCancelRequested.get()) return@launch
@@ -6249,8 +6283,7 @@ class SyncCoordinator(
             syncPreferences.hasCompletedSetup &&
             syncPreferences.backgroundSyncAlwaysEnabled &&
             !syncPreferences.isAutoSyncPaused() &&
-            !isUserCancellation() &&
-            !violatesBatteryPolicy()
+            !isUserCancellation()
 
     private fun enqueueDurableThumbnailContinuation() {
         if (!shouldPersistThumbnailContinuation()) return
@@ -6365,7 +6398,7 @@ class SyncCoordinator(
                     if (isUserCancellation()) keepGoingInBackground = false
                     return@launch
                 }
-                if (violatesBatteryPolicy()) {
+                if (batteryPausesAutomaticCloud() && !hasLocalThumbnailSourcePending()) {
                     keepGoingInBackground = false
                     return@launch
                 }

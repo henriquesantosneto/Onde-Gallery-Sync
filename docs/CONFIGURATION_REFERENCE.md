@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.663**, `versionCode` **690**.
+Em `app/build.gradle.kts`: `versionName` **0.8.664**, `versionCode` **691**.
 
 ## SyncCoordinator
 
@@ -75,7 +75,7 @@ Tolerância de timestamp na reconciliação: **2 s**. As datas do índice ficam 
 | `MEDIA_LIBRARY_SUPPRESS_AFTER_LOCAL_RELEASE_MS` | 10 min | Watcher desligado depois de liberar espaço |
 | `DEFAULT_LOCAL_IDLE_RELEASE_DAYS` | 90 | Padrão da liberação automática (1–180) |
 | `SYNC_MIN_BATTERY_PERCENT` | 30 | Padrão do limite. Ajustável de 5 a 80 em `pauseSyncBatteryPercent` |
-| `pauseSyncOnLowBattery` | ligado | Desligado, o sync ignora o nível da bateria |
+| `pauseSyncOnLowBattery` | ligado | Desligado, o sync ignora o nível da bateria. Ligado, só o sync automático da nuvem pausa. Sincronizar agora faz o sync completo |
 
 Chaves comuns: `wifiOnly` (padrão ligado), `pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `syncMode`, `cloudProvider`, `autoFreeLocalSpaceWhenSynced`, `autoFreeLocalSpaceWhenIdle`. A grade só mostra item com miniatura pronta, a rolagem lê a miniatura já salva, e o app prepara as miniaturas até a galeria ficar pronta. O ritmo do sync em massa sobe com o celular em repouso e baixa enquanto a pessoa usa. Na tela da fila o ritmo sobe para 16. Com o app minimizado fica em 8, ou sobe para 16 se o celular estiver folgado e sem aquecer. Se o celular apertar ou aquecer, o paralelo desce um degrau por vez até aliviar.
 
