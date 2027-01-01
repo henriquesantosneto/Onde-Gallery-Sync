@@ -308,6 +308,7 @@ class GalleryViewModel(
     }
 
     init {
+        syncCoordinator.noteGalleryUiStarted()
         viewModelScope.launch {
             val app = appContext.applicationContext as OneGalleryApplication
             app.awaitGallerySpillHydrated()
@@ -549,7 +550,6 @@ class GalleryViewModel(
                     emit(snapshot)
                     galleryBootstrap.value = snapshot
                     loading.value = false
-                    reportGalleryUsableForAutoSyncIfReady(hydrated = true)
                     if (GalleryLibrarySession.shouldKeepSessionUntilFullIndex(
                             metadataSize = metadata.size,
                             sessionRowCount = resolved.bundle.fingerprint.rowCount,
@@ -578,7 +578,6 @@ class GalleryViewModel(
                     emit(snapshot)
                     galleryBootstrap.value = snapshot
                     loading.value = false
-                    reportGalleryUsableForAutoSyncIfReady(hydrated = true)
                     if (GalleryLibrarySession.shouldKeepSessionUntilFullIndex(
                             metadataSize = metadata.size,
                             sessionRowCount = resolved.bundle.fingerprint.rowCount,
@@ -1349,10 +1348,12 @@ class GalleryViewModel(
         }
     }
 
-    private fun reportGalleryUsableForAutoSyncIfReady(hydrated: Boolean) {
+    /**
+     * A primeira janela visível já foi pintada, ou a grade vazia apareceu depois do snapshot.
+     * Não espera a biblioteca inteira nem os álbuns.
+     */
+    fun reportGalleryFirstWindowPainted() {
         if (galleryUsableReported) return
-        if (!hydrated && !indexHydrated.value) return
-        if (loading.value) return
         galleryUsableReported = true
         syncCoordinator.markGalleryUsableForAutoSync()
     }
@@ -1364,7 +1365,6 @@ class GalleryViewModel(
             galleryPreferences.sortOrder,
         )
         val restoredAlbums = deferredAlbumLists.value
-        reportGalleryUsableForAutoSyncIfReady(hydrated = true)
         return GalleryUiState(
             isLoading = false,
             libraryItems = libraryItems,
@@ -1401,7 +1401,6 @@ class GalleryViewModel(
             initialLibrarySnapshotApplied = true
             loading.value = false
         }
-        reportGalleryUsableForAutoSyncIfReady(hydrated)
         val catalogItems = snapshot.catalogItems
         val visibleItems = snapshot.visibleItems
         latestCatalogItems = catalogItems

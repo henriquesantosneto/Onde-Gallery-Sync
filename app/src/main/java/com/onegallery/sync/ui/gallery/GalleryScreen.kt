@@ -198,6 +198,17 @@ fun GalleryScreen(
         fullBrowseGridItems.take(state.gridWindowLimit)
     }
     val browseGridHasMore = fullBrowseGridItems.size > gridItems.size
+    val emptyGalleryWindowShown = state.indexHydrated &&
+        !state.isLoading &&
+        gridItems.isEmpty() &&
+        (
+            state.error != null ||
+                (gridFrame.libraryItems.isEmpty() && state.libraryItems.isEmpty()) ||
+                requiresActiveBrowseFilter
+            )
+    LaunchedEffect(emptyGalleryWindowShown) {
+        if (emptyGalleryWindowShown) viewModel.reportGalleryFirstWindowPainted()
+    }
     val gridPinch = rememberGalleryGridZoom(galleryPreferences.galleryGridZoom) { scale ->
         galleryPreferences.galleryGridZoom = scale
     }
@@ -465,6 +476,9 @@ fun GalleryScreen(
                     },
                     onScrollEnd = {
                         syncCoordinator.flushPendingGalleryDisplayRefreshIfAny()
+                    },
+                    onFirstVisibleWindowPainted = {
+                        viewModel.reportGalleryFirstWindowPainted()
                     },
                     modifier = Modifier
                         .fillMaxSize()

@@ -2,6 +2,7 @@
 
 package com.onegallery.sync.sync
 
+import android.app.ActivityManager
 import android.content.Context
 import android.os.Build
 import android.os.Handler
@@ -378,9 +379,11 @@ class SyncCoordinator(
     /** Índice, miniaturas, data e GPS do aparelho, antes da validação da nuvem. */
     @Volatile
     private var deviceLibraryPrepActive = false
-    /** Na abertura do app, o sync automático espera a galeria ficar navegável. */
+    /** Na abertura do app, o sync automático espera a primeira janela da galeria. */
     private val deferAutoSyncUntilGalleryUsable = java.util.concurrent.atomic.AtomicBoolean(true)
     private val galleryMarkedUsableForAutoSync = java.util.concurrent.atomic.AtomicBoolean(false)
+    /** A tela da galeria entrou neste processo. Sem isso, o WorkManager não espera pintura. */
+    private val galleryUiStartedForAutoSync = java.util.concurrent.atomic.AtomicBoolean(false)
     private val thumbPrefetchAttemptsThisSession = ConcurrentHashMap<String, Int>()
     private val impossibleThumbRetryStarted = AtomicBoolean(false)
     private val galleryThumbnailService = GalleryThumbnailService(
@@ -1031,13 +1034,30 @@ class SyncCoordinator(
         return syncPreferences.millisUntilBackgroundSyncAllowed() > 0L
     }
 
+    /** A activity ou o ViewModel da galeria existem neste processo. */
+    fun noteGalleryUiStarted() {
+        galleryUiStartedForAutoSync.set(true)
+    }
+
     /** Expõe a trava de cold start para testes. */
     internal fun automaticSyncDeferredForGalleryStartup(): Boolean =
-        deferAutoSyncUntilGalleryUsable.get() && !galleryMarkedUsableForAutoSync.get()
+        galleryStartupHoldsAutoSync(
+            deferUntilUsable = deferAutoSyncUntilGalleryUsable.get(),
+            markedUsable = galleryMarkedUsableForAutoSync.get(),
+            galleryUiStarted = galleryUiStartedForAutoSync.get(),
+            appInForeground = appForegroundState.isInForeground(),
+            processVisibleToUser = processVisibleToUser(),
+        )
+
+    private fun processVisibleToUser(): Boolean {
+        val info = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(info)
+        return info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+    }
 
     /**
-     * Chamado quando a grade já pode ser usada (spill, índice ou lista vazia estável).
-     * Libera o sync automático após um curto atraso para não competir com miniaturas visíveis.
+     * Chamado quando a primeira janela visível já foi pintada, ou a grade vazia
+     * depois do snapshot. Libera o sync automático após um curto atraso.
      */
     fun markGalleryUsableForAutoSync() {
         if (!galleryMarkedUsableForAutoSync.compareAndSet(false, true)) return
@@ -8144,7 +8164,7 @@ class SyncCoordinator(
         const val ALBUM_COVER_REVISION_COALESCE_MS = 280L
         const val GALLERY_DISPLAY_REFRESH_COALESCE_MS = 2_000L
         const val GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS = 20_000L
-        /** Após a galeria ficar usável no cold start, antes de enfileirar sync automático. */
+        /** Após a primeira janela da galeria ficar pintada, antes de enfileirar sync automático. */
         const val GALLERY_AUTO_SYNC_DELAY_AFTER_USABLE_MS = 25_000L
         const val THUMBNAIL_STATS_MIN_REFRESH_MS = 8_000L
         const val GPS_BACKFILL_ROUNDS = 8
@@ -8188,4 +8208,19 @@ internal fun localMediaIsNewToIndex(
     if (canonicalPath in knownCanonicalPaths) return false
     if (localMediaId in knownLocalMediaIds) return false
     return true
+}
+
+/**
+ * Com a tela da galeria neste processo, o auto-sync espera a primeira janela pintada.
+ * Processo acordado só pelo WorkManager não espera pintura e não fica preso para sempre.
+ */
+internal fun galleryStartupHoldsAutoSync(
+    deferUntilUsable: Boolean,
+    markedUsable: Boolean,
+    galleryUiStarted: Boolean,
+    appInForeground: Boolean,
+    processVisibleToUser: Boolean,
+): Boolean {
+    if (!deferUntilUsable || markedUsable) return false
+    return galleryUiStarted || appInForeground || processVisibleToUser
 }

@@ -23,6 +23,7 @@ Graph / Dropbox / SAF ├──► SyncCoordinator ──► sync_metadata (Room
 |------------|----------------|
 | Um pipeline longo principal | `SyncCoordinator.longTaskMutex` |
 | Auto-sync não compete | `shouldDeferAutomaticBidirectionalSync()` — usado por `SyncWorker` e `runBidirectionalSync`. Miniaturas em andamento não fazem o worker desistir; o sync espera o mutex. |
+| Cold start com a tela aberta | Auto-sync espera a primeira janela visível pintada (`markGalleryUsableForAutoSync`). Snapshot sozinho não libera. Índice local e MediaStore da abertura seguem. Sem activity/ViewModel, o WorkManager não espera pintura. Sync manual ignora a trava. |
 | Intervalo mínimo auto bidirecional | `SyncPreferences.backgroundSyncIntervalMinutes` (15 min a 12 h, padrão 15 min) |
 | Cooldown pós-cancelamento | `CANCEL_COOLDOWN_MS` |
 | Fim do sync | Envio, download e índice encerram `isRunning`. A tela volta ao status final e **Sincronizar agora** fica disponível. Miniaturas seguem em segundo plano, sem recolocar a tela em “Sincronizando” nem em 0%. O toque em **Sincronizar agora** marca `syncStartPending`, solta o mutex das miniaturas e o botão espera até o sync começar. Enquanto essa etapa ainda segura a vez, o status fica no grupo do sincronismo e mostra o passo e o progresso reais, como miniaturas ou a indexação do aparelho. |

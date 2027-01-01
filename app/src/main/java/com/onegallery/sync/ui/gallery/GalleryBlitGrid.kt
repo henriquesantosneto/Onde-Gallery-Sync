@@ -146,6 +146,28 @@ internal fun blitThumbEvictOrder(
         .map { it.key }
 }
 
+/**
+ * Primeira janela visível: altura da biblioteca reservada, fotos visíveis montadas
+ * e miniaturas já na memória. Célula sem origem de decode conta como resolvida
+ * depois que a leva visível termina, para o auto-sync não ficar preso.
+ */
+internal fun blitFirstVisibleWindowPainted(
+    width: Int,
+    height: Int,
+    libraryCount: Int,
+    slotCount: Int,
+    visiblePhotoCount: Int,
+    visiblePhotosMounted: Boolean,
+    visibleThumbsInMemory: Boolean,
+    visibleDecodeSettled: Boolean,
+): Boolean {
+    if (width <= 0 || height <= 0) return false
+    if (libraryCount <= 0 || slotCount != libraryCount) return false
+    if (visiblePhotoCount > 0 && !visiblePhotosMounted) return false
+    if (visibleThumbsInMemory) return true
+    return visibleDecodeSettled
+}
+
 /** Já está perto do tamanho da célula: não decodifica de novo. */
 internal fun blitThumbCoversTarget(bitmapEdge: Int, targetPx: Int): Boolean =
     bitmapEdge >= targetPx - 32
@@ -386,6 +408,7 @@ internal class GalleryBlitGridView(
     var onUserScrollActive: (Boolean) -> Unit = {}
     var onNearEnd: () -> Unit = {}
     var onNeedMountThrough: (Int) -> Unit = {}
+    var onFirstVisibleWindowPainted: () -> Unit = {}
     /** Ligado: na rolagem só desenha o que já está na memória. Desligado: lê a miniatura salva na hora. */
     var zeroDecodeWhileScrolling: Boolean = true
 
@@ -421,6 +444,8 @@ internal class GalleryBlitGridView(
     private var scrollingDown: Boolean = true
     private var decodeInFlight: Boolean = false
     private var decodeAgain: Boolean = false
+    private var firstVisibleWindowPaintedReported: Boolean = false
+    private var visibleDecodeSettled: Boolean = false
     private var loadMoreArmedForCount: Int = -1
     private val coast = BlitCoast()
     private var selecting: Boolean = false
@@ -557,6 +582,7 @@ internal class GalleryBlitGridView(
         refreshFlingMax()
         maybeLoadMore()
         applyPendingScroll()
+        maybeReportFirstVisibleWindowPainted()
     }
 
     fun bindEntries(next: List<GalleryGridEntry>) {
@@ -574,6 +600,7 @@ internal class GalleryBlitGridView(
             scheduleBadgeResolve()
             maybeLoadMore()
             applyPendingScroll()
+            maybeReportFirstVisibleWindowPainted()
             return
         }
         val reserved = libraryEntries.isNotEmpty() &&
@@ -593,12 +620,14 @@ internal class GalleryBlitGridView(
             maybeLoadMore()
             applyPendingScroll()
             if (!scrollActive && !pinchActive) trimSession()
+            maybeReportFirstVisibleWindowPainted()
             return
         }
         val offset = contentOffset
         decodeGeneration++
         decodeInFlight = false
         decodeAgain = false
+        visibleDecodeSettled = false
         for (handler in decodeHandlers) handler.removeCallbacksAndMessages(null)
         entries = next
         retainMountedBadges()
@@ -612,6 +641,7 @@ internal class GalleryBlitGridView(
         maybeLoadMore()
         applyPendingScroll()
         if (!scrollActive && !pinchActive) trimSession()
+        maybeReportFirstVisibleWindowPainted()
     }
 
     fun bindMetrics(
@@ -648,6 +678,7 @@ internal class GalleryBlitGridView(
         updateFirstIndex()
         invalidate()
         scheduleDecode()
+        maybeReportFirstVisibleWindowPainted()
     }
 
     fun bindSelection(mode: Boolean, paths: Set<String>) {
@@ -831,6 +862,7 @@ internal class GalleryBlitGridView(
             }
         }
         canvas.restore()
+        maybeReportFirstVisibleWindowPainted()
     }
 
     private fun drawHeader(canvas: Canvas, slot: BlitSlot) {
@@ -1383,6 +1415,66 @@ internal class GalleryBlitGridView(
         }
     }
 
+    private fun maybeReportFirstVisibleWindowPainted() {
+        if (released || firstVisibleWindowPaintedReported) return
+        if (!firstVisibleWindowReady()) return
+        firstVisibleWindowPaintedReported = true
+        onFirstVisibleWindowPainted()
+    }
+
+    private fun firstVisibleWindowReady(): Boolean {
+        val library = layoutEntries()
+        if (slots.isEmpty() || width <= 0 || height <= 0) {
+            return blitFirstVisibleWindowPainted(
+                width = width,
+                height = height,
+                libraryCount = library.size,
+                slotCount = slots.size,
+                visiblePhotoCount = 0,
+                visiblePhotosMounted = false,
+                visibleThumbsInMemory = false,
+                visibleDecodeSettled = visibleDecodeSettled,
+            )
+        }
+        val first = blitFirstVisibleIndex(slots, contentOffset)
+        var last = first
+        val bottom = contentOffset + height
+        while (last < slots.lastIndex && slots[last + 1].top < bottom) last++
+        var visiblePhotoCount = 0
+        var mounted = true
+        var thumbsInMemory = true
+        for (index in first..last) {
+            val slot = slots[index]
+            if (slot.title != null) continue
+            visiblePhotoCount++
+            val path = slot.path
+            if (path == null) {
+                mounted = false
+                thumbsInMemory = false
+                continue
+            }
+            val item = (entries.getOrNull(slot.entryIndex) as? GalleryGridEntry.Photo)?.item
+            if (item == null) {
+                mounted = false
+                thumbsInMemory = false
+                continue
+            }
+            if (bitmapFor(item) != null) continue
+            if (item.missingThumbnail && !item.canBrowseFromMediaStore()) continue
+            thumbsInMemory = false
+        }
+        return blitFirstVisibleWindowPainted(
+            width = width,
+            height = height,
+            libraryCount = library.size,
+            slotCount = slots.size,
+            visiblePhotoCount = visiblePhotoCount,
+            visiblePhotosMounted = mounted,
+            visibleThumbsInMemory = thumbsInMemory,
+            visibleDecodeSettled = visibleDecodeSettled,
+        )
+    }
+
     private fun scheduleDecode() {
         if (released || pinchActive) return
         if (scrollActive && zeroDecodeWhileScrolling) return
@@ -1462,9 +1554,15 @@ internal class GalleryBlitGridView(
             more = !budgetStop && visited < indexes.size
         }
         if (jobs.isEmpty()) {
-            if (more) scheduleDecode()
+            if (more) {
+                scheduleDecode()
+            } else {
+                visibleDecodeSettled = true
+                maybeReportFirstVisibleWindowPainted()
+            }
             return
         }
+        visibleDecodeSettled = false
         decodeInFlight = true
         val continueAfter = more
         val remaining = java.util.concurrent.atomic.AtomicInteger(jobs.size)
@@ -1523,7 +1621,12 @@ internal class GalleryBlitGridView(
             decodeInFlight = false
             val again = decodeAgain || continueAfter || scrollActive
             decodeAgain = false
-            if (!released && !pinchActive && again) scheduleDecode()
+            if (!released && !pinchActive && again) {
+                scheduleDecode()
+            } else if (!released) {
+                visibleDecodeSettled = true
+                maybeReportFirstVisibleWindowPainted()
+            }
         }
     }
 
@@ -1840,6 +1943,7 @@ internal fun GalleryBlitPhotoGrid(
     onNearEnd: () -> Unit,
     onNeedMountThrough: (Int) -> Unit = {},
     onScrollEnd: () -> Unit,
+    onFirstVisibleWindowPainted: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val viewRef = remember { arrayOfNulls<GalleryBlitGridView>(1) }
@@ -1931,6 +2035,7 @@ internal fun GalleryBlitPhotoGrid(
                 }
                 view.onNearEnd = onNearEnd
                 view.onNeedMountThrough = onNeedMountThrough
+                view.onFirstVisibleWindowPainted = onFirstVisibleWindowPainted
                 view.bindMetrics(
                     cellMin = cellMinPx,
                     gap = gapPx,

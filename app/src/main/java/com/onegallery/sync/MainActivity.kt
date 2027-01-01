@@ -37,6 +37,9 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT),
         )
         val app = application as OneGalleryApplication
+        if (app.isSyncCoordinatorReady()) {
+            app.syncCoordinator.noteGalleryUiStarted()
+        }
         app.mediaDeleteRequestRouter.attachIntentSenderLauncher {
             mediaDeleteLauncher.launch(it)
         }

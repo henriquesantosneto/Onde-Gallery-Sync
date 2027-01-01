@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.672**, `versionCode` **699**.
+Em `app/build.gradle.kts`: `versionName` **0.8.673**, `versionCode` **700**.
 
 ## SyncCoordinator
 
@@ -18,7 +18,7 @@ Em `app/build.gradle.kts`: `versionName` **0.8.672**, `versionCode` **699**.
 | `GALLERY_METADATA_DEBOUNCE_DURING_PREFETCH_MS` | 20 000 | Debounce da grade durante prefetch em massa |
 | `GALLERY_DISPLAY_REFRESH_COALESCE_MS` | 2 000 | Refresh da galeria fora do prefetch em massa |
 | `GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS` | 20 000 | Refresh da galeria durante prefetch em massa |
-| `GALLERY_AUTO_SYNC_DELAY_AFTER_USABLE_MS` | 25 000 | Folga após a galeria ficar usável no cold start, antes do sync automático |
+| `GALLERY_AUTO_SYNC_DELAY_AFTER_USABLE_MS` | 25 000 | Folga após a primeira janela da galeria ficar pintada no cold start, antes do sync automático |
 | `GalleryLargeLibrary.REBUILD_DEFER_ROW_COUNT` | 5 000 | Acima disso, rebuild do catálogo na abertura é em segundo plano |
 | `GalleryLargeLibrary.FAST_VISIBLE_FILTER_ROW_COUNT` | 3 000 | Filtro de grade usa flags do índice sem stat em disco |
 | `GalleryLargeLibrary.WARM_LOCAL_INDEX_DEFER_MS` | 12 000 | Atraso antes de varrer MediaStore com Room vazio |
