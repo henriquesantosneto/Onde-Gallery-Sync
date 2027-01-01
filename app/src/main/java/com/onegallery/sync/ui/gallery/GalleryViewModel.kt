@@ -1390,51 +1390,12 @@ class GalleryViewModel(
         val visibleItems = snapshot.visibleItems
         latestCatalogItems = catalogItems
         latestLibraryItems = visibleItems
-        val deferAlbumCoverModels = catalogItems.size > 3_000
-        val fingerprint = snapshot.fingerprint
-            ?: catalogSession.lastBundle?.fingerprint
-            ?: GalleryCatalogFingerprint(
-                rowCount = catalogItems.size,
-                pathChecksum = catalogItems.fold(0L) { acc, item ->
-                    acc xor item.canonicalPath.hashCode().toLong()
-                },
-            )
-        val partialCatalog = fingerprint != null &&
-            fingerprint.rowCount > catalogItems.size
-        val coverKeysToRefresh = if (!partialCatalog && catalogItems.size <= 5_000) {
-            detectAlbumCoverSignatureChanges(catalogItems)
-        } else {
-            emptySet()
-        }
-        if (coverKeysToRefresh.isNotEmpty()) {
-            syncCoordinator.bumpAlbumCoverRevisionsForBucketIds(coverKeysToRefresh)
-        }
         albumCoverLocalIndex.saveChoicesIfDirty(albumCoverChoiceFile)
         val userAlbums = snapshot.userAlbums
-        val coverRevisionStamp = coverRevisions.values.fold(0L) { acc, stamp -> acc xor stamp }
-        val onlyThumbBrowse = galleryPreferences.browseOnlyItemsWithThumbnail
-        val albumListItems = itemsForAlbumListGrouping(
-            catalogItems,
-            visibleItems,
-            mediaCacheRepository,
-            onlyItemsWithThumbnail = onlyThumbBrowse,
-        )
-        val placeListItems = itemsForPlaceAlbumGrouping(
-            catalogItems,
-            visibleItems,
-            mediaCacheRepository,
-            onlyItemsWithThumbnail = onlyThumbBrowse,
-        )
-        val (displayAlbums, displayPlaceAlbums) = albumListsForUi(
-            albumLists = albumLists,
-            fingerprint = fingerprint,
-            catalogItems = albumListItems,
-            placeCatalogItems = placeListItems,
-            userAlbums = userAlbums,
-            albumSort = controls.albumSort,
-            deferAlbumCoverModels = deferAlbumCoverModels,
-            coverRevisionStamp = coverRevisionStamp,
-        )
+        // A grade de fotos sai do snapshot. Agrupar álbuns e conferir capa
+        // arquivo a arquivo fica no job de álbuns, para a bolinha não esperar isso.
+        val displayAlbums = albumLists.albums
+        val displayPlaceAlbums = albumLists.placeAlbums
         val libraryItems = catalogSession.sortedLibraryItems(visibleItems, controls.order)
         val items = catalogSession.browseItemsFor(
             visibleItems,
