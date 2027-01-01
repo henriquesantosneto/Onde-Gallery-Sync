@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.shareIn
 import kotlinx.coroutines.flow.stateIn
@@ -87,7 +88,7 @@ data class GalleryUiState(
     val albumSelectionMode: Boolean = false,
     val selectedAlbumTitles: Set<String> = emptySet(),
     val error: String? = null,
-    /** Room/bootstrap já emitiu o índice (mesmo vazio) — distingue “carregando” de “sem fotos”. */
+    /** Spill, Room ou bootstrap local já emitiu o índice (mesmo vazio) — distingue “carregando” de “sem fotos”. */
     val indexHydrated: Boolean = false,
     /** Itens com coordenadas GPS (mapa de locais). */
     val geoItems: List<GalleryDisplayItem> = emptyList(),
@@ -334,11 +335,12 @@ class GalleryViewModel(
         }
         viewModelScope.launch {
             syncCoordinator.galleryMetadata.collect { metadata ->
-                indexHydrated.value = true
                 val alreadyVisible = galleryBootstrap.value?.visibleItems?.isNotEmpty() == true
-                if (metadata.isEmpty()) {
-                    if (alreadyVisible) loading.value = false
-                } else {
+                // Room na primeira emissão não é snapshot da grade. O placeholder
+                // vazio do stateIn também não: a bolinha fica até o spill, o
+                // snapshot real do Room ou o bootstrap local.
+                if (alreadyVisible) {
+                    indexHydrated.value = true
                     loading.value = false
                 }
                 if (optimisticRemovedPaths.value.isEmpty()) return@collect
@@ -432,6 +434,8 @@ class GalleryViewModel(
         val visibleItems: List<GalleryDisplayItem>,
         val userAlbums: List<UserAlbumEntity>,
         val fingerprint: GalleryCatalogFingerprint? = null,
+        /** Falso só no valor inicial do stateIn, antes do primeiro snapshot real. */
+        val assembled: Boolean = true,
     )
 
     private data class LibraryBuildInputs(
@@ -502,6 +506,7 @@ class GalleryViewModel(
                             catalogItems = emptyList(),
                             visibleItems = emptyList(),
                             userAlbums = userAlbums,
+                            assembled = true,
                         ),
                     )
                     app.syncCoordinator.warmLocalIndexIfEmpty()
@@ -598,15 +603,19 @@ class GalleryViewModel(
                 }
                 emit(snapshot)
             }.flowOn(Dispatchers.IO)
+        }.onEach {
+            indexHydrated.value = true
         }.stateIn(
             viewModelScope,
             SharingStarted.Eagerly,
             // Sem valor inicial o combine da grade espera Room + álbuns.
             // O spill já hidratado ficava invisível e a abertura permanecia na bolinha.
+            // assembled = false: este vazio não é galeria pronta.
             LibrarySnapshot(
                 catalogItems = emptyList(),
                 visibleItems = emptyList(),
                 userAlbums = emptyList(),
+                assembled = false,
             ),
         )
 
@@ -628,7 +637,8 @@ class GalleryViewModel(
         previous.catalogItems === next.catalogItems &&
             previous.visibleItems === next.visibleItems &&
             previous.fingerprint == next.fingerprint &&
-            previous.userAlbums == next.userAlbums
+            previous.userAlbums == next.userAlbums &&
+            previous.assembled == next.assembled
     }.flowOn(Dispatchers.Default)
         .shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
 
@@ -1368,9 +1378,10 @@ class GalleryViewModel(
             }
         }
         lastAlbumCoverRevisions = coverRevisions
-        if (!initialLibrarySnapshotApplied &&
-            (hydrated || snapshot.catalogItems.isNotEmpty() || snapshot.visibleItems.isNotEmpty())
-        ) {
+        val snapshotReady = snapshot.assembled ||
+            snapshot.catalogItems.isNotEmpty() ||
+            snapshot.visibleItems.isNotEmpty()
+        if (!initialLibrarySnapshotApplied && snapshotReady) {
             initialLibrarySnapshotApplied = true
             loading.value = false
         }

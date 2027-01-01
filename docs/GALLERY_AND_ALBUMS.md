@@ -17,7 +17,7 @@ Não há ViewModels separados por tela; Sync e Settings falam direto com `SyncCo
 
 Limites em `GalleryLargeLibrary.kt` (`REBUILD_DEFER_ROW_COUNT` ≈ 5 000):
 
-- **Abertura:** o spill da sessão hidrata em segundo plano, sem travar `Application.onCreate`. A galeria espera essa leitura curta só depois que o estado da grade já existe, e mostra a grade sem remontar o catálogo inteiro na mesma corrida. Essa grade do spill não espera a primeira leitura do Room nem a lista de álbuns do usuário. O rebuild completo vai para um job em segundo plano (~500 ms depois). A varredura do MediaStore para o overlay local começa depois do spill, para não disputar o disco com essa leitura.
+- **Abertura:** o spill da sessão hidrata em segundo plano, sem travar `Application.onCreate`. A galeria espera essa leitura curta só depois que o estado da grade já existe, e mostra a grade sem remontar o catálogo inteiro na mesma corrida. Essa grade do spill não espera a primeira leitura do Room nem a lista de álbuns do usuário. Enquanto o primeiro snapshot real ainda não chegou (spill restaurado, Room ou bootstrap local), a tela mostra a bolinha. O snapshot vazio inicial não conta como galeria pronta e não mostra “Nenhuma mídia encontrada”. Galeria realmente vazia, depois desse snapshot, ainda mostra a frase. O rebuild completo vai para um job em segundo plano (~500 ms depois). A varredura do MediaStore para o overlay local começa depois do spill, para não disputar o disco com essa leitura.
 - **Zerar índice e troca de modo, pasta ou provedor:** apagam também a sessão em RAM e o spill. A grade antiga não volta com o caminho da miniatura e o arquivo já apagado. A sessão só é reaproveitada se o JPEG ainda estiver no disco.
 - **Miniatura nova:** a grade relê só os caminhos cujo JPEG acabou de ser gravado. Se a ordem das fotos não mudou, a célula atualiza sem cancelar o decode das outras.
 - **Filtro de miniaturas:** acima de ~3 000 itens, linhas que já têm `showInBrowseGrid` + JPEG conhecido não refazem stat em disco (`belongsOnBrowseGridWithoutDisk`).
@@ -71,7 +71,7 @@ Ao trazer um arquivo da nuvem, `SyncPaths.galleryFolderFromCanonicalForImport` g
 
 ## Abrir o app
 
-A grade usa a última lista já montada e, em seguida, o índice do Room. Foto ou vídeo ainda no aparelho entra mesmo sem o JPEG do app; a célula pede a miniatura do MediaStore. Item só na nuvem só entra se a miniatura já existe no disco. Foto ou vídeo novo no MediaStore entra no índice em cerca de meio segundo e aparece na grade sem esperar o sync da nuvem, o prefetch de miniaturas ou o mutex do sync. A célula que já pintou a miniatura do sistema não volta a ficar cinza quando o índice relê a mesma foto. Imagem excluída sai da grade nessa releitura, em vez de permanecer como quadrado cinza.
+A grade usa a última lista já montada e, em seguida, o índice do Room. Até o primeiro snapshot real, a abertura fica na bolinha, sem a frase de nenhuma mídia. Foto ou vídeo ainda no aparelho entra mesmo sem o JPEG do app; a célula pede a miniatura do MediaStore. Item só na nuvem só entra se a miniatura já existe no disco. Foto ou vídeo novo no MediaStore entra no índice em cerca de meio segundo e aparece na grade sem esperar o sync da nuvem, o prefetch de miniaturas ou o mutex do sync. A célula que já pintou a miniatura do sistema não volta a ficar cinza quando o índice relê a mesma foto. Imagem excluída sai da grade nessa releitura, em vez de permanecer como quadrado cinza.
 
 ## Abrir a foto
 
