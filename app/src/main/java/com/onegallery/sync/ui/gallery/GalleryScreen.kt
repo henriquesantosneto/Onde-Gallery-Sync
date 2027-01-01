@@ -412,18 +412,40 @@ fun GalleryScreen(
                 val timelineGrouping = timelineGroupingForGridScale(gridPinch.scale)
                 val galleryScrollToTop by viewModel.galleryScrollToTopRequests.collectAsStateWithLifecycle()
                 val timelinePresorted = isDateTimelineSort(activeSort)
-                var libraryGridEntries by remember { mutableStateOf<List<GalleryGridEntry>>(emptyList()) }
+                val gridScopeKey = galleryGridScopeKey(
+                    requiresActiveBrowseFilter = requiresActiveBrowseFilter,
+                    routeAlbumFolderKey = routeAlbumFolderKey,
+                    routePlaceMatchKey = routePlaceMatchKey,
+                )
+                val browsePaths = remember(fullBrowseGridItems) {
+                    fullBrowseGridItems.mapTo(HashSet(fullBrowseGridItems.size)) { it.canonicalPath }
+                }
+                var libraryGridEntries by remember(gridScopeKey) {
+                    mutableStateOf(
+                        galleryGridEntriesReusable(
+                            hold = viewModel.cachedLibraryGridEntries(gridScopeKey),
+                            scopeKey = gridScopeKey,
+                            sort = activeSort,
+                            grouping = timelineGrouping,
+                            dateTimeline = dateTimeline,
+                            browsePaths = browsePaths,
+                        ),
+                    )
+                }
+                val restoreScroll = remember(gridScopeKey) { viewModel.savedGridScroll(gridScopeKey) }
+                val restoreThumbs = remember(gridScopeKey) { viewModel.takeVisibleGridThumbs(gridScopeKey) }
                 LaunchedEffect(
                     fullBrowseGridItems,
                     activeSort,
                     timelineGrouping,
                     timelinePresorted,
+                    gridScopeKey,
                 ) {
                     val items = fullBrowseGridItems
                     val sort = activeSort
                     val grouping = timelineGrouping
                     val presorted = timelinePresorted
-                    libraryGridEntries = withContext(Dispatchers.Default) {
+                    val built = withContext(Dispatchers.Default) {
                         buildGalleryGridEntries(
                             items,
                             sort,
@@ -431,6 +453,16 @@ fun GalleryScreen(
                             itemsAlreadySortedForTimeline = presorted,
                         )
                     }
+                    libraryGridEntries = built
+                    viewModel.rememberLibraryGridEntries(
+                        GalleryGridEntriesHold(
+                            scopeKey = gridScopeKey,
+                            sort = sort,
+                            grouping = grouping,
+                            dateTimeline = isDateTimelineSort(sort),
+                            entries = built,
+                        ),
+                    )
                 }
                 val gridEntries = remember(libraryGridEntries, state.gridWindowLimit) {
                     GalleryGridPagination.takeMountedGridEntries(
@@ -479,6 +511,18 @@ fun GalleryScreen(
                     },
                     onFirstVisibleWindowPainted = {
                         viewModel.reportGalleryFirstWindowPainted()
+                    },
+                    restoreScrollOffset = restoreScroll?.contentOffset ?: -1,
+                    restoreThumbs = restoreThumbs,
+                    onParkVisibleWindow = { offset, firstVisible, thumbs ->
+                        viewModel.rememberGridScroll(
+                            GalleryGridScrollHold(
+                                scopeKey = gridScopeKey,
+                                contentOffset = offset,
+                                firstVisibleIndex = firstVisible,
+                            ),
+                        )
+                        viewModel.parkVisibleGridThumbs(gridScopeKey, thumbs)
                     },
                     modifier = Modifier
                         .fillMaxSize()

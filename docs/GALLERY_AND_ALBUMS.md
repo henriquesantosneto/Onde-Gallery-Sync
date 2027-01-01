@@ -86,6 +86,8 @@ A altura da lista e a barra de data valem para a biblioteca inteira desde o iní
 
 `buildGalleryGridEntries` da biblioteca inteira corre fora da thread principal. A lista anterior permanece até a nova montagem ficar pronta, para a posição das fotos não pular.
 
+Sair de Fotos para Ajustes desmonta a grade. O `GalleryViewModel` guarda a última `libraryGridEntries` com a ordenação e o agrupamento, a posição de rolagem e só as miniaturas da janela visível. Ao voltar, a grade nasce com essa lista, na mesma posição, e reaproveita essas miniaturas. O resto da sessão é reciclado ao sair. A lista guardada só volta se a ordenação é a mesma e nenhuma foto dela saiu da grade. A janela de 160, a altura reservada e o portão da primeira pintura não mudam. Tocar de novo na aba Fotos continua pedindo o topo.
+
 A grade (`GalleryBlitGridView`) desenha numa view só. Com o dedo na tela ou no embalo:
 
 - copia na hora a miniatura que já está na memória;

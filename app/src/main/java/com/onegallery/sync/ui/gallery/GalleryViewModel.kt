@@ -21,6 +21,7 @@ import com.onegallery.sync.data.local.db.SyncMetadataEntity
 import com.onegallery.sync.data.local.db.UserAlbumEntity
 import android.app.ActivityManager
 import android.content.Context
+import android.graphics.Bitmap
 import java.io.File
 import com.onegallery.sync.data.local.MediaStorageAccess
 import com.onegallery.sync.sync.DeleteCancelledException
@@ -243,6 +244,11 @@ class GalleryViewModel(
 
     private val gridWindowLimit = MutableStateFlow(GalleryGridPagination.initialLimit)
 
+    /** Sobrevive à troca de aba. A grade desmonta; a lista, a rolagem e a janela visível voltam. */
+    private val gridEntriesHolds = HashMap<String, GalleryGridEntriesHold>()
+    private val gridScrollHolds = HashMap<String, GalleryGridScrollHold>()
+    private val gridVisibleThumbParks = HashMap<String, Map<String, Bitmap>>()
+
     private val _galleryScrollToTopRequests = MutableStateFlow(0)
     val galleryScrollToTopRequests: StateFlow<Int> = _galleryScrollToTopRequests
 
@@ -412,7 +418,40 @@ class GalleryViewModel(
     override fun onCleared() {
         syncCoordinator.unregisterUserStopHook(userStopHook)
         (appContext.applicationContext as? OneGalleryApplication)?.persistSessionCatalogForBackground()
+        clearGridReturnState()
         super.onCleared()
+    }
+
+    internal fun cachedLibraryGridEntries(scopeKey: String): GalleryGridEntriesHold? = gridEntriesHolds[scopeKey]
+
+    internal fun rememberLibraryGridEntries(hold: GalleryGridEntriesHold) {
+        if (hold.entries.isEmpty()) return
+        gridEntriesHolds[hold.scopeKey] = hold
+    }
+
+    internal fun savedGridScroll(scopeKey: String): GalleryGridScrollHold? = gridScrollHolds[scopeKey]
+
+    internal fun rememberGridScroll(hold: GalleryGridScrollHold) {
+        gridScrollHolds[hold.scopeKey] = hold
+    }
+
+    internal fun parkVisibleGridThumbs(scopeKey: String, thumbs: Map<String, Bitmap>) {
+        val previous = gridVisibleThumbParks.put(scopeKey, thumbs)
+        if (previous != null && previous !== thumbs) recycleParkedGridThumbs(previous)
+        if (gridVisibleThumbParks.size <= 2) return
+        val evict = gridVisibleThumbParks.keys.firstOrNull { it != scopeKey } ?: return
+        gridVisibleThumbParks.remove(evict)?.let { recycleParkedGridThumbs(it) }
+    }
+
+    internal fun takeVisibleGridThumbs(scopeKey: String): Map<String, Bitmap> {
+        return gridVisibleThumbParks.remove(scopeKey).orEmpty()
+    }
+
+    private fun clearGridReturnState() {
+        gridEntriesHolds.clear()
+        gridScrollHolds.clear()
+        for (thumbs in gridVisibleThumbParks.values) recycleParkedGridThumbs(thumbs)
+        gridVisibleThumbParks.clear()
     }
 
     fun onReturningToForeground() {

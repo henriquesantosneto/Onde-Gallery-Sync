@@ -436,6 +436,7 @@ internal class GalleryBlitGridView(
     private var cellSize: Int = 1
     private var contentOffset: Int = 0
     private var firstVisible: Int = 0
+    private var pendingRestoreOffset: Int = -1
     private var atStart: Boolean = true
     private var atEnd: Boolean = false
     private var selectionMode: Boolean = false
@@ -568,9 +569,13 @@ internal class GalleryBlitGridView(
     )
 
     fun bindLibraryEntries(next: List<GalleryGridEntry>) {
-        if (next === libraryEntries && slots.isNotEmpty()) return
+        if (next === libraryEntries && slots.isNotEmpty()) {
+            applyPendingScrollRestore()
+            return
+        }
         if (slots.isNotEmpty() && sameBlitEntryLayout(libraryEntries, next)) {
             libraryEntries = next
+            applyPendingScrollRestore()
             return
         }
         val offset = contentOffset
@@ -578,6 +583,7 @@ internal class GalleryBlitGridView(
         rebuild()
         contentOffset = offset.coerceIn(0, maxScroll())
         updateFirstIndex()
+        applyPendingScrollRestore()
         invalidate()
         refreshFlingMax()
         maybeLoadMore()
@@ -587,6 +593,7 @@ internal class GalleryBlitGridView(
 
     fun bindEntries(next: List<GalleryGridEntry>) {
         if (next === entries && slots.isNotEmpty()) {
+            applyPendingScrollRestore()
             applyPendingScroll()
             return
         }
@@ -595,6 +602,7 @@ internal class GalleryBlitGridView(
             dropChangedThumbs(entries, next)
             entries = next
             fillMountedSlotPaths(previousMounted)
+            applyPendingScrollRestore()
             invalidate()
             scheduleDecode()
             scheduleBadgeResolve()
@@ -613,6 +621,7 @@ internal class GalleryBlitGridView(
             retainMountedBadges()
             fillMountedSlotPaths(previousMounted)
             updateFirstIndex()
+            applyPendingScrollRestore()
             invalidate()
             scheduleDecode()
             scheduleBadgeResolve()
@@ -634,6 +643,7 @@ internal class GalleryBlitGridView(
         rebuild()
         contentOffset = offset.coerceIn(0, maxScroll())
         updateFirstIndex()
+        applyPendingScrollRestore()
         invalidate()
         scheduleDecode()
         scheduleBadgeResolve()
@@ -642,6 +652,14 @@ internal class GalleryBlitGridView(
         applyPendingScroll()
         if (!scrollActive && !pinchActive) trimSession()
         maybeReportFirstVisibleWindowPainted()
+    }
+
+    private fun applyPendingScrollRestore() {
+        if (pendingRestoreOffset < 0 || slots.isEmpty() || width <= 0 || height <= 0) return
+        contentOffset = pendingRestoreOffset.coerceIn(0, maxScroll())
+        pendingRestoreOffset = -1
+        updateFirstIndex()
+        invalidate()
     }
 
     fun bindMetrics(
@@ -672,7 +690,9 @@ internal class GalleryBlitGridView(
         yearHeaderHeightPx = yearHeaderHeight
         timeline = showTimeline
         rebuild()
-        if (slots.isNotEmpty()) {
+        if (pendingRestoreOffset >= 0) {
+            applyPendingScrollRestore()
+        } else if (slots.isNotEmpty()) {
             contentOffset = slots[keep.coerceIn(0, slots.lastIndex)].top.coerceIn(0, maxScroll())
         }
         updateFirstIndex()
@@ -711,7 +731,56 @@ internal class GalleryBlitGridView(
         invalidate()
     }
 
+    fun currentContentOffset(): Int = contentOffset
+
+    fun currentFirstVisibleIndex(): Int = firstVisible
+
+    /** Volta à posição guardada depois que os slots e a altura existem. */
+    fun requestScrollRestore(offset: Int) {
+        pendingRestoreOffset = offset.coerceAtLeast(0)
+        applyPendingScrollRestore()
+    }
+
+    /**
+     * Tira da sessão só as miniaturas da janela visível, sem reciclá-las.
+     * O resto continua na sessão e [release] recicla.
+     */
+    fun detachVisibleThumbs(): Map<String, Bitmap> {
+        if (slots.isEmpty() || width <= 0 || height <= 0) return emptyMap()
+        val first = blitFirstVisibleIndex(slots, contentOffset)
+        var last = first
+        val bottom = contentOffset + height
+        while (last < slots.lastIndex && slots[last + 1].top < bottom) last++
+        val parked = LinkedHashMap<String, Bitmap>()
+        synchronized(cacheLock) {
+            for (index in first..last) {
+                val path = slots[index].path ?: continue
+                val bitmap = session.remove(path) ?: continue
+                if (bitmap.isRecycled) continue
+                sessionByteCount = (sessionByteCount - blitBitmapBytes(bitmap)).coerceAtLeast(0)
+                parked[path] = bitmap
+            }
+        }
+        return parked
+    }
+
+    fun adoptThumbs(thumbs: Map<String, Bitmap>) {
+        if (thumbs.isEmpty() || released) return
+        synchronized(cacheLock) {
+            for ((path, bitmap) in thumbs) {
+                if (bitmap.isRecycled) continue
+                val previous = session.put(path, bitmap)
+                if (previous != null && previous !== bitmap && !previous.isRecycled) {
+                    sessionByteCount = (sessionByteCount - blitBitmapBytes(previous)).coerceAtLeast(0)
+                    GridOpenBitmapPin.retire(previous)
+                }
+                if (previous !== bitmap) sessionByteCount += blitBitmapBytes(bitmap)
+            }
+        }
+    }
+
     fun scrollToEntry(index: Int) {
+        pendingRestoreOffset = -1
         val library = layoutEntries()
         if (library.isEmpty()) return
         val target = index.coerceIn(0, library.lastIndex)
@@ -755,7 +824,9 @@ internal class GalleryBlitGridView(
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         val keep = firstVisible
         rebuild()
-        if (slots.isNotEmpty()) {
+        if (pendingRestoreOffset >= 0) {
+            applyPendingScrollRestore()
+        } else if (slots.isNotEmpty()) {
             contentOffset = slots[keep.coerceIn(0, slots.lastIndex)].top.coerceIn(0, maxScroll())
         }
         updateFirstIndex()
@@ -1944,6 +2015,10 @@ internal fun GalleryBlitPhotoGrid(
     onNeedMountThrough: (Int) -> Unit = {},
     onScrollEnd: () -> Unit,
     onFirstVisibleWindowPainted: () -> Unit = {},
+    restoreScrollOffset: Int = -1,
+    restoreThumbs: Map<String, Bitmap> = emptyMap(),
+    onParkVisibleWindow: (contentOffset: Int, firstVisibleIndex: Int, thumbs: Map<String, Bitmap>) -> Unit =
+        { _, _, _ -> },
     modifier: Modifier = Modifier,
 ) {
     val viewRef = remember { arrayOfNulls<GalleryBlitGridView>(1) }
@@ -1966,7 +2041,15 @@ internal fun GalleryBlitPhotoGrid(
     DisposableEffect(Unit) {
         onDispose {
             if (GalleryGridExpandHost.view === viewRef[0]) GalleryGridExpandHost.view = null
-            viewRef[0]?.release()
+            val view = viewRef[0]
+            if (view != null) {
+                onParkVisibleWindow(
+                    view.currentContentOffset(),
+                    view.currentFirstVisibleIndex(),
+                    view.detachVisibleThumbs(),
+                )
+                view.release()
+            }
         }
     }
     val background = MaterialTheme.colorScheme.background.toArgb()
@@ -2006,6 +2089,8 @@ internal fun GalleryBlitPhotoGrid(
                     viewRef[0] = view
                     bridge.view = view
                     GalleryGridExpandHost.view = view
+                    view.adoptThumbs(restoreThumbs)
+                    if (restoreScrollOffset >= 0) view.requestScrollRestore(restoreScrollOffset)
                     view.onFirstIndex = { index -> bridge.firstIndex = index }
                     view.onEdges = { start, end ->
                         bridge.atStart = start
