@@ -88,7 +88,7 @@ Miniaturas em andamento, com a notificação ainda visível, não impedem o pró
 - **Ligado:** periodic WorkManager + `mediaLibraryChangeWatcher.start()`.
 - **Desligado:** cancela works únicos/periódicos + `watcher.stop()`.
 
-Chamado em `OneGalleryApplication.rescheduleBackgroundSync()` quando preferências mudam.
+Chamado em `OneGalleryApplication.rescheduleBackgroundSync()` quando preferências mudam. Na abertura fria esse reagendamento vai para a fila da thread principal depois de `Application.onCreate`, para o WorkManager não segurar a primeira tela.
 
 ## Bateria
 

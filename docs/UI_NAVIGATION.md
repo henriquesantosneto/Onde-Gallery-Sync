@@ -71,5 +71,5 @@ Helpers em `OneGalleryApp.kt`: `openGalleryTab`, `openAlbumsTab`, `openMainTab`,
 
 ## Mapa
 
-- **MapLibre** inicializado na Application.
+- **MapLibre** inicializado na primeira abertura do mapa (lugares ou detalhe da foto), não em `Application.onCreate`.
 - Permissão de localização opcional para centralizar mapa (`MapDeviceLocation.kt`).

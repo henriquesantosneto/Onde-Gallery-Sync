@@ -598,7 +598,17 @@ class GalleryViewModel(
                 }
                 emit(snapshot)
             }.flowOn(Dispatchers.IO)
-        }.shareIn(viewModelScope, SharingStarted.Eagerly, replay = 1)
+        }.stateIn(
+            viewModelScope,
+            SharingStarted.Eagerly,
+            // Sem valor inicial o combine da grade espera Room + álbuns.
+            // O spill já hidratado ficava invisível e a abertura permanecia na bolinha.
+            LibrarySnapshot(
+                catalogItems = emptyList(),
+                visibleItems = emptyList(),
+                userAlbums = emptyList(),
+            ),
+        )
 
     /** Lista visível muda quando o sincronismo grava JPEG (não na rolagem). */
     private val librarySnapshotLive = combine(

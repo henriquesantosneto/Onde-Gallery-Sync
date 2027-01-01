@@ -58,7 +58,7 @@ Tudo que a galeria mostra passa por **`SyncMetadataEntity`**. MediaStore, OneDri
 - `MediaLibraryChangeWatcher`
 - `SyncTaskLauncher`
 
-Também: Coil, MapLibre, guard de rede Wi‑Fi, guard de bateria, re-agendamento de background sync.
+Também: Coil, guard de rede Wi‑Fi, guard de bateria. O re-agendamento do sync em segundo plano sai da frente da primeira tela. O MapLibre sobe só quando o mapa abre.
 
 ## SyncCoordinator (resumo)
 

@@ -26,7 +26,6 @@ import com.onegallery.sync.data.local.db.AppDatabase
 import com.onegallery.sync.data.local.LocalMediaRepository
 import com.onegallery.sync.data.local.MediaCaptureTimeResolver
 import com.onegallery.sync.data.local.MediaLocationResolver
-import org.maplibre.android.MapLibre
 import com.onegallery.sync.data.local.MediaDeleteRequestRouter
 import com.onegallery.sync.data.cloud.CloudSyncBackendRegistry
 import com.onegallery.sync.data.cloud.DropboxCloudBackend
@@ -164,7 +163,6 @@ class OneGalleryApplication : Application() {
             versionName = BuildConfig.VERSION_NAME,
             versionCode = BuildConfig.VERSION_CODE,
         )
-        MapLibre.getInstance(this)
         Coil.setImageLoader(
             ImageLoader.Builder(this)
                 .components {
@@ -221,6 +219,9 @@ class OneGalleryApplication : Application() {
         mediaCacheRepository = MediaCacheRepository(this)
         applicationScope.launch(kotlinx.coroutines.Dispatchers.IO) {
             mediaCacheRepository.warmThumbnailExistsCache()
+            // A varredura do MediaStore espera o spill: a primeira grade da sessão
+            // anterior não precisa dela, e as duas leituras no mesmo instante atrasam o disco.
+            awaitGallerySpillHydrated()
             runCatching { localMediaRepository.loadLocalGallerySnapshot() }
         }
         val saOneDriveRepository = SaOneDriveRepository(this, oneDriveFolderPreferences)
@@ -261,7 +262,10 @@ class OneGalleryApplication : Application() {
         )
         registerWifiSyncNetworkGuard()
         registerBatterySyncGuard()
-        rescheduleBackgroundSync()
+        // WorkManager e o observador não entram na primeira grade.
+        applicationScope.launch(Dispatchers.Main) {
+            rescheduleBackgroundSync()
+        }
         syncCoordinator.warmLocalIndexIfEmpty()
         syncCoordinator.dismissIdleSyncNotification()
     }

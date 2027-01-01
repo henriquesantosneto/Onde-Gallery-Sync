@@ -340,6 +340,7 @@ private fun PlacesMapView(
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val mapView = remember(context) {
+        org.maplibre.android.MapLibre.getInstance(context)
         MapView(context).apply { onCreate(null) }
     }
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
