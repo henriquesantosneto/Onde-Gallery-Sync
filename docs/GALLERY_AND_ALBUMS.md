@@ -82,17 +82,19 @@ O toque cresce o quadrado da grade até a foto caber na tela, quadro a quadro, c
 
 A lista de metadados pode ficar inteira na memória. A grade monta só uma janela: a primeira pintura usa `GalleryGridPagination.initialLimit` (160 fotos), perto do que cabe na tela, com folga curta. A página seguinte (`pageSize` 160) entra antes do fim da janela, com `preloadTailSlots` 48 abaixo da tela, inclusive durante a rolagem. Sem essa folga a rolagem chega no vazio. `loadMoreGridItems` não descarta a página seguinte.
 
-A altura da lista e a barra de data valem para a biblioteca inteira desde o início. O layout reserva os slots do que ainda não foi montado; a página nova só preenche esses slots no fim, sem mudar o topo dos já visíveis nem o `contentOffset`. `maxScroll` não cresce no meio da rolagem. A fração da barra usa o índice atual sobre o total real. `atEnd` e a fração 1 só valem no último item da biblioteca, não no fim da janela de 160. Arrastar a barra usa o índice da biblioteca: se esse índice ainda não está montado, `ensureGridWindowLimit` sobe a janela até alcançá-lo e só então a grade rola, sem pular a posição atual no meio. No embalo, o máximo do `OverScroller` acompanha o máximo já reservado. `gridWindowLimit` só volta a 160, e a grade só pede o topo, na ordenação, no filtro ou no toque de novo na aba.
+A altura da lista e a barra de data valem para a biblioteca inteira desde o início. O layout reserva os slots do que ainda não foi montado; a página nova só preenche esses slots no fim, sem copiar a lista inteira e sem mudar o topo dos já visíveis nem o `contentOffset`. `maxScroll` não cresce no meio da rolagem. A fração da barra usa o índice atual sobre o total real. `atEnd` e a fração 1 só valem no último item da biblioteca, não no fim da janela de 160. Arrastar a barra usa o índice da biblioteca: se esse índice ainda não está montado, `ensureGridWindowLimit` sobe a janela até alcançá-lo e só então a grade rola, sem pular a posição atual no meio. No embalo, se o máximo já reservado não mudou, o `OverScroller` segue o fling atual. Reiniciar o fling com o mesmo máximo somaria a velocidade pelo flywheel. `gridWindowLimit` só volta a 160, e a grade só pede o topo, na ordenação, no filtro ou no toque de novo na aba.
+
+`buildGalleryGridEntries` da biblioteca inteira corre fora da thread principal. A lista anterior permanece até a nova montagem ficar pronta, para a posição das fotos não pular.
 
 A grade (`GalleryBlitGridView`) desenha numa view só. Com o dedo na tela ou no embalo:
 
 - copia na hora a miniatura que já está na memória;
-- lê a miniatura já salva em disco, na janela visível e no sentido da rolagem, e desenha assim que ela entra na memória;
+- não decodifica e não consulta disco (`isFile` / `length`) na thread principal; a célula sem bitmap na memória fica no quadrado reservado;
 - o prefetch que ainda gera arquivo espera a lista parar; com a grade parada o ritmo segue o celular, e na rolagem volta a 1;
 - desliga o filtro bilinear e liga de novo quando a lista para;
 - a barra de data atualiza no máximo a cada 48 ms.
 
-Com a lista parada, o decode da grade cobre a janela visível e a mesma folga de 48, em levas de 32. O primeiro idle não pré-decodifica um lote grande de fotos fora da tela. A montagem dos álbuns espera a rolagem das fotos parar e não segura a grade de fotos. Nome e quantidade dos álbuns podem aparecer depois dessa espera; a capa de cada álbum espera a célula da aba Álbuns.
+Com a lista parada, o decode da grade cobre a janela visível e a mesma folga de 48, em levas de 32. A consulta de disco dessa leva corre na thread de decode. O primeiro idle não pré-decodifica um lote grande de fotos fora da tela. A montagem dos álbuns espera a rolagem das fotos parar e não segura a grade de fotos. Nome e quantidade dos álbuns podem aparecer depois dessa espera; a capa de cada álbum espera a célula da aba Álbuns.
 
 A miniatura residente é RGB_565 e, quando o aparelho aceita, vira bitmap de hardware. A sessão guarda dois terços do large heap, até 384 MB, e reserva 160 MB para o resto do app. O cache não ultrapassa o que sobra depois dessa reserva. O que está longe da tela sai primeiro. A janela visível permanece.
 

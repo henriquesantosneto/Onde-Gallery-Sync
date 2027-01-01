@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.671**, `versionCode` **698**.
+Em `app/build.gradle.kts`: `versionName` **0.8.672**, `versionCode` **699**.
 
 ## SyncCoordinator
 
@@ -45,7 +45,8 @@ Em `app/build.gradle.kts`: `versionName` **0.8.671**, `versionCode` **698**.
 | `GalleryGridPagination.pageSize` | 160 | Página seguinte da janela montada da grade |
 | `GalleryGridPagination.initialLimit` | 160 | Primeira montagem da grade, perto do que está visível |
 | `GalleryGridPagination.preloadTailSlots` | 48 | Folga abaixo da tela antes de pedir a próxima página. Curta e maior que zero |
-| decode da grade na rolagem e no idle | visível + 48 | Não pré-decodifica a janela montada inteira no primeiro idle |
+| decode da grade na rolagem | desligado | Na rolagem a grade só pinta o que já está na memória |
+| decode da grade no idle | visível + 48 | Não pré-decodifica a janela montada inteira no primeiro idle |
 | `AlbumCoverLoadWindow.preloadBelow` | 6 | Folga curta abaixo da tela na grade de álbuns. A capa só decodifica no visível e nesses poucos álbuns |
 | `SYNC_METADATA_PAGE_SIZE` | 400 | Página do índice Room na galeria e nas miniaturas |
 | `ROOM_UPSERT_CHUNK` | 64 | Upsert em lote no Room |
@@ -82,7 +83,7 @@ Tolerância de timestamp na reconciliação: **2 s**. As datas do índice ficam 
 | `SYNC_MIN_BATTERY_PERCENT` | 30 | Padrão do limite. Ajustável de 5 a 80 em `pauseSyncBatteryPercent` |
 | `pauseSyncOnLowBattery` | ligado | Desligado, o sync ignora o nível da bateria. Ligado, só o sync automático da nuvem pausa. Sincronizar agora faz o sync completo |
 
-Chaves comuns: `wifiOnly` (padrão ligado; o sync automático espera o Wi‑Fi, e **Sincronizar agora** usa a rede ligada), `pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `syncMode`, `cloudProvider`, `autoFreeLocalSpaceWhenSynced`, `autoFreeLocalSpaceWhenIdle`. A grade só mostra item com miniatura pronta, a rolagem lê a miniatura já salva, e o app prepara as miniaturas até a galeria ficar pronta. O ritmo do sync em massa sobe com o celular em repouso e baixa enquanto a pessoa usa. Na tela da fila o ritmo sobe para 16. Com o app minimizado fica em 8, ou sobe para 16 se o celular estiver folgado e sem aquecer. Se o celular apertar ou aquecer, o paralelo desce um degrau por vez até aliviar.
+Chaves comuns: `wifiOnly` (padrão ligado; o sync automático espera o Wi‑Fi, e **Sincronizar agora** usa a rede ligada), `pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `syncMode`, `cloudProvider`, `autoFreeLocalSpaceWhenSynced`, `autoFreeLocalSpaceWhenIdle`. A grade só mostra item com miniatura pronta, a rolagem só pinta o que já está na memória, e o app prepara as miniaturas até a galeria ficar pronta. O ritmo do sync em massa sobe com o celular em repouso e baixa enquanto a pessoa usa. Na tela da fila o ritmo sobe para 16. Com o app minimizado fica em 8, ou sobe para 16 se o celular estiver folgado e sem aquecer. Se o celular apertar ou aquecer, o paralelo desce um degrau por vez até aliviar.
 
 ## Background
 

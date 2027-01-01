@@ -150,6 +150,36 @@ internal fun blitThumbEvictOrder(
 internal fun blitThumbCoversTarget(bitmapEdge: Int, targetPx: Int): Boolean =
     bitmapEdge >= targetPx - 32
 
+/** O máximo já reservado não reinicia o embalo. Só um máximo novo pede outro fling. */
+internal fun blitFlingMaxChanged(previousMax: Int, nextMax: Int): Boolean = previousMax != nextMax
+
+/**
+ * Página nova preenche só os slots que acabaram de entrar.
+ * Sem página nova, atualiza o prefixo montado no lugar e limpa o que saiu.
+ * Não copia a lista inteira de slots reservados.
+ */
+internal fun fillMountedBlitSlotPaths(
+    slots: MutableList<BlitSlot>,
+    entries: List<GalleryGridEntry>,
+    previousMounted: Int,
+) {
+    if (slots.isEmpty()) return
+    val mounted = entries.size.coerceAtMost(slots.size)
+    val grew = entries.size > previousMounted
+    val start = if (grew) previousMounted.coerceAtLeast(0) else 0
+    for (index in start until mounted) {
+        val path = (entries[index] as? GalleryGridEntry.Photo)?.item?.canonicalPath
+        val slot = slots[index]
+        if (slot.path != path) slots[index] = slot.copy(path = path)
+    }
+    if (!grew) {
+        for (index in mounted until slots.size) {
+            val slot = slots[index]
+            if (slot.path != null) slots[index] = slot.copy(path = null)
+        }
+    }
+}
+
 private const val BLIT_SESSION_PROTECT_SLOTS = 36
 private const val BLIT_PREFETCH_WAVE = 32
 private const val BLIT_SCROLL_AHEAD_SLOTS = 48
@@ -264,10 +294,25 @@ internal data class BlitPrefetchScan(
 
 private class DecodeJob(
     val path: String,
-    val file: File?,
-    val uri: Uri?,
-    val fallbackFile: File? = null,
-)
+    val item: GalleryDisplayItem,
+    val savedThumbOnly: Boolean,
+    val visible: Boolean,
+    var file: File? = null,
+    var uri: Uri? = null,
+    var fallbackFile: File? = null,
+) {
+    fun withSource(file: File?, uri: Uri?): DecodeJob {
+        return DecodeJob(
+            path = path,
+            item = item,
+            savedThumbOnly = savedThumbOnly,
+            visible = visible,
+            file = file,
+            uri = uri,
+            fallbackFile = fallbackFile,
+        )
+    }
+}
 
 /**
  * O dedo que chega no meio do embalo trava o offset atual.
@@ -342,7 +387,7 @@ internal class GalleryBlitGridView(
     var onNearEnd: () -> Unit = {}
     var onNeedMountThrough: (Int) -> Unit = {}
     /** Ligado: na rolagem só desenha o que já está na memória. Desligado: lê a miniatura salva na hora. */
-    var zeroDecodeWhileScrolling: Boolean = false
+    var zeroDecodeWhileScrolling: Boolean = true
 
     var pageColor: Int = 0xFF000000.toInt()
     var placeholderColor: Int = 0xFF2A2A2A.toInt()
@@ -396,6 +441,7 @@ internal class GalleryBlitGridView(
     private val longPressTask = Runnable { fireLongPress() }
 
     private val scroller = OverScroller(context)
+    private var flingMaxScroll: Int = -1
     private val bitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private val fillPaint = Paint()
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -479,6 +525,7 @@ internal class GalleryBlitGridView(
                 beginScroll()
                 coast.onFlingStarted()
                 scroller.forceFinished(true)
+                flingMaxScroll = maxScroll()
                 scroller.fling(
                     0,
                     contentOffset,
@@ -487,7 +534,7 @@ internal class GalleryBlitGridView(
                     0,
                     0,
                     0,
-                    maxScroll(),
+                    flingMaxScroll,
                 )
                 postInvalidateOnAnimation()
                 return true
@@ -518,9 +565,10 @@ internal class GalleryBlitGridView(
             return
         }
         if (slots.isNotEmpty() && sameBlitEntryLayout(entries, next)) {
+            val previousMounted = entries.size
             dropChangedThumbs(entries, next)
             entries = next
-            fillMountedSlotPaths()
+            fillMountedSlotPaths(previousMounted)
             invalidate()
             scheduleDecode()
             scheduleBadgeResolve()
@@ -532,10 +580,11 @@ internal class GalleryBlitGridView(
             slots.size == libraryEntries.size &&
             next.size <= libraryEntries.size
         if (reserved) {
+            val previousMounted = entries.size
             dropChangedThumbs(entries, next)
             entries = next
             retainMountedBadges()
-            fillMountedSlotPaths()
+            fillMountedSlotPaths(previousMounted)
             updateFirstIndex()
             invalidate()
             scheduleDecode()
@@ -940,24 +989,14 @@ internal class GalleryBlitGridView(
             headerHeight = headerHeightPx,
             yearHeaderHeight = yearHeaderHeightPx,
         )
-        slots = layout.slots
+        slots = ArrayList(layout.slots)
         contentHeight = layout.contentHeight
         cellSize = layout.cellSize
     }
 
-    private fun fillMountedSlotPaths() {
-        if (slots.isEmpty()) return
-        val filled = ArrayList<BlitSlot>(slots.size)
-        for (index in slots.indices) {
-            val slot = slots[index]
-            val path = if (index < entries.size) {
-                (entries[index] as? GalleryGridEntry.Photo)?.item?.canonicalPath
-            } else {
-                null
-            }
-            filled.add(if (slot.path == path) slot else slot.copy(path = path))
-        }
-        slots = filled
+    private fun fillMountedSlotPaths(previousMounted: Int) {
+        val mutable = slots as? ArrayList<BlitSlot> ?: return
+        fillMountedBlitSlotPaths(mutable, entries, previousMounted)
     }
 
     private fun retainMountedBadges() {
@@ -982,13 +1021,17 @@ internal class GalleryBlitGridView(
     }
 
     /**
-     * O embalo começou com o máximo já reservado. Se a página entra no meio,
-     * o OverScroller precisa desse mesmo máximo para não parar no fim falso.
+     * A altura já está reservada. Página nova não muda o máximo e não reinicia o fling:
+     * o flywheel somaria a velocidade que ainda corre.
      */
     private fun refreshFlingMax() {
         if (coast.fingerDown || scroller.isFinished) return
+        val max = maxScroll()
+        if (!blitFlingMaxChanged(flingMaxScroll, max)) return
         val speed = scroller.currVelocity.roundToInt().coerceAtLeast(0)
         val signed = if (scrollingDown) speed else -speed
+        scroller.forceFinished(true)
+        flingMaxScroll = max
         scroller.fling(
             0,
             contentOffset,
@@ -997,7 +1040,7 @@ internal class GalleryBlitGridView(
             0,
             0,
             0,
-            maxScroll(),
+            max,
         )
         postInvalidateOnAnimation()
     }
@@ -1029,7 +1072,15 @@ internal class GalleryBlitGridView(
     private fun beginScroll() {
         if (scrollActive) return
         scrollActive = true
-        scheduleDecode()
+        if (zeroDecodeWhileScrolling) {
+            decodeGeneration++
+            decodeInFlight = false
+            decodeAgain = false
+            mainHandler.removeCallbacks(decodeRunnable)
+            for (handler in decodeHandlers) handler.removeCallbacksAndMessages(null)
+        } else {
+            scheduleDecode()
+        }
         badgeGeneration++
         badgeHandler.removeCallbacksAndMessages(null)
         GalleryGridScrollGate.isUserScrollingGrid = true
@@ -1424,16 +1475,22 @@ internal class GalleryBlitGridView(
                     finishDecodeJob(remaining, generation, continueAfter)
                     return@post
                 }
-                val bitmap = decodeJob(job)
+                resolveDecodeSources(job)
+                val bitmap = if (job.file == null && job.uri == null) {
+                    null
+                } else {
+                    decodeJob(job)
+                }
                     ?: job.fallbackFile?.let { file ->
-                        decodeJob(DecodeJob(job.path, file, null))
+                        decodeJob(job.withSource(file, null))
                     }
                     ?: fullThumbFallback(job)?.let { file ->
-                        decodeJob(DecodeJob(job.path, file, null))
+                        decodeJob(job.withSource(file, null))
                     }
                     ?: mediaStoreFallback(job)?.let { uri ->
-                        decodeJob(DecodeJob(job.path, null, uri))
+                        decodeJob(job.withSource(null, uri))
                     }
+                val stillMatches = bitmap != null && decodeStillMatches(job)
                 if (bitmap != null) {
                     if (released) {
                         if (!bitmap.isRecycled) bitmap.recycle()
@@ -1441,7 +1498,7 @@ internal class GalleryBlitGridView(
                         mainHandler.post {
                             if (released || generation != decodeGeneration || bitmap.isRecycled) {
                                 if (!bitmap.isRecycled) bitmap.recycle()
-                            } else if (!decodeStillMatches(job)) {
+                            } else if (!stillMatches) {
                                 if (!bitmap.isRecycled) bitmap.recycle()
                             } else {
                                 rememberThumb(job.path, bitmap)
@@ -1486,21 +1543,38 @@ internal class GalleryBlitGridView(
         ) {
             return
         }
-        if (savedThumbOnly) {
-            val thumb = savedThumbFile(item)
+        if (item.missingThumbnail && !item.canBrowseFromMediaStore()) return
+        jobs.add(
+            DecodeJob(
+                path = item.canonicalPath,
+                item = item,
+                savedThumbOnly = savedThumbOnly,
+                visible = visible,
+            ),
+        )
+    }
+
+    /** Disco e tamanho do JPEG ficam na thread de decode, fora da principal. */
+    private fun resolveDecodeSources(job: DecodeJob) {
+        if (job.savedThumbOnly) {
+            val thumb = savedThumbFile(job.item)
             if (thumb != null) {
-                jobs.add(DecodeJob(item.canonicalPath, thumb, null))
+                job.file = thumb
+                job.uri = null
                 return
             }
-            val uri = item.localUri
-            if (item.canBrowseFromMediaStore() && uri != null) {
-                jobs.add(DecodeJob(item.canonicalPath, null, uri))
+            val uri = job.item.localUri
+            if (job.item.canBrowseFromMediaStore() && uri != null) {
+                job.file = null
+                job.uri = uri
             }
             return
         }
-        val source = (if (visible) blitDecodeSource(item) else blitAheadDecodeSource(item)) ?: return
-        val fallback = if (source.second != null) savedThumbFile(item) else null
-        jobs.add(DecodeJob(item.canonicalPath, source.first, source.second, fallback))
+        val source = (if (job.visible) blitDecodeSource(job.item) else blitAheadDecodeSource(job.item))
+            ?: return
+        job.file = source.first
+        job.uri = source.second
+        job.fallbackFile = if (source.second != null) savedThumbFile(job.item) else null
     }
 
     /** Uma bitmap por foto. A anterior só sai quando a nova já está no lugar, na thread principal. */
@@ -1567,13 +1641,14 @@ internal class GalleryBlitGridView(
                 )
                 if (system != null) return asBlitGridBitmap(system)
             }
-            val gridThumb = job.file?.parentFile?.name == MediaCacheRepository.GRID_THUMBS_DIR
+            val file = job.file
+            val gridThumb = file?.parentFile?.name == MediaCacheRepository.GRID_THUMBS_DIR
             val sample = if (gridThumb) {
                 1
             } else {
                 val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                if (job.file != null) {
-                    BitmapFactory.decodeFile(job.file.absolutePath, bounds)
+                if (file != null) {
+                    BitmapFactory.decodeFile(file.absolutePath, bounds)
                 } else {
                     val uri = job.uri ?: return null
                     context.contentResolver.openInputStream(uri)?.use { input ->
@@ -1590,8 +1665,8 @@ internal class GalleryBlitGridView(
                 inScaled = false
                 inDither = true
             }
-            val decoded = if (job.file != null) {
-                BitmapFactory.decodeFile(job.file.absolutePath, options)
+            val decoded = if (file != null) {
+                BitmapFactory.decodeFile(file.absolutePath, options)
             } else {
                 val uri = job.uri ?: return null
                 context.contentResolver.openInputStream(uri)?.use { input ->
@@ -1679,7 +1754,7 @@ internal class GalleryBlitGridView(
             ) {
                 continue
             }
-            val stillPaintable = item.cachedPlaceholderThumb?.isFile == true ||
+            val stillPaintable = item.cachedPlaceholderThumb != null ||
                 (item.localUri != null && !item.localReleasedForSpace)
             if (stillPaintable) continue
             dropSessionThumb(item.canonicalPath)

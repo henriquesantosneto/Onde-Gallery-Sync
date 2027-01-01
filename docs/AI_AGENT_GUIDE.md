@@ -97,7 +97,7 @@ Throttle progresso: `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` (280 ms).
 
 O ritmo do sync em massa é automático (`ThumbnailPace`): miniaturas, envio, GPS e itens só na nuvem. **16** com a tela da fila aberta, ou com o app minimizado se o processador estiver folgado e o celular sem aquecer. Esse 16 é o teto desses dois reforços: acima disso a memória da miniatura e do EXIF, e o HTTP 429 da nuvem, comem o ganho. **8** com a tela apagada ou o app minimizado, **4** com o app aberto e parado, **2** enquanto a pessoa usa, e **1** na rolagem ou com a foto aberta. Fora desses reforços, cada etapa respeita o próprio teto. O uso do processador é o deste app, por `Process.getElapsedCpuTime()`, porque qualquer celular libera essa leitura. Esse uso alto no cache ou no sync é trabalho normal e não baixa o teto. Se o celular aquecer, ou a thread principal ficar parada por 1,5 s, o teto desce um degrau por vez, 16, 8, 4, 2, 1, até aliviar. Sem calor e com a tela respondendo, sobe um degrau por vez. A leva de miniaturas não prende o paralelo no número do início.
 
-A grade lê a miniatura já salva durante a rolagem e desenha assim que ela entra na memória. A sessão fica em dois terços do large heap, até 384 MB, com 160 MB reservados para o resto do app. O cache não come essa reserva. O índice da galeria e a fila de miniaturas são lidos em páginas.
+Na rolagem a grade só pinta a miniatura que já está na memória. Com a lista parada, o decode lê o JPEG já salvo. A sessão fica em dois terços do large heap, até 384 MB, com 160 MB reservados para o resto do app. O cache não come essa reserva. O índice da galeria e a fila de miniaturas são lidos em páginas.
 
 ## 4. Invariantes de miniaturas e rede
 
@@ -107,7 +107,7 @@ Ordem em `ensureThumbnailCachedOnIo`: cache → local URI → cached original �
 - HTTP 401 da Graph: `runWithToken` renova o token com `forceRefresh` e repete a chamada uma vez, inclusive quando o download parcial falha com `IOException`. Não tratar só `HttpException`.
 - Miniatura na nuvem: Graph no OneDrive; `files/get_thumbnail_v2` no Dropbox, com prefixo do arquivo se a miniatura falhar.
 - Prefetch limitado por sync: `THUMB_PREFETCH_MAX_TOTAL_PER_SYNC`, `THUMB_PREFETCH_MAX_ROUNDS` — evita ficar preso só em miniaturas.
-- O app prepara as miniaturas até a galeria ficar pronta. A grade só mostra item com miniatura gravada, e na rolagem lê a miniatura já salva. O ritmo sobe com o celular em repouso e baixa enquanto a pessoa usa. Na rolagem ou com a foto aberta fica em 1.
+- O app prepara as miniaturas até a galeria ficar pronta. A grade só mostra item com miniatura gravada, e na rolagem só pinta o que já está na memória. O ritmo sobe com o celular em repouso e baixa enquanto a pessoa usa. Na rolagem ou com a foto aberta fica em 1.
 
 ## 5. Invariantes de background
 

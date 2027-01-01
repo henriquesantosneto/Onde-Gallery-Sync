@@ -50,9 +50,9 @@ class GalleryPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_LOG_PERF, false)
         set(value) = prefs.edit().putBoolean(KEY_LOG_PERF, value).apply()
 
-    /** Na rolagem a grade lê a miniatura já salva. Padrão fixo. */
+    /** Na rolagem a grade só pinta o que já está na memória. Padrão fixo. */
     val zeroDecodeWhileScrolling: Boolean
-        get() = false
+        get() = true
 
     companion object {
         private const val KEY_SORT = "sort_order"

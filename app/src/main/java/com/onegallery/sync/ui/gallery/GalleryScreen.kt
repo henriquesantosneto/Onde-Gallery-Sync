@@ -401,18 +401,25 @@ fun GalleryScreen(
                 val timelineGrouping = timelineGroupingForGridScale(gridPinch.scale)
                 val galleryScrollToTop by viewModel.galleryScrollToTopRequests.collectAsStateWithLifecycle()
                 val timelinePresorted = isDateTimelineSort(activeSort)
-                val libraryGridEntries = remember(
+                var libraryGridEntries by remember { mutableStateOf<List<GalleryGridEntry>>(emptyList()) }
+                LaunchedEffect(
                     fullBrowseGridItems,
                     activeSort,
                     timelineGrouping,
                     timelinePresorted,
                 ) {
-                    buildGalleryGridEntries(
-                        fullBrowseGridItems,
-                        activeSort,
-                        timelineGrouping,
-                        itemsAlreadySortedForTimeline = timelinePresorted,
-                    )
+                    val items = fullBrowseGridItems
+                    val sort = activeSort
+                    val grouping = timelineGrouping
+                    val presorted = timelinePresorted
+                    libraryGridEntries = withContext(Dispatchers.Default) {
+                        buildGalleryGridEntries(
+                            items,
+                            sort,
+                            grouping,
+                            itemsAlreadySortedForTimeline = presorted,
+                        )
+                    }
                 }
                 val gridEntries = remember(libraryGridEntries, state.gridWindowLimit) {
                     GalleryGridPagination.takeMountedGridEntries(
@@ -429,7 +436,7 @@ fun GalleryScreen(
                     selectionMode = selectionMode,
                     selectedPaths = selectedPaths,
                     mediaCache = mediaCacheRepository,
-                    zeroDecodeWhileScrolling = false,
+                    zeroDecodeWhileScrolling = galleryPreferences.zeroDecodeWhileScrolling,
                     scrollToTopToken = galleryScrollToTop,
                     onOpen = { origin ->
                         viewModel.beginDetailSession(

@@ -308,4 +308,53 @@ class GalleryBlitLayoutTest {
         assertEquals(320, GalleryGridPagination.windowLimitCovering(neededPhotos = 200, currentLimit = 160))
         assertEquals(160, GalleryGridPagination.windowLimitCovering(neededPhotos = 80, currentLimit = 160))
     }
+
+    @Test
+    fun reservedFlingKeepsGoingWhenTheMaxDidNotChange() {
+        assertFalse(blitFlingMaxChanged(previousMax = 2400, nextMax = 2400))
+        assertTrue(blitFlingMaxChanged(previousMax = 2400, nextMax = 3200))
+    }
+
+    @Test
+    fun aNewPageFillsOnlyTheSlotsThatJustEntered() {
+        val slots = arrayListOf(
+            BlitSlot(0, 0, 0, 100, 100, "p0", null),
+            BlitSlot(1, 0, 100, 100, 100, "p1", null),
+            BlitSlot(2, 0, 200, 100, 100, null, null),
+            BlitSlot(3, 0, 300, 100, 100, null, null),
+        )
+        val firstTop = slots[0].top
+        val reserved = slots[3]
+        fillMountedBlitSlotPaths(
+            slots = slots,
+            entries = listOf(
+                GalleryGridEntry.Photo(photo("p0")),
+                GalleryGridEntry.Photo(photo("p1")),
+                GalleryGridEntry.Photo(photo("p2")),
+            ),
+            previousMounted = 2,
+        )
+        assertEquals("p0", slots[0].path)
+        assertEquals("p1", slots[1].path)
+        assertEquals("p2", slots[2].path)
+        assertEquals(null, slots[3].path)
+        assertEquals(firstTop, slots[0].top)
+        assertEquals(reserved.top, slots[3].top)
+        assertTrue(slots[3] === reserved)
+    }
+
+    private fun photo(path: String) = GalleryDisplayItem(
+        canonicalPath = path,
+        displayName = path,
+        albumName = "Camera",
+        kind = com.onegallery.sync.data.local.MediaKind.IMAGE,
+        cloudState = com.onegallery.sync.sync.CloudSyncState.SYNCED,
+        localMediaId = 1L,
+        oneDriveItemId = null,
+        pendingDeleteTarget = com.onegallery.sync.sync.PendingDeleteTarget.NONE,
+        localUri = null,
+        cachedOriginal = null,
+        cachedPlaceholderThumb = null,
+        sortTimestamp = 1L,
+    )
 }
