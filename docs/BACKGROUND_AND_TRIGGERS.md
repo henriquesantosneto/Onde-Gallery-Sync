@@ -66,13 +66,13 @@ Miniaturas em andamento, com a notificação ainda visível, não impedem o pró
 ## Callback de rede (`OneGalleryApplication`)
 
 - Quando a rede fica disponível e válida → `enqueueSyncSoon` (~25 s).
-- Se política Wi‑Fi-only e rede é medida → pode cancelar sync em andamento.
+- Se política Wi‑Fi-only e rede é medida → cancela o sync automático em andamento. O sync pedido em **Sincronizar agora** segue nos dados móveis. Sem rede, o sync para.
 
 ## Foreground service
 
 - Tipo `dataSync` (Android 14+).
 - A tela sempre pede o sync a `SyncForegroundService`. O mesmo serviço segura o processo com o app aberto e depois de minimizar. Minimizar ou trocar de app não recomeça a etapa da nuvem. O WorkManager só espera esse serviço ou o pede de novo se o processo morrer.
-- Se o Android recriar o serviço no meio do sync, o trabalho que já está no processo continua. `syncServiceRunActive` só pede o serviço de novo se esse trabalho tiver morrido com o processo. Parar, Wi‑Fi ou bateria limpam essa marca.
+- Se o Android recriar o serviço no meio do sync, o trabalho que já está no processo continua. `syncServiceRunActive` só pede o serviço de novo se esse trabalho tiver morrido com o processo. Parar, o Wi‑Fi no sync automático ou a bateria no sync automático limpam essa marca.
 - A notificação **Sincronizando** aparece enquanto há operação longa: sync, zerar o índice, a checagem da galeria, limpar órfãos, indexar o aparelho, GPS, download de preview ou data de captura. Vale também se o app foi minimizado no meio. O texto mostra o passo geral em curso, como listar a pasta da nuvem, e a barra usa o percentual do processo inteiro, sem o nome do arquivo. Operações de cada arquivo não trocam esse texto. Quando o passo muda, a notificação acompanha. O serviço sobe uma vez; as mudanças seguintes só atualizam a notificação, para o Android não fechar o app com `ForegroundServiceDidNotStartInTimeException` enquanto a grade reconstrói o índice.
 - `onCreate` e `onStartCommand` chamam `startForeground` na hora, com um texto fixo, antes de ler o sync. Zerar o índice pede o serviço fora da thread principal e espera essa promoção, até 4 s, antes de apagar o índice. Assim a limpeza da galeria não segura a thread principal antes do serviço entrar em primeiro plano.
 - Esse primeiro `startForeground` usa o canal silencioso. O ícone da barra só aparece se o trabalho ainda estiver rodando depois de **5 s** (`VISIBLE_DELAY_MS`). Processo curto não pisca o ícone. Se o serviço precisar subir na hora, a promoção não espera esse atraso.
@@ -96,7 +96,7 @@ A regra vem ligada, com limite padrão de **30%**. Nos Ajustes dá para desligar
 
 ## Sync manual
 
-- Aba **Sync** ou **Ajustes** → a tela chama `SyncForegroundService.requestSync` com `userInitiated = true` (ignora alguns deferrals de tempo e a pausa de bateria, mas ainda respeita mutex e rede).
+- Aba **Sync** ou **Ajustes** → a tela chama `SyncForegroundService.requestSync` com `userInitiated = true` (ignora alguns deferrals de tempo, a pausa de bateria e o **Só Wi‑Fi**, mas ainda respeita mutex e exige alguma rede).
 - **Cold start:** o sync automático (WorkManager / rede / MediaStore) fica **adiado** até `GalleryViewModel` sinalizar que a galeria está usável (`markGalleryUsableForAutoSync`), depois de spill/índice local/bootstrap. Só então o agendador enfileira sync com ~25 s de folga (`GALLERY_AUTO_SYNC_DELAY_AFTER_USABLE_MS`). No modo só aparelho essa fila não entra. Indexação local inicial (`warmLocalIndexIfEmpty`) e miniaturas da grade **não** esperam isso. Sync **manual** ignora a trava.
 - Primeiro sync após escolha de pasta na nuvem: começa na hora pelo fluxo de setup (`OneGalleryApp` após login/pasta). A reconfiguração usa o mesmo caminho. No modo só aparelho, a escolha indexa o aparelho na hora e não relança sync de nuvem.
 

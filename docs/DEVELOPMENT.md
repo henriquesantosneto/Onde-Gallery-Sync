@@ -77,12 +77,12 @@ Checklist manual sugerido:
 - [ ] Login OneDrive ou Dropbox + escolha de pasta
 - [ ] Sync completo + tela Sync (fases, fila e barras). Com Dropbox, o status diz Dropbox
 - [ ] Arquivo só no aparelho sobe para a pasta escolhida
-- [ ] Regra de bateria: no limite, sem carregar, o sync para; com carregador, segue
+- [ ] Regra de bateria: no limite, sem carregar, o sync automático da nuvem pausa; **Sincronizar agora** segue; com carregador, o automático volta
 - [ ] Item cloud-only aparece após miniatura
 - [ ] Download original no detalhe
 - [ ] Exclusão com confirmação
 - [ ] Boot / rede / import WhatsApp dispara sync (sem loop)
-- [ ] Só Wi‑Fi respeitado
+- [ ] Só Wi‑Fi: o sync automático espera o Wi‑Fi; **Sincronizar agora** segue nos dados móveis; sem rede, para
 
 Há testes unitários em `app/src/test` (`./gradlew :app:testDebugUnitTest`). A validação de login, sync e galeria continua no aparelho.
 

@@ -611,7 +611,7 @@ fun SettingsScreen(
                 ListItem(
                     headlineContent = { Text("Só Wi‑Fi") },
                     supportingContent = {
-                        Text("Evita dados móveis")
+                        Text("O sync automático espera o Wi‑Fi. Sincronizar agora usa a rede que estiver ligada.")
                     },
                     trailingContent = {
                         Switch(

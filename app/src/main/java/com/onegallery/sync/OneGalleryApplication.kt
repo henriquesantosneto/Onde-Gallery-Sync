@@ -335,6 +335,7 @@ class OneGalleryApplication : Application() {
     private fun enforceWifiOnlyDuringSync() {
         if (!syncPreferences.wifiOnly) return
         if (!syncCoordinator.state.value.isRunning) return
+        if (syncCoordinator.manualSyncIgnoresWifiPolicy()) return
         if (syncCoordinator.violatesWifiOnlyPolicy()) {
             syncCoordinator.cancelSyncForWifiPolicy()
         }

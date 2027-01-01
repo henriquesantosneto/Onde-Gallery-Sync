@@ -117,6 +117,12 @@ internal fun automaticCloudPausedByBattery(
     userInitiatedSync: Boolean,
 ): Boolean = batteryBlocked && !userInitiatedSync
 
+/** Só Wi‑Fi segura o sync automático. O toque em Sincronizar segue nos dados móveis. */
+internal fun automaticCloudPausedByWifi(
+    wifiBlocked: Boolean,
+    userInitiatedSync: Boolean,
+): Boolean = wifiBlocked && !userInitiatedSync
+
 /** Pausa por bateria ou Wi‑Fi não reabre miniaturas nem a listagem. */
 internal fun shouldResumeWorkAfterSyncInterrupt(
     cancelReason: SyncCancelReason,
@@ -733,14 +739,25 @@ class SyncCoordinator(
      * Se ligar sem Wi‑Fi, para sync ativo; se desligar, o caller deve disparar sync.
      */
     fun onWifiOnlyPreferenceChanged(enabled: Boolean) {
+        if (userInitiatedSyncActive.get()) return
         if (enabled && syncPreferences.wifiOnly && violatesWifiOnlyPolicy()) {
             cancelSyncForWifiPolicy()
         }
     }
 
+    /** Sync manual em curso não para só porque saiu do Wi‑Fi. */
+    fun manualSyncIgnoresWifiPolicy(): Boolean = userInitiatedSyncActive.get()
+
     fun violatesWifiOnlyPolicy(): Boolean {
         return syncPreferences.wifiOnly && networkMonitor.isOnline() && !networkMonitor.isUnmetered()
     }
+
+    /** Só Wi‑Fi segura o sync automático da nuvem. */
+    fun wifiPausesAutomaticCloud(): Boolean =
+        automaticCloudPausedByWifi(
+            wifiBlocked = violatesWifiOnlyPolicy(),
+            userInitiatedSync = userInitiatedSyncActive.get(),
+        )
 
     fun violatesBatteryPolicy(): Boolean = batteryMonitor.blocksSync(syncPreferences)
 
@@ -1306,7 +1323,7 @@ class SyncCoordinator(
 
     private fun ensureSyncMayContinue() {
         ensureNotCancelled()
-        if (violatesWifiOnlyPolicy()) {
+        if (wifiPausesAutomaticCloud()) {
             syncCancelReason.compareAndSet(SyncCancelReason.NONE, SyncCancelReason.WIFI_POLICY)
             syncCancelRequested.set(true)
             throw CancellationException(WIFI_POLICY_MESSAGE)
@@ -2770,7 +2787,7 @@ class SyncCoordinator(
         if (_state.value.isOffline) {
             _state.value = _state.value.copy(isOffline = false)
         }
-        if (violatesWifiOnlyPolicy()) {
+        if (wifiPausesAutomaticCloud()) {
             return Result.failure(IllegalStateException(WIFI_POLICY_MESSAGE))
         }
         if (batteryPausesAutomaticCloud()) {

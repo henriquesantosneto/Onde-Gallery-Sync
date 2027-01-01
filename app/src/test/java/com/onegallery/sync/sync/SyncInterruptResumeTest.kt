@@ -6,6 +6,13 @@ import org.junit.Test
 
 class SyncInterruptResumeTest {
     @Test
+    fun manualSyncIgnoresWifiOnly() {
+        assertFalse(automaticCloudPausedByWifi(wifiBlocked = true, userInitiatedSync = true))
+        assertTrue(automaticCloudPausedByWifi(wifiBlocked = true, userInitiatedSync = false))
+        assertFalse(automaticCloudPausedByWifi(wifiBlocked = false, userInitiatedSync = false))
+    }
+
+    @Test
     fun manualSyncIgnoresBatteryPause() {
         assertFalse(automaticCloudPausedByBattery(batteryBlocked = true, userInitiatedSync = true))
         assertTrue(automaticCloudPausedByBattery(batteryBlocked = true, userInitiatedSync = false))
