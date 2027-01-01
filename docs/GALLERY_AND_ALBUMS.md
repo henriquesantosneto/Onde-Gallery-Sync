@@ -79,6 +79,8 @@ O toque cresce o quadrado da grade até a foto caber na tela, quadro a quadro, c
 
 ## Rolagem da grade
 
+A lista de metadados pode ficar inteira na memória. A grade monta só uma janela: a primeira pintura usa `GalleryGridPagination.initialLimit` (160 fotos), perto do que cabe na tela, com folga curta. A página seguinte (`pageSize` 160) entra antes do fim da janela, com `preloadTailSlots` 48 abaixo da tela, inclusive durante a rolagem. Sem essa folga a rolagem chega no vazio. `loadMoreGridItems` não descarta a página seguinte.
+
 A grade (`GalleryBlitGridView`) desenha numa view só. Com o dedo na tela ou no embalo:
 
 - copia na hora a miniatura que já está na memória;
@@ -86,6 +88,8 @@ A grade (`GalleryBlitGridView`) desenha numa view só. Com o dedo na tela ou no 
 - o prefetch que ainda gera arquivo espera a lista parar; com a grade parada o ritmo segue o celular, e na rolagem volta a 1;
 - desliga o filtro bilinear e liga de novo quando a lista para;
 - a barra de data atualiza no máximo a cada 48 ms.
+
+Com a lista parada, o decode da grade cobre a janela visível e a mesma folga de 48, em levas de 32. O primeiro idle não pré-decodifica um lote grande de fotos fora da tela. A montagem dos álbuns espera a rolagem parar e não segura a grade de fotos.
 
 A miniatura residente é RGB_565 e, quando o aparelho aceita, vira bitmap de hardware. A sessão guarda dois terços do large heap, até 384 MB, e reserva 160 MB para o resto do app. O cache não ultrapassa o que sobra depois dessa reserva. O que está longe da tela sai primeiro. A janela visível permanece.
 

@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.668**, `versionCode` **695**.
+Em `app/build.gradle.kts`: `versionName` **0.8.669**, `versionCode` **696**.
 
 ## SyncCoordinator
 
@@ -42,6 +42,10 @@ Em `app/build.gradle.kts`: `versionName` **0.8.668**, `versionCode` **695**.
 | `PARALLEL_CLOUD_ONLY_REGISTER` | 8 | Teto de itens só na nuvem. Na tela da fila, ou com o app minimizado e o celular folgado, sobe para 16. O ritmo do celular pode baixar |
 | `MAX_THUMBNAIL_PARALLELISM` | 16 | Threads de decode e leitura de miniatura. Acompanha o teto 16 da tela da fila |
 | sessão da grade | 2/3 do large heap, até 384 MB, reserva 160 MB | Miniaturas residentes na memória da grade. O cache não come a reserva |
+| `GalleryGridPagination.pageSize` | 160 | Página seguinte da janela montada da grade |
+| `GalleryGridPagination.initialLimit` | 160 | Primeira montagem da grade, perto do que está visível |
+| `GalleryGridPagination.preloadTailSlots` | 48 | Folga abaixo da tela antes de pedir a próxima página. Curta e maior que zero |
+| decode da grade na rolagem e no idle | visível + 48 | Não pré-decodifica a janela montada inteira no primeiro idle |
 | `SYNC_METADATA_PAGE_SIZE` | 400 | Página do índice Room na galeria e nas miniaturas |
 | `ROOM_UPSERT_CHUNK` | 64 | Upsert em lote no Room |
 | `THUMB_CACHE_MAX_SIDE_PX` | 1280 | Lado máximo da miniatura local e da foto aberta |

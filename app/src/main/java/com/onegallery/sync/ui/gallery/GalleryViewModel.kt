@@ -419,9 +419,9 @@ class GalleryViewModel(
     }
 
     fun loadMoreGridItems() {
-        // A grade só pede a próxima página com a rolagem parada. O flag global
-        // ainda está true nesse instante (a coleta da grade roda antes) e
-        // descartava o restante: o número do álbum ficava certo e a lista, curta.
+        // A página seguinte não pode ser descartada. O flag global de rolagem
+        // ainda pode estar true nesse instante (a coleta da grade roda antes)
+        // e descartar o restante deixava o número do álbum certo e a lista, curta.
         gridWindowLimit.update { current ->
             current + GalleryGridPagination.pageSize
         }
@@ -926,6 +926,7 @@ class GalleryViewModel(
         if (catalogItems.isEmpty()) return
         albumListsBuildJob?.cancel()
         albumListsBuildJob = viewModelScope.launch(Dispatchers.Default) {
+            awaitIdleGridForAlbumLists()
             val onlyThumb = galleryPreferences.browseOnlyItemsWithThumbnail
             val albumItems = itemsForAlbumListGrouping(
                 catalogItems,
@@ -996,8 +997,10 @@ class GalleryViewModel(
                 albumSort,
             )
             if (deferCovers) {
+                awaitIdleGridForAlbumLists()
                 publish(skeletonAlbums, skeletonPlaces)
             }
+            awaitIdleGridForAlbumLists()
             publish(
                 buildAlbums(
                     albumItems,
@@ -1018,6 +1021,13 @@ class GalleryViewModel(
                 ),
             )
             albumCoverResolveCompleted = true
+        }
+    }
+
+    /** A grade de fotos não espera. A lista de álbuns espera a rolagem parar. */
+    private suspend fun awaitIdleGridForAlbumLists() {
+        while (GalleryGridScrollGate.isUserScrollingGrid) {
+            delay(48)
         }
     }
 
@@ -1125,6 +1135,7 @@ class GalleryViewModel(
         }
         albumListsBuildJob?.cancel()
         albumListsBuildJob = viewModelScope.launch(Dispatchers.Default) {
+            awaitIdleGridForAlbumLists()
             val deferCovers = metadata.size > 3_000
             val catalogItems = latestCatalogItems
             fun publishLists(
@@ -1183,8 +1194,10 @@ class GalleryViewModel(
                 resolveCoverModels = false,
             )
             if (deferCovers) {
+                awaitIdleGridForAlbumLists()
                 publishLists(skeletonAlbums, skeletonPlaces, coverRevisionStamp)
             }
+            awaitIdleGridForAlbumLists()
             val withCovers = GalleryAlbumIndexBuilder.buildFolderAlbums(
                 metadata = metadata,
                 userAlbums = userAlbums,
@@ -1204,6 +1217,7 @@ class GalleryViewModel(
                 onlyItemsWithThumbnail = onlyThumb,
                 resolveCoverModels = true,
             )
+            awaitIdleGridForAlbumLists()
             publishLists(withCovers, placesWithCovers, coverRevisionStamp)
             albumCoverResolveCompleted = true
         }

@@ -224,6 +224,9 @@ class GalleryBlitLayoutTest {
 
     @Test
     fun anotherPageIsRequestedWhileThereIsStillABufferBelowTheScreen() {
+        assertEquals(160, GalleryGridPagination.initialLimit)
+        assertTrue(GalleryGridPagination.preloadTailSlots > 0)
+        assertTrue(GalleryGridPagination.preloadTailSlots < GalleryGridPagination.pageSize)
         assertFalse(GalleryGridPagination.needsAnotherPage(slotCount = 0, lastVisibleIndex = 0))
         assertFalse(
             GalleryGridPagination.needsAnotherPage(

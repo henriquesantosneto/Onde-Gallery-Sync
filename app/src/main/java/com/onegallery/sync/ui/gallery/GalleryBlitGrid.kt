@@ -371,7 +371,6 @@ internal class GalleryBlitGridView(
     private var selectedPaths: Set<String> = emptySet()
     private var scrollActive: Boolean = false
     private var scrollingDown: Boolean = true
-    private var prefetchStep: Int = 0
     private var decodeInFlight: Boolean = false
     private var decodeAgain: Boolean = false
     private var loadMoreArmedForCount: Int = -1
@@ -505,7 +504,6 @@ internal class GalleryBlitGridView(
             return
         }
         val offset = contentOffset
-        prefetchStep = 0
         decodeGeneration++
         decodeInFlight = false
         decodeAgain = false
@@ -547,7 +545,6 @@ internal class GalleryBlitGridView(
             return
         }
         val keep = firstVisible
-        prefetchStep = 0
         cellMinPx = cellMin
         gapPx = gap
         padStartPx = padStart
@@ -910,7 +907,6 @@ internal class GalleryBlitGridView(
     private fun beginScroll() {
         if (scrollActive) return
         scrollActive = true
-        prefetchStep = 0
         scheduleDecode()
         badgeGeneration++
         badgeHandler.removeCallbacksAndMessages(null)
@@ -947,6 +943,7 @@ internal class GalleryBlitGridView(
             atEnd = end
             onEdges(start, end)
         }
+        maybeLoadMore()
     }
 
     private var lastPublishedFirstIndex: Int = Int.MIN_VALUE
@@ -971,7 +968,9 @@ internal class GalleryBlitGridView(
     }
 
     private fun maybeLoadMore() {
-        if (scrollActive || pinchActive || slots.isEmpty()) return
+        // A página seguinte entra ainda na rolagem, com folga abaixo da tela.
+        // Esperar a lista parar deixava o fim da janela vazio no meio do embalo.
+        if (pinchActive || slots.isEmpty()) return
         val count = slots.size
         if (count == loadMoreArmedForCount) return
         val last = blitFirstVisibleIndex(slots, contentOffset + height)
@@ -1104,7 +1103,6 @@ internal class GalleryBlitGridView(
         mainHandler.removeCallbacks(longPressTask)
         pinchLocked = true
         pinchActive = true
-        prefetchStep = 0
         ignoreTapAfterPinch = true
         selecting = false
         lastDragPath = null
@@ -1255,40 +1253,30 @@ internal class GalleryBlitGridView(
                 offerSlot(index, target, jobs, visible, savedThumbOnly = true)
             }
         } else {
-            var scans = 0
-            while (jobs.size < BLIT_PREFETCH_WAVE && scans < 8) {
-                scans++
-                val startedAt = prefetchStep
-                val scan = blitPrefetchScan(
-                    slotCount = slots.size,
-                    visibleFrom = first,
-                    visibleTo = last,
-                    startStep = startedAt,
-                    maxIndexes = BLIT_PREFETCH_WAVE,
-                    scrollingDown = scrollingDown,
-                )
-                if (scan.indexes.isEmpty()) {
-                    prefetchStep = scan.nextStep
-                    more = false
+            // Com a lista parada, decodifica a janela visível e a folga curta.
+            // Não percorre o lote montado inteiro no primeiro idle.
+            val indexes = blitScrollDecodeIndexes(
+                slotCount = slots.size,
+                visibleFrom = first,
+                visibleTo = last,
+                scrollingDown = scrollingDown,
+                aheadSlots = BLIT_SCROLL_AHEAD_SLOTS,
+                maxIndexes = (last - first + 1) + BLIT_SCROLL_AHEAD_SLOTS * 2,
+            )
+            var visited = 0
+            var budgetStop = false
+            for (index in indexes) {
+                visited++
+                val visible = index in first..last
+                val queuedBytes = sessionByteCount + jobs.size * estimate
+                if (!visible && queuedBytes >= sessionBudgetBytes) {
+                    budgetStop = true
                     break
                 }
-                var consumed = 0
-                var budgetStop = false
-                for (index in scan.indexes) {
-                    val visible = index in first..last
-                    val queuedBytes = sessionByteCount + jobs.size * estimate
-                    if (!visible && queuedBytes >= sessionBudgetBytes) {
-                        budgetStop = true
-                        break
-                    }
-                    offerSlot(index, target, jobs, visible, savedThumbOnly = false)
-                    consumed++
-                    if (jobs.size >= BLIT_PREFETCH_WAVE) break
-                }
-                prefetchStep = startedAt + consumed
-                more = !budgetStop && (consumed < scan.indexes.size || scan.more)
-                if (budgetStop || jobs.size >= BLIT_PREFETCH_WAVE || !more) break
+                offerSlot(index, target, jobs, visible, savedThumbOnly = false)
+                if (jobs.size >= BLIT_PREFETCH_WAVE) break
             }
+            more = !budgetStop && visited < indexes.size
         }
         if (jobs.isEmpty()) {
             if (more) scheduleDecode()
