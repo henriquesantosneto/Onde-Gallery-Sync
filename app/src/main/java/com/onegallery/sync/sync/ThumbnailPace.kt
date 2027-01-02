@@ -19,6 +19,8 @@ import kotlinx.coroutines.withContext
  * O número segue recursos e temperatura. Uso da galeria, rolagem e foto aberta
  * não baixam este ritmo: a pausa por uso já espera o próximo arquivo.
  * Cada etapa ainda respeita o próprio teto.
+ * Com a tela de sincronismo aberta, a espera relê o teto 16 e não fica
+ * presa no máximo com que o arquivo entrou.
  */
 object ThumbnailPace {
     const val RESTING = 8
@@ -105,7 +107,12 @@ object ThumbnailPace {
         if (coroutineContext[HeldPermit] != null) return block()
         while (true) {
             val entered = synchronized(lock) {
-                val allowed = currentSlots().coerceAtMost(maxSlots.coerceAtLeast(1))
+                // A tela aberta solta quem já esperava com o teto antigo da etapa.
+                val allowed = if (syncQueueScreenVisible) {
+                    SYNC_SCREEN
+                } else {
+                    currentSlots().coerceAtMost(maxSlots.coerceAtLeast(1))
+                }
                 if (active < allowed) {
                     active++
                     true

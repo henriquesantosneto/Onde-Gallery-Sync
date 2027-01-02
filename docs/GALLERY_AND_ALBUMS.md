@@ -92,7 +92,7 @@ A grade (`GalleryBlitGridView`) desenha numa view só. Com o dedo na tela ou no 
 
 - copia na hora a miniatura que já está na memória;
 - não decodifica e não consulta disco (`isFile` / `length`) na thread principal; a célula sem bitmap na memória fica no quadrado reservado;
-- o prefetch automático que ainda gera arquivo espera enquanto a galeria carrega ou a pessoa interage; o número de arquivos em paralelo não baixa por essa espera. Com a tela de sincronismo aberta, essa espera não entra e o paralelo fica em 16;
+- o prefetch automático que ainda gera arquivo espera enquanto a galeria carrega ou a pessoa interage; o número de arquivos em paralelo não baixa por essa espera. Com a tela de sincronismo aberta, essa espera não entra e o paralelo sobe para 16 na hora, inclusive quem já esperava;
 - desliga o filtro bilinear e liga de novo quando a lista para;
 - a barra de data atualiza no máximo a cada 48 ms.
 

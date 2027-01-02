@@ -2,6 +2,13 @@ package com.onegallery.sync.sync
 
 import com.onegallery.sync.ui.gallery.GalleryGridScrollGate
 import com.onegallery.sync.ui.gallery.routeKeepsSyncQuiet
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -139,6 +146,44 @@ class ThumbnailPrefetchRunnerAdaptiveTest {
         } finally {
             GalleryGridScrollGate.isUserScrollingGrid = false
             GalleryGridScrollGate.galleryInUse = false
+        }
+    }
+
+    @Test
+    fun syncScreenReleasesWaitersStuckOnOldStageCap() = runBlocking {
+        ThumbnailPace.syncQueueScreenVisible = false
+        ThumbnailPace.loadCeiling = 2
+        ThumbnailPace.appInForeground = true
+        ThumbnailPace.phoneLightlyUsed = false
+        ThumbnailPace.screenInteractive = true
+        val entered = AtomicInteger(0)
+        val release = CompletableDeferred<Unit>()
+        val jobs = List(ThumbnailPace.SYNC_SCREEN) {
+            launch(Dispatchers.Default) {
+                ThumbnailPace.withPermit(maxSlots = 2) {
+                    entered.incrementAndGet()
+                    release.await()
+                }
+            }
+        }
+        try {
+            withTimeout(2_000) {
+                while (entered.get() < 2) delay(10)
+            }
+            delay(80)
+            assertEquals(2, entered.get())
+            ThumbnailPace.syncQueueScreenVisible = true
+            withTimeout(2_000) {
+                while (entered.get() < ThumbnailPace.SYNC_SCREEN) delay(10)
+            }
+            assertEquals(ThumbnailPace.SYNC_SCREEN, entered.get())
+        } finally {
+            release.complete(Unit)
+            jobs.forEach { it.join() }
+            ThumbnailPace.syncQueueScreenVisible = false
+            ThumbnailPace.loadCeiling = ThumbnailPace.SYNC_SCREEN
+            ThumbnailPace.appInForeground = false
+            ThumbnailPace.phoneLightlyUsed = false
         }
     }
 
