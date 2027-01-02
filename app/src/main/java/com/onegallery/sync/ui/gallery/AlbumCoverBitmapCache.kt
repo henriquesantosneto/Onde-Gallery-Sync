@@ -47,8 +47,7 @@ internal object AlbumCoverBitmapCache {
         cacheKey: String,
         revision: Long,
     ) {
-        if (!model.isPaintableAlbumCoverModel()) return
-        if (model is Bitmap && (model.isRecycled || model.width <= 0 || model.height <= 0)) return
+        if (model !is Bitmap || model.isRecycled || model.width <= 0 || model.height <= 0) return
         synchronized(lock) {
             entries[bucketId] = Hit(
                 model = model,

@@ -153,12 +153,35 @@ internal fun preparedCoverCoilModel(model: Any?): Any? {
 }
 
 /**
- * Grava e decodifica só as capas da janela pedida, com a lista parada.
- * A abertura não percorre a lista inteira de álbuns.
+ * Miniatura da capa: MediaStore, como a grade. Item só na nuvem usa o JPEG
+ * que já está no cache. Não grava outra imagem de capa.
+ */
+internal suspend fun albumCoverMediaStoreBitmap(
+    context: Context,
+    item: GalleryDisplayItem,
+    mediaCache: MediaCacheRepository,
+    sizePx: Int,
+): Bitmap? {
+    if (item.canBrowseFromMediaStore()) {
+        val uri = item.localUri ?: return null
+        return GalleryThumbnailModels.loadGridSystemThumbnail(
+            context = context,
+            uri = uri,
+            localMediaId = item.localMediaId,
+            kind = item.kind,
+            sizePx = sizePx,
+        )
+    }
+    val existing = item.resolvedGalleryGridThumbFile(mediaCache) ?: return null
+    return GalleryThumbnailModels.decodeAlbumCoverBitmap(context, existing, sizePx)
+}
+
+/**
+ * Com a lista parada, busca a miniatura do MediaStore das capas visíveis.
+ * Não grava JPEG próprio da capa. A abertura não percorre a lista inteira.
  */
 internal class AlbumCoverWarmer(
     private val context: Context,
-    private val disk: AlbumCoverDiskStore,
     private val mediaCache: MediaCacheRepository,
 ) {
     suspend fun warm(
@@ -170,47 +193,16 @@ internal class AlbumCoverWarmer(
             coroutineContext.ensureActive()
             while (GalleryGridScrollGate.isUserScrollingGrid) delay(48)
             val revision = revisions[album.bucketId] ?: 0L
-            val memory = AlbumCoverBitmapCache.get(album.bucketId)
-            val memoryBitmap = memory?.model as? Bitmap
-            if (memory != null &&
-                !memory.empty &&
-                memory.revision == revision &&
-                memoryBitmap != null &&
-                !memoryBitmap.isRecycled
-            ) {
-                if (disk.read(album.bucketId, revision) == null) {
-                    disk.write(
-                        album.bucketId,
-                        memoryBitmap,
-                        AlbumCoverDiskStamp(revision, memory.isVideo, memory.cacheKey),
-                    )
-                }
-                continue
-            }
-            val saved = disk.read(album.bucketId, revision)
-            if (saved != null) {
-                AlbumCoverBitmapCache.put(
-                    album.bucketId,
-                    saved.file,
-                    saved.stamp.isVideo,
-                    saved.stamp.cacheKey.ifBlank { album.bucketId },
-                    revision,
-                )
-                continue
-            }
+            val memory = AlbumCoverBitmapCache.get(album.bucketId)?.model as? Bitmap
+            if (memory != null && !memory.isRecycled) continue
             val live = liveCover(album)
-            val prepared = decodePreparedAlbumCover(context, album, mediaCache, live)
-            val bitmap = prepared.model as? Bitmap ?: continue
-            disk.write(
-                album.bucketId,
-                bitmap,
-                AlbumCoverDiskStamp(revision, prepared.isVideo, prepared.cacheKey),
-            )
+            val item = live.sourceItem ?: continue
+            val loaded = albumCoverMediaStoreBitmap(context, item, mediaCache, sizePx = 480) ?: continue
             AlbumCoverBitmapCache.put(
                 album.bucketId,
-                bitmap,
-                prepared.isVideo,
-                prepared.cacheKey,
+                loaded,
+                item.kind == MediaKind.VIDEO,
+                item.canonicalPath,
                 revision,
             )
         }

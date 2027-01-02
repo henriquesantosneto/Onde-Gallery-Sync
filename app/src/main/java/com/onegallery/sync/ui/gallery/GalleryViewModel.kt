@@ -156,8 +156,7 @@ class GalleryViewModel(
     private val folderAlbumCoverSignature = mutableMapOf<String, Long>()
     private val placeAlbumCoverSignature = mutableMapOf<String, Long>()
     private val albumCoverChoiceFile = File(appContext.filesDir, "album-cover-choices-v1.txt")
-    private val albumCoverDisk = AlbumCoverDiskStore(File(appContext.filesDir, "album-covers"))
-    private val albumCoverWarmer = AlbumCoverWarmer(appContext, albumCoverDisk, mediaCacheRepository)
+    private val albumCoverWarmer = AlbumCoverWarmer(appContext, mediaCacheRepository)
     private val albumWarmPending = AtomicReference<AlbumWarmRequest?>(null)
     private var albumWarmJob: Job? = null
     @Volatile
@@ -1717,7 +1716,7 @@ class GalleryViewModel(
         val revisions: Map<String, Long>,
     )
 
-    /** Decodifica só as capas visíveis e a folga curta abaixo, com a grade de álbuns parada. */
+    /** Pede a miniatura já existente das capas visíveis, com a grade de álbuns parada. */
     fun warmAlbumCoversInWindow(
         albums: List<MediaAlbum>,
         revisions: Map<String, Long>,
