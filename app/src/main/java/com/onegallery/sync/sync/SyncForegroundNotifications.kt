@@ -33,6 +33,11 @@ object SyncForegroundNotifications {
     @Volatile
     var visibleNotificationAllowed: Boolean = false
 
+    fun notificationsEnabled(context: Context): Boolean {
+        val app = context.applicationContext as? com.onegallery.sync.OneGalleryApplication
+        return app?.syncPreferencesOrNull()?.notificationsEnabled ?: true
+    }
+
     fun cancel(context: Context) {
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         manager.cancel(NOTIFICATION_ID)
@@ -78,7 +83,7 @@ object SyncForegroundNotifications {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-        val visible = visibleNotificationAllowed
+        val visible = visibleNotificationAllowed && notificationsEnabled(context)
         val builder = NotificationCompat.Builder(context, if (visible) CHANNEL_ID else QUIET_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_sync)
             .setContentTitle(context.getString(R.string.sync_notification_title))

@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.680**, `versionCode` **707**.
+Em `app/build.gradle.kts`: `versionName` **0.8.681**, `versionCode` **708**.
 
 ## SyncCoordinator
 
@@ -86,8 +86,9 @@ Tolerância de timestamp na reconciliação: **2 s**. As datas do índice ficam 
 | `DEFAULT_LOCAL_IDLE_RELEASE_DAYS` | 90 | Padrão da liberação automática (1–180) |
 | `SYNC_MIN_BATTERY_PERCENT` | 30 | Padrão do limite. Ajustável de 5 a 80 em `pauseSyncBatteryPercent` |
 | `pauseSyncOnLowBattery` | ligado | Desligado, o sync ignora o nível da bateria. Ligado, só o sync automático da nuvem pausa. Sincronizar agora faz o sync completo |
+| `notificationsEnabled` | ligado | Desligado, as notificações de sync e as demais do app não aparecem. O sync continua |
 
-Chaves comuns: `wifiOnly` (padrão ligado; o sync automático espera o Wi‑Fi, e **Sincronizar agora** usa a rede ligada), `pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `syncMode`, `cloudProvider`, `autoFreeLocalSpaceWhenSynced`, `autoFreeLocalSpaceWhenIdle`. A grade só mostra item com miniatura pronta, a rolagem só pinta o que já está na memória, e o app prepara as miniaturas até a galeria ficar pronta. O ritmo do sync em massa sobe com o celular em repouso e baixa enquanto a pessoa usa. Na tela da fila o ritmo sobe para 16. Com o app minimizado fica em 8, ou sobe para 16 se o celular estiver folgado e sem aquecer. Se o celular apertar ou aquecer, o paralelo desce um degrau por vez até aliviar.
+Chaves comuns: `wifiOnly` (padrão ligado; o sync automático espera o Wi‑Fi, e **Sincronizar agora** usa a rede ligada), `notificationsEnabled` (padrão ligado; desligado, os avisos do app não aparecem e o sync continua), `pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `syncMode`, `cloudProvider`, `autoFreeLocalSpaceWhenSynced`, `autoFreeLocalSpaceWhenIdle`. A grade só mostra item com miniatura pronta, a rolagem só pinta o que já está na memória, e o app prepara as miniaturas até a galeria ficar pronta. O ritmo do sync em massa sobe com o celular em repouso e baixa enquanto a pessoa usa. Na tela da fila o ritmo sobe para 16. Com o app minimizado fica em 8, ou sobe para 16 se o celular estiver folgado e sem aquecer. Se o celular apertar ou aquecer, o paralelo desce um degrau por vez até aliviar.
 
 ## Background
 

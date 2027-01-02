@@ -40,6 +40,7 @@ class SyncForegroundService : Service() {
     private var destroying = false
     private val revealVisibleNotification = Runnable {
         if (!foregroundReady.get() || destroying) return@Runnable
+        if (!SyncForegroundNotifications.notificationsEnabled(this)) return@Runnable
         SyncForegroundNotifications.visibleNotificationAllowed = true
         promote(syncNotificationMessage(null))
     }
@@ -200,6 +201,7 @@ class SyncForegroundService : Service() {
 
     /** startForeground já aconteceu. O ícone da barra só aparece se o trabalho passar do atraso. */
     private fun scheduleVisibleNotification() {
+        if (!SyncForegroundNotifications.notificationsEnabled(this)) return
         if (SyncForegroundNotifications.visibleNotificationAllowed) return
         mainHandler.removeCallbacks(revealVisibleNotification)
         mainHandler.postDelayed(
@@ -437,6 +439,21 @@ class SyncForegroundService : Service() {
             )
             context.getSystemService(android.app.NotificationManager::class.java)
                 ?.notify(SyncForegroundNotifications.NOTIFICATION_ID, notification)
+        }
+
+        /** Aplica a chave de Ajustes na hora. O serviço segue; só o aviso visível muda. */
+        fun applyNotificationPreference() {
+            val service = liveService ?: return
+            service.mainHandler.post {
+                if (service.destroying || !foregroundReady.get()) return@post
+                if (!SyncForegroundNotifications.notificationsEnabled(service)) {
+                    service.mainHandler.removeCallbacks(service.revealVisibleNotification)
+                    SyncForegroundNotifications.visibleNotificationAllowed = false
+                    service.promote(service.syncNotificationMessage(null))
+                } else {
+                    service.scheduleVisibleNotification()
+                }
+            }
         }
 
         fun stop(

@@ -67,6 +67,7 @@ import com.onegallery.sync.R
 import com.onegallery.sync.OneGalleryApplication
 import com.onegallery.sync.auth.MsalAuthManager
 import com.onegallery.sync.data.local.MediaStorageAccess
+import com.onegallery.sync.sync.SyncForegroundService
 import com.onegallery.sync.sync.SyncMode
 import com.onegallery.sync.sync.SyncPreferences
 import com.onegallery.sync.sync.SyncProgressPhase
@@ -105,6 +106,7 @@ fun SettingsScreen(
     val indexStats by syncCoordinator.syncIndexStats.collectAsStateWithLifecycle()
     val usageStats = indexStats?.let { IndexUsageStats.from(it) }
     var wifiOnly by remember { mutableStateOf(syncPreferences.wifiOnly) }
+    var notificationsEnabled by remember { mutableStateOf(syncPreferences.notificationsEnabled) }
     var pauseSyncOnLowBattery by remember { mutableStateOf(syncPreferences.pauseSyncOnLowBattery) }
     var pauseSyncBatteryPercent by remember {
         mutableStateOf(syncPreferences.pauseSyncBatteryPercent.toFloat())
@@ -544,6 +546,28 @@ fun SettingsScreen(
                     onCheckedChange = {
                         autoDeleteRemote = it
                         syncPreferences.autoDeleteRemoteWhenLocalRemoved = it
+                    },
+                )
+            }
+            item {
+                SettingsSwitchRow(
+                    title = "Notificações",
+                    summary = if (notificationsEnabled) {
+                        "Mostra o andamento do sync e os outros avisos do app"
+                    } else {
+                        "Os avisos não aparecem. O sync continua."
+                    },
+                    info = SettingsInfoDialog(
+                        title = "Notificações",
+                        body = "Ligado por padrão. Desligado, as notificações de sync e as demais do app não aparecem. " +
+                            "O sync continua. O Android ainda segura o processo em primeiro plano, sem o aviso na barra.",
+                    ),
+                    checked = notificationsEnabled,
+                    onInfoClick = { settingsInfo = it },
+                    onCheckedChange = { enabled ->
+                        notificationsEnabled = enabled
+                        syncPreferences.notificationsEnabled = enabled
+                        SyncForegroundService.applyNotificationPreference()
                     },
                 )
             }

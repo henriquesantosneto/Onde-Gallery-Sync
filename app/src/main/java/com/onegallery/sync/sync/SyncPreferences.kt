@@ -49,6 +49,14 @@ class SyncPreferences(context: Context) {
         get() = prefs.getBoolean(KEY_WIFI_ONLY, true)
         set(value) = prefs.edit().putBoolean(KEY_WIFI_ONLY, value).apply()
 
+    /**
+     * Notificações do app. Ligado por padrão.
+     * Desligado, o sync segue e o aviso visível não aparece.
+     */
+    var notificationsEnabled: Boolean
+        get() = prefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, true)
+        set(value) = prefs.edit().putBoolean(KEY_NOTIFICATIONS_ENABLED, value).apply()
+
     /** Pausa sync e miniaturas quando a bateria está no limite ou abaixo, sem carregar. */
     var pauseSyncOnLowBattery: Boolean
         get() = prefs.getBoolean(KEY_PAUSE_SYNC_LOW_BATTERY, true)
@@ -369,6 +377,7 @@ class SyncPreferences(context: Context) {
 
     companion object {
         private const val KEY_WIFI_ONLY = "wifi_only"
+        private const val KEY_NOTIFICATIONS_ENABLED = "notifications_enabled"
         private const val KEY_PAUSE_SYNC_LOW_BATTERY = "pause_sync_low_battery"
         private const val KEY_PAUSE_SYNC_BATTERY_PERCENT = "pause_sync_battery_percent"
         private const val KEY_BACKGROUND_SYNC_ALWAYS = "background_sync_always"
