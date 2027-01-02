@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.678**, `versionCode` **705**.
+Em `app/build.gradle.kts`: `versionName` **0.8.679**, `versionCode` **706**.
 
 ## SyncCoordinator
 
@@ -19,7 +19,8 @@ Em `app/build.gradle.kts`: `versionName` **0.8.678**, `versionCode` **705**.
 | `GALLERY_DISPLAY_REFRESH_COALESCE_MS` | 2 000 | Refresh da galeria fora do prefetch em massa |
 | `GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS` | 20 000 | Refresh da galeria durante prefetch em massa |
 | `GALLERY_AUTO_SYNC_DELAY_AFTER_USABLE_MS` | 25 000 | Folga após a primeira janela da galeria ficar pintada no cold start, antes do sync automático |
-| `GalleryUseSyncPause.INDEX_ROW_DELTA_LIMIT` | 8 | Durante a pausa por rolagem ou foto aberta, mudança maior que isso no índice recomeça o sync pelo aparelho |
+| `GalleryUseSyncPause.INDEX_ROW_DELTA_LIMIT` | 8 | Durante a pausa enquanto a galeria ainda carrega, ou com rolagem, toque ou foto aberta, mudança maior que isso no índice recomeça o sync pelo aparelho |
+| `ThumbnailPace.IDLE_AFTER_MS` | 8 000 | Sem toque por esse tempo, e sem rolagem nem foto aberta, a pessoa conta como sem interagir. O processo secundário só retoma então, e só se Fotos ou Álbuns não tiverem mais o que carregar |
 | `GalleryUseSyncPause.INCONSISTENCY_ERROR_LIMIT` | 3 | Erros novos com `lastError` durante essa pausa recomeçam o sync pelo aparelho |
 | `GalleryUseSyncPause.POLL_MS` | 500 | Intervalo da conferência do índice e dos erros enquanto o sync espera a galeria |
 | `GalleryLargeLibrary.REBUILD_DEFER_ROW_COUNT` | 5 000 | Acima disso, rebuild do catálogo na abertura é em segundo plano |

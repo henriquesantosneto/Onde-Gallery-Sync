@@ -239,6 +239,9 @@ class GalleryViewModel(
 
     private val deferredAlbumLists = MutableStateFlow(restoreDeferredAlbumListsFromSession())
     private var albumListsBuildJob: Job? = null
+    /** Lista de álbuns já publicada, ou a biblioteca confirmou que não há o que listar. */
+    private var albumListsSettled = deferredAlbumLists.value.albums.isNotEmpty() ||
+        deferredAlbumLists.value.placeAlbums.isNotEmpty()
     /** Evita remontar 19k linhas toda vez; fica falso enquanto nenhuma capa real foi gravada. */
     private var albumCoverResolveCompleted = false
 
@@ -384,6 +387,7 @@ class GalleryViewModel(
         galleryBootstrap.value?.takeIf { it.catalogItems.isNotEmpty() }?.let { snap ->
             val fingerprint = snap.fingerprint
                 ?: GalleryCatalogFingerprint.fromDisplayPaths(snap.catalogItems.map { it.canonicalPath })
+            refreshGalleryContentPending()
             if (deferredAlbumLists.value.albums.isEmpty()) {
                 scheduleAlbumListsFromLocalCatalog(
                     catalogItems = snap.catalogItems,
@@ -396,6 +400,11 @@ class GalleryViewModel(
                 )
             }
         }
+        viewModelScope.launch {
+            combine(loading, indexHydrated, deferredAlbumLists) { _, _, _ -> }
+                .collect { refreshGalleryContentPending() }
+        }
+        refreshGalleryContentPending()
     }
 
     /** RAM do processo ou spill da última sessão — exibe a grade antes do rebuild completo. */
@@ -419,7 +428,43 @@ class GalleryViewModel(
         syncCoordinator.unregisterUserStopHook(userStopHook)
         (appContext.applicationContext as? OneGalleryApplication)?.persistSessionCatalogForBackground()
         clearGridReturnState()
+        GalleryGridScrollGate.photosContentPending = false
+        GalleryGridScrollGate.albumsContentPending = false
         super.onCleared()
+    }
+
+    /**
+     * Fotos ainda sem a primeira janela, ou álbuns ainda sem a lista.
+     * Não inclui miniatura fora da janela nem capa que a célula pede depois.
+     */
+    private fun refreshGalleryContentPending() {
+        val photosPending = loading.value || !galleryUsableReported
+        val lists = deferredAlbumLists.value
+        val albumsReady = lists.albums.isNotEmpty() ||
+            lists.placeAlbums.isNotEmpty() ||
+            albumListsSettled
+        val libraryKnownEmpty = indexHydrated.value &&
+            latestLibraryItems.isEmpty() &&
+            galleryBootstrap.value?.visibleItems.isNullOrEmpty()
+        val albumsPending = !albumsReady && !libraryKnownEmpty
+        GalleryGridScrollGate.photosContentPending = photosPending
+        GalleryGridScrollGate.albumsContentPending = albumsPending
+    }
+
+    private fun noteAlbumListsBuildStarted() {
+        if (deferredAlbumLists.value.albums.isEmpty() &&
+            deferredAlbumLists.value.placeAlbums.isEmpty()
+        ) {
+            albumListsSettled = false
+        }
+        refreshGalleryContentPending()
+    }
+
+    private fun noteAlbumListsBuildFinished(job: Job, cause: Throwable?) {
+        if (cause == null && albumListsBuildJob === job) {
+            albumListsSettled = true
+        }
+        refreshGalleryContentPending()
     }
 
     internal fun cachedLibraryGridEntries(scopeKey: String): GalleryGridEntriesHold? = gridEntriesHolds[scopeKey]
@@ -969,8 +1014,13 @@ class GalleryViewModel(
         albumSort: AlbumListSort,
         localRevision: Long,
     ) {
-        if (catalogItems.isEmpty()) return
+        if (catalogItems.isEmpty()) {
+            albumListsSettled = true
+            refreshGalleryContentPending()
+            return
+        }
         albumListsBuildJob?.cancel()
+        noteAlbumListsBuildStarted()
         albumListsBuildJob = viewModelScope.launch(Dispatchers.Default) {
             awaitIdleGridForAlbumLists()
             val onlyThumb = galleryPreferences.browseOnlyItemsWithThumbnail
@@ -1065,6 +1115,10 @@ class GalleryViewModel(
             )
             albumCoverResolveCompleted = true
         }
+        val localAlbumJob = albumListsBuildJob
+        localAlbumJob?.invokeOnCompletion { cause ->
+            noteAlbumListsBuildFinished(localAlbumJob, cause)
+        }
     }
 
     /** A grade de fotos não espera. A lista de álbuns espera a rolagem parar. */
@@ -1128,6 +1182,7 @@ class GalleryViewModel(
                 return
             }
             albumListsBuildJob?.cancel()
+            noteAlbumListsBuildStarted()
             albumListsBuildJob = viewModelScope.launch(Dispatchers.IO) {
                 delay(GalleryLargeLibrary.WARM_LOCAL_INDEX_DEFER_MS)
                 val localBundle = GalleryLocalBootstrap.buildSnapshotBundle(
@@ -1145,6 +1200,13 @@ class GalleryViewModel(
                     albumSort = albumSort,
                     localRevision = localBundle.localRevision,
                 )
+            }
+            val warmAlbumJob = albumListsBuildJob
+            warmAlbumJob?.invokeOnCompletion { cause ->
+                if (cause == null && albumListsBuildJob === warmAlbumJob) {
+                    albumListsSettled = true
+                }
+                refreshGalleryContentPending()
             }
             app.syncCoordinator.warmLocalIndexIfEmpty()
             return
@@ -1177,6 +1239,7 @@ class GalleryViewModel(
             return
         }
         albumListsBuildJob?.cancel()
+        noteAlbumListsBuildStarted()
         albumListsBuildJob = viewModelScope.launch(Dispatchers.Default) {
             awaitIdleGridForAlbumLists()
             val deferCovers = metadata.size > 3_000
@@ -1261,6 +1324,10 @@ class GalleryViewModel(
             awaitIdleGridForAlbumLists()
             publishLists(withCovers, placesWithCovers, coverRevisionStamp)
             albumCoverResolveCompleted = true
+        }
+        val metadataAlbumJob = albumListsBuildJob
+        metadataAlbumJob?.invokeOnCompletion { cause ->
+            noteAlbumListsBuildFinished(metadataAlbumJob, cause)
         }
     }
 
@@ -1395,6 +1462,7 @@ class GalleryViewModel(
     fun reportGalleryFirstWindowPainted() {
         if (galleryUsableReported) return
         galleryUsableReported = true
+        refreshGalleryContentPending()
         syncCoordinator.markGalleryUsableForAutoSync()
     }
 

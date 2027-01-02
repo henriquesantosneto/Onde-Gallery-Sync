@@ -428,12 +428,17 @@ fun OneGalleryApp(
     val showBottomBar = showsMainBottomBar(currentRoute)
     SideEffect {
         GalleryGridScrollGate.galleryInUse = routeKeepsSyncQuiet(currentRoute)
+        GalleryGridScrollGate.photosSurfaceInUse = currentRoute == MainTab.Gallery.route
+        GalleryGridScrollGate.albumsSurfaceInUse =
+            albumsTabSelected(currentRoute) || currentRoute == PLACES_MAP_ROUTE
         GalleryGridScrollGate.inlineVideoPreviewEnabled = openMediaPath == null
         com.onegallery.sync.sync.ThumbnailPace.syncQueueScreenVisible = currentRoute == SYNC_STATUS_ROUTE
     }
     DisposableEffect(Unit) {
         onDispose {
             GalleryGridScrollGate.galleryInUse = false
+            GalleryGridScrollGate.photosSurfaceInUse = false
+            GalleryGridScrollGate.albumsSurfaceInUse = false
             com.onegallery.sync.sync.ThumbnailPace.syncQueueScreenVisible = false
         }
     }

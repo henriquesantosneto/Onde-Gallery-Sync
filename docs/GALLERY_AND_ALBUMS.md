@@ -96,7 +96,7 @@ A grade (`GalleryBlitGridView`) desenha numa view só. Com o dedo na tela ou no 
 - desliga o filtro bilinear e liga de novo quando a lista para;
 - a barra de data atualiza no máximo a cada 48 ms.
 
-Com a lista parada, o decode da grade cobre a janela visível e a mesma folga de 48, em levas de 32. A consulta de disco dessa leva corre na thread de decode. O primeiro idle não pré-decodifica um lote grande de fotos fora da tela. A montagem dos álbuns espera a rolagem das fotos parar e não segura a grade de fotos. Nome e quantidade dos álbuns podem aparecer depois dessa espera; a capa de cada álbum espera a célula da aba Álbuns.
+Com a lista parada, o decode da grade cobre a janela visível e a mesma folga de 48, em levas de 32. A consulta de disco dessa leva corre na thread de decode. O primeiro idle não pré-decodifica um lote grande de fotos fora da tela. A montagem dos álbuns espera a rolagem das fotos parar e não segura a grade de fotos. Nome e quantidade dos álbuns podem aparecer depois dessa espera; a capa de cada álbum espera a célula da aba Álbuns. Enquanto Fotos ou Álbuns ainda carregam, ou enquanto há rolagem, toque ou foto aberta, o próximo arquivo de nuvem, envio, download, indexação e prefetch em massa espera. Esse trabalho retoma quando não há mais o que carregar para o uso atual e a pessoa está sem interagir. A listagem da grade, as miniaturas visíveis e as capas sob demanda seguem.
 
 A miniatura residente é RGB_565 e, quando o aparelho aceita, vira bitmap de hardware. A sessão guarda dois terços do large heap, até 384 MB, e reserva 160 MB para o resto do app. O cache não ultrapassa o que sobra depois dessa reserva. O que está longe da tela sai primeiro. A janela visível permanece.
 

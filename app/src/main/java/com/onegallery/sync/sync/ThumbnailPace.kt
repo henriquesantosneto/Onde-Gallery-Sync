@@ -89,6 +89,10 @@ object ThumbnailPace {
         lastInteractionElapsed = now
     }
 
+    /** Toque ou abertura recente. Depois de [IDLE_AFTER_MS] sem isso, a pessoa está sem interagir. */
+    fun userInteractedRecently(now: Long = nowMs()): Boolean =
+        lastInteractionElapsed > 0L && now - lastInteractionElapsed < IDLE_AFTER_MS
+
     fun currentSlots(now: Long = nowMs()): Int {
         val wanted = when {
             highPace() -> SYNC_SCREEN

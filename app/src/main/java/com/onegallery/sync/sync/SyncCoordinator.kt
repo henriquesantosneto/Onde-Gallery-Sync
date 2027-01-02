@@ -3290,6 +3290,8 @@ class SyncCoordinator(
                     }
 
                     // A conferência da nuvem não deixa o status parado em "Envio concluído".
+                    // O título só entra quando a galeria não segura o primeiro arquivo.
+                    awaitGalleryUseBeforeNextSyncFile()
                     setSyncProgress(
                         SyncProgressPhase.REGISTERING_CLOUD_ONLY,
                         "Indexando arquivos da nuvem…",
@@ -3306,6 +3308,7 @@ class SyncCoordinator(
                     val cloudOnlyFeed = CloudOnlyWorkFeed(onDevicePaths)
                     var cloudOnlyDisplayAfter = ""
                     if (cloudOnlyCandidates > 0) {
+                        awaitGalleryUseBeforeNextSyncFile()
                         setRunQueueDisplayRows(emptyList(), cloudOnlyCandidates)
                         setSyncProgress(
                             SyncProgressPhase.REGISTERING_CLOUD_ONLY,

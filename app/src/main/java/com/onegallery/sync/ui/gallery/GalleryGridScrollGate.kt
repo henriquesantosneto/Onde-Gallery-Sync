@@ -25,6 +25,24 @@ object GalleryGridScrollGate {
     @Volatile
     var inlineVideoPreviewEnabled: Boolean = true
 
+    /**
+     * Fotos ainda na primeira janela, ou a lista de álbuns ainda sem nome.
+     * A grade e as capas sob demanda não entram aqui.
+     */
+    @Volatile
+    var photosContentPending: Boolean = false
+
+    @Volatile
+    var albumsContentPending: Boolean = false
+
+    /** Aba Fotos na frente. */
+    @Volatile
+    var photosSurfaceInUse: Boolean = false
+
+    /** Aba Álbuns, pasta aberta ou mapa de lugares. */
+    @Volatile
+    var albumsSurfaceInUse: Boolean = false
+
     private val browseThumbnailPermit = Semaphore(1)
     private val idleLock = Any()
     private var idleActive = 0
@@ -42,8 +60,27 @@ object GalleryGridScrollGate {
     fun shouldUseQuietThumbnailSlot(): Boolean =
         isUserScrollingGrid || !inlineVideoPreviewEnabled
 
-    /** Rolagem ou foto aberta: o sync e o prefetch não pegam o próximo arquivo. */
-    fun galleryUseHoldsSync(): Boolean = shouldUseQuietThumbnailSlot()
+    /**
+     * O próximo arquivo secundário espera enquanto Fotos ou Álbuns ainda carregam
+     * para o uso atual, ou enquanto há rolagem, toque recente ou foto aberta.
+     * Solta quando não há mais o que carregar e a pessoa está sem interagir.
+     */
+    fun galleryUseHoldsSync(): Boolean {
+        val contentStillLoading = when {
+            !galleryInUse -> false
+            albumsSurfaceInUse -> albumsContentPending
+            photosSurfaceInUse -> photosContentPending || albumsContentPending
+            else -> photosContentPending || albumsContentPending
+        }
+        return galleryUseHoldsNextSyncFile(
+            galleryInUse = galleryInUse,
+            contentStillLoading = contentStillLoading,
+            scrolling = isUserScrollingGrid,
+            photoOpen = !inlineVideoPreviewEnabled,
+            touching = galleryInUse &&
+                com.onegallery.sync.sync.ThumbnailPace.userInteractedRecently(),
+        )
+    }
 
     /** Galeria aberta e lista parada: o ritmo do momento. */
     fun galleryIdleParallelSlots(): Int =
@@ -113,6 +150,18 @@ object GalleryGridScrollGate {
     }
 
     private const val GALLERY_BROWSE_THUMB_GAP_MS = 64L
+}
+
+internal fun galleryUseHoldsNextSyncFile(
+    galleryInUse: Boolean,
+    contentStillLoading: Boolean,
+    scrolling: Boolean,
+    photoOpen: Boolean,
+    touching: Boolean,
+): Boolean {
+    val loadingForCurrentUse = galleryInUse && contentStillLoading
+    val interacting = scrolling || photoOpen || touching
+    return loadingForCurrentUse || interacting
 }
 
 internal fun routeKeepsSyncQuiet(route: String?): Boolean {
