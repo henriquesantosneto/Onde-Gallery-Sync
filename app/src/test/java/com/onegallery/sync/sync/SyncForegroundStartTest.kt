@@ -97,6 +97,13 @@ class SyncForegroundStartTest {
     }
 
     @Test
+    fun readyTextStaysOutOfTheNotification() {
+        assertTrue(notificationTextIsIdleReady("Pronto para sincronizar."))
+        assertTrue(notificationTextIsIdleReady("pronto pra sincronizar"))
+        assertFalse(notificationTextIsIdleReady("Listando pasta no OneDrive… 12%"))
+    }
+
+    @Test
     fun idleNotificationDoesNotSpin() {
         assertFalse(
             syncNotificationProgressIndeterminate(

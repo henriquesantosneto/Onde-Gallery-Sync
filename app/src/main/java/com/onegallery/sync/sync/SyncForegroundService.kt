@@ -159,12 +159,20 @@ class SyncForegroundService : Service() {
         if (requested == thumbnails) return thumbnails
         val app = applicationContext as? OneGalleryApplication
         if (app != null && app.isSyncCoordinatorReady()) {
+            if (app.syncCoordinator.syncNotificationIdleForDisplay()) {
+                return ""
+            }
             val live = app.syncCoordinator.syncNotificationStatusText()
-            if (live.isNotBlank()) return live
+            if (live.isNotBlank() && !notificationTextIsIdleReady(live)) return live
         }
-        return app?.syncPreferencesOrNull()?.syncMode?.syncingMessage()
+        val fallback = app?.syncPreferencesOrNull()?.syncMode?.syncingMessage()
             ?: requested?.takeIf { it.isNotBlank() }
             ?: getString(R.string.sync_notification_message)
+        return if (notificationTextIsIdleReady(fallback)) {
+            getString(R.string.sync_notification_message)
+        } else {
+            fallback
+        }
     }
 
     private fun currentSyncPercent(): Int? {
@@ -203,7 +211,22 @@ class SyncForegroundService : Service() {
     private fun promote(message: String) {
         if (!foregroundReady.get()) promoteNow()
         if (!foregroundReady.get()) return
+        val app = applicationContext as? OneGalleryApplication
+        if (app != null && app.isSyncCoordinatorReady() &&
+            app.syncCoordinator.syncNotificationIdleForDisplay()
+        ) {
+            // Parado, pausado ou só esperando: não troca o aviso por “Pronto para sincronizar”.
+            // O startForeground inicial continua. Se nada mais segura o processo, a notificação sai.
+            if (!app.syncCoordinator.holdsForegroundNotification() &&
+                !app.syncPreferences.syncServiceRunActive &&
+                !isProcessSyncActive()
+            ) {
+                app.syncCoordinator.dismissIdleSyncNotification()
+            }
+            return
+        }
         val live = syncNotificationMessage(message)
+        if (live.isBlank() || notificationTextIsIdleReady(live)) return
         postForeground(live, currentSyncPercent(), currentSyncIndeterminate())
     }
 
@@ -376,13 +399,24 @@ class SyncForegroundService : Service() {
 
         private fun publishRunningNotification(context: Context, message: String?) {
             val app = context.applicationContext as? OneGalleryApplication
+            if (app != null && app.isSyncCoordinatorReady() &&
+                app.syncCoordinator.syncNotificationIdleForDisplay()
+            ) {
+                if (!app.syncCoordinator.holdsForegroundNotification() &&
+                    !app.syncPreferences.syncServiceRunActive &&
+                    !isProcessSyncActive()
+                ) {
+                    SyncForegroundNotifications.cancel(context)
+                }
+                return
+            }
             val live = if (app != null && app.isSyncCoordinatorReady()) {
                 app.syncCoordinator.syncNotificationStatusText()
             } else {
                 message
             }
-            val text = live?.takeIf { it.isNotBlank() }
-                ?: message?.takeIf { it.isNotBlank() }
+            val text = live?.takeIf { it.isNotBlank() && !notificationTextIsIdleReady(it) }
+                ?: message?.takeIf { it.isNotBlank() && !notificationTextIsIdleReady(it) }
                 ?: context.getString(R.string.sync_notification_message)
             val percent = if (app != null && app.isSyncCoordinatorReady()) {
                 app.syncCoordinator.state.value.syncProgressPercent
@@ -467,6 +501,13 @@ internal fun coreSyncHoldsProcess(
 ): Boolean = isRunning || uiHandoffActive || serviceRunActive
 
 /** Barra girando só enquanto há percentual ausente e trabalho de sync em curso. */
+/** A tela pode dizer que está pronta. A notificação não repete esse aviso. */
+internal fun notificationTextIsIdleReady(text: String): Boolean {
+    val normalized = text.trim().lowercase()
+    return normalized.startsWith("pronto para sincronizar") ||
+        normalized.startsWith("pronto pra sincronizar")
+}
+
 internal fun syncNotificationProgressIndeterminate(
     percent: Int?,
     isRunning: Boolean,

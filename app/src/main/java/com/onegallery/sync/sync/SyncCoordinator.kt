@@ -1452,15 +1452,15 @@ class SyncCoordinator(
 
     fun holdsForegroundNotification(): Boolean = foregroundGuard.holdsForeground()
 
-    /** Status da notificação: o passo geral em curso e o percentual. */
+    /** Status da notificação: o passo geral em curso e o percentual. Parado, não há texto. */
     fun syncNotificationStatusText(): String {
         val state = _state.value
-        if (syncNotificationIdle(state)) {
-            return state.lastMessage.lineSequence().firstOrNull()?.trim().orEmpty()
-                .ifBlank { "Pronto para sincronizar." }
-        }
+        if (syncNotificationIdle(state)) return ""
         return syncProgressStatusText(state.currentSyncOperationName(), state.syncProgressPercent)
     }
+
+    /** Sem sync, prefetch ou espera em curso a notificação de “pronto” não aparece. */
+    fun syncNotificationIdleForDisplay(): Boolean = syncNotificationIdle(_state.value)
 
     /** Sem trabalho em curso a notificação não pode ficar com a barra girando. */
     fun syncNotificationIndeterminate(): Boolean {

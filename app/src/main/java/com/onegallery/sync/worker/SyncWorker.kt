@@ -7,6 +7,7 @@ import androidx.work.ForegroundInfo
 import androidx.work.WorkerParameters
 import com.onegallery.sync.OneGalleryApplication
 import com.onegallery.sync.sync.SyncForegroundNotifications
+import com.onegallery.sync.sync.notificationTextIsIdleReady
 import com.onegallery.sync.sync.syncingMessage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -58,11 +59,9 @@ class SyncWorker(
     override suspend fun getForegroundInfo(): ForegroundInfo {
         val app = applicationContext as OneGalleryApplication
         val ready = app.isSyncCoordinatorReady()
-        val message = if (ready) {
-            app.syncCoordinator.syncNotificationStatusText()
-        } else {
-            applicationContext.getString(com.onegallery.sync.R.string.sync_notification_message)
-        }
+        val live = if (ready) app.syncCoordinator.syncNotificationStatusText() else ""
+        val message = live.takeIf { it.isNotBlank() && !notificationTextIsIdleReady(it) }
+            ?: applicationContext.getString(com.onegallery.sync.R.string.sync_notification_message)
         val percent = if (ready) app.syncCoordinator.state.value.syncProgressPercent else null
         val indeterminate = if (ready) app.syncCoordinator.syncNotificationIndeterminate() else true
         return SyncForegroundNotifications.foregroundInfo(
