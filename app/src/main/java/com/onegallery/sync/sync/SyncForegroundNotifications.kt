@@ -35,7 +35,7 @@ object SyncForegroundNotifications {
 
     fun notificationsEnabled(context: Context): Boolean {
         val app = context.applicationContext as? com.onegallery.sync.OneGalleryApplication
-        return app?.syncPreferencesOrNull()?.notificationsEnabled ?: true
+        return app?.syncPreferencesOrNull()?.notificationsEnabled ?: false
     }
 
     fun cancel(context: Context) {

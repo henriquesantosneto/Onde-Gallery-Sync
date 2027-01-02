@@ -185,7 +185,7 @@ fun SyncStatusScreen(
                                 fontWeight = FontWeight.SemiBold,
                                 modifier = Modifier.padding(top = 12.dp),
                             )
-                            if (detail.isNotBlank()) {
+                            if (!coordinatorState.galleryUsePaused && detail.isNotBlank()) {
                                 Text(
                                     detail,
                                     style = MaterialTheme.typography.bodyMedium,
@@ -204,7 +204,7 @@ fun SyncStatusScreen(
                             val preparingOnly = coordinatorState.progressPhase == SyncProgressPhase.PREPARING &&
                                 syncPercent == null &&
                                 operationPercent == null
-                            if (showPercent && !preparingOnly && syncPercent != null) {
+                            if (!coordinatorState.galleryUsePaused && showPercent && !preparingOnly && syncPercent != null) {
                                 val shownSync = syncPercent
                                 Text(
                                     "Sincronismo $shownSync%",
@@ -220,7 +220,7 @@ fun SyncStatusScreen(
                                         .padding(top = 8.dp),
                                 )
                             }
-                            if (showPercent && !preparingOnly) {
+                            if (!coordinatorState.galleryUsePaused && showPercent && !preparingOnly) {
                                 val shownOperation = operationPercent ?: 0
                                 Text(
                                     syncProgressStatusText(
@@ -274,6 +274,7 @@ fun SyncStatusScreen(
                             )
                         }
                         if (showLiveActivity &&
+                            !coordinatorState.galleryUsePaused &&
                             coordinatorState.progressPhase == SyncProgressPhase.PREPARING &&
                             coordinatorState.syncProgressPercent == null &&
                             coordinatorState.operationProgressPercent == null &&

@@ -10,26 +10,31 @@ import org.junit.Test
 class ThumbnailPrefetchRunnerAdaptiveTest {
 
     @Test
-    fun adaptiveParallelSlots_followsWhetherThePhoneIsRestingOrInUse() {
+    fun adaptiveParallelSlots_followsResourcesNotGalleryUse() {
         GalleryGridScrollGate.isUserScrollingGrid = false
-        GalleryGridScrollGate.galleryInUse = false
+        GalleryGridScrollGate.galleryInUse = true
         GalleryGridScrollGate.inlineVideoPreviewEnabled = true
-        ThumbnailPace.appInForeground = false
-        ThumbnailPace.screenInteractive = false
-        ThumbnailPace.lastInteractionElapsed = 0L
+        ThumbnailPace.appInForeground = true
+        ThumbnailPace.screenInteractive = true
+        ThumbnailPace.lastInteractionElapsed = ThumbnailPace.nowMs()
         ThumbnailPace.syncQueueScreenVisible = false
         ThumbnailPace.phoneLightlyUsed = false
         ThumbnailPace.loadCeiling = ThumbnailPace.SYNC_SCREEN
         try {
             assertEquals(8, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
-            ThumbnailPace.screenInteractive = true
-            ThumbnailPace.appInForeground = true
-            ThumbnailPace.lastInteractionElapsed = ThumbnailPace.nowMs()
-            assertEquals(2, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
+            GalleryGridScrollGate.isUserScrollingGrid = true
+            GalleryGridScrollGate.inlineVideoPreviewEnabled = false
+            assertEquals(8, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
             ThumbnailPace.syncQueueScreenVisible = true
+            assertEquals(8, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
+            ThumbnailPace.syncQueueScreenVisible = false
+            ThumbnailPace.appInForeground = false
+            ThumbnailPace.phoneLightlyUsed = true
             assertEquals(16, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
+            ThumbnailPace.phoneLightlyUsed = false
+            ThumbnailPace.appInForeground = true
             assertEquals(
-                "12/40 · faltam 28 · até 16 em paralelo.",
+                "12/40 · faltam 28 · até 8 em paralelo.",
                 ThumbnailPrefetchRunner.thumbnailProgressDetail(12, 40),
             )
             ThumbnailPace.loadCeiling = 4
@@ -39,18 +44,12 @@ class ThumbnailPrefetchRunnerAdaptiveTest {
             )
             ThumbnailPace.loadCeiling = ThumbnailPace.SYNC_SCREEN
             ThumbnailPace.syncQueueScreenVisible = false
-            ThumbnailPace.lastInteractionElapsed = ThumbnailPace.nowMs() - ThumbnailPace.IDLE_AFTER_MS - 1
-            assertEquals(4, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
             ThumbnailPace.appInForeground = false
+            ThumbnailPace.screenInteractive = false
             assertEquals(8, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
+            ThumbnailPace.screenInteractive = true
             ThumbnailPace.phoneLightlyUsed = true
             assertEquals(16, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
-            ThumbnailPace.phoneLightlyUsed = false
-            GalleryGridScrollGate.isUserScrollingGrid = true
-            assertEquals(1, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
-            GalleryGridScrollGate.isUserScrollingGrid = false
-            GalleryGridScrollGate.inlineVideoPreviewEnabled = false
-            assertEquals(1, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
         } finally {
             GalleryGridScrollGate.isUserScrollingGrid = false
             GalleryGridScrollGate.galleryInUse = false

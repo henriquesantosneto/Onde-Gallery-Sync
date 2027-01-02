@@ -363,40 +363,42 @@ fun SettingsScreen(
                                     syncState.settingsSyncStatusHeadline(),
                                     style = MaterialTheme.typography.bodySmall,
                                 )
-                                syncState.activityDetail.takeIf { it.isNotBlank() }?.let { detail ->
-                                    Text(
-                                        detail,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.padding(top = 2.dp),
-                                    )
-                                }
-                                val syncPercent = syncState.syncProgressPercent
-                                val preparingOnly = syncState.progressPhase == SyncProgressPhase.PREPARING &&
-                                    syncPercent == null
-                                if (!preparingOnly) {
-                                    val shownPercent = syncPercent ?: 0
-                                    Text(
-                                        syncProgressStatusText(
-                                            syncState.currentSyncOperationName(),
-                                            shownPercent,
-                                        ),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.padding(top = 4.dp),
-                                    )
-                                    LinearProgressIndicator(
-                                        progress = { shownPercent / 100f },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 8.dp),
-                                    )
-                                } else {
-                                    LinearProgressIndicator(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(top = 8.dp),
-                                    )
+                                if (!syncState.galleryUsePaused) {
+                                    syncState.activityDetail.takeIf { it.isNotBlank() }?.let { detail ->
+                                        Text(
+                                            detail,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.padding(top = 2.dp),
+                                        )
+                                    }
+                                    val syncPercent = syncState.syncProgressPercent
+                                    val preparingOnly = syncState.progressPhase == SyncProgressPhase.PREPARING &&
+                                        syncPercent == null
+                                    if (!preparingOnly) {
+                                        val shownPercent = syncPercent ?: 0
+                                        Text(
+                                            syncProgressStatusText(
+                                                syncState.currentSyncOperationName(),
+                                                shownPercent,
+                                            ),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            modifier = Modifier.padding(top = 4.dp),
+                                        )
+                                        LinearProgressIndicator(
+                                            progress = { shownPercent / 100f },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 8.dp),
+                                        )
+                                    } else {
+                                        LinearProgressIndicator(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(top = 8.dp),
+                                        )
+                                    }
                                 }
                                 OutlinedButton(
                                     onClick = { syncCoordinator.requestStop() },
@@ -559,7 +561,7 @@ fun SettingsScreen(
                     },
                     info = SettingsInfoDialog(
                         title = "Notificações",
-                        body = "Ligado por padrão. Desligado, as notificações de sync e as demais do app não aparecem. " +
+                        body = "Desligado por padrão. Ligado, as notificações de sync e as demais do app aparecem. " +
                             "O sync continua. O Android ainda segura o processo em primeiro plano, sem o aviso na barra.",
                     ),
                     checked = notificationsEnabled,

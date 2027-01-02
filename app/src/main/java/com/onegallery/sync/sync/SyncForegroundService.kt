@@ -179,7 +179,9 @@ class SyncForegroundService : Service() {
     private fun currentSyncPercent(): Int? {
         val app = applicationContext as? OneGalleryApplication ?: return null
         if (!app.isSyncCoordinatorReady()) return null
-        return app.syncCoordinator.state.value.syncProgressPercent
+        val state = app.syncCoordinator.state.value
+        if (state.galleryUsePaused) return null
+        return state.syncProgressPercent
     }
 
     private fun currentSyncIndeterminate(): Boolean {

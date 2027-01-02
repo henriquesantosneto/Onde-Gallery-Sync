@@ -30,14 +30,14 @@ No sync bidirecional, cada arquivo do aparelho é fechado de uma vez, no passo *
 | Parâmetro | Valor |
 |-----------|--------|
 | Itens por leva | 512 |
-| Paralelismo | automático: **16** na tela da fila, ou com o app minimizado se o celular estiver folgado; **8** com a tela apagada ou o app minimizado, **4** com o app parado, **2** enquanto a pessoa usa, **1** na rolagem ou com a foto aberta. O 16 é o teto desses reforços |
+| Paralelismo | automático: **16** com o app minimizado se o celular estiver folgado; **8** nos demais casos. A tela da fila não sobe. Uso da galeria, rolagem e foto aberta não baixam. Calor e a thread principal parada descem o teto. O 16 é o teto desse reforço de recurso |
 | Máx. fotos locais na leva depois do sync | 1.200 |
 | Máx. itens só na nuvem nessa leva | 400 |
 | Continuação em segundo plano | levas de 800, algumas passagens |
 
 Os envios e o índice encerram `isRunning` e o status de sync volta ao **IDLE**; o prefetch segue em levas curtas e silenciosas, inclusive com a tela Sync aberta. **`isSyncBusy` fica livre** e **Sincronizar agora** pode iniciar. O prefetch automático não pega o próximo arquivo enquanto a galeria ainda carrega, ou enquanto há rolagem, toque recente ou foto aberta. Retoma quando não há mais o que carregar e a pessoa está sem interagir. As miniaturas da janela visível e as capas sob demanda seguem. Com a **galeria aberta, já carregada e sem interação**, as miniaturas que faltam — inclusive as só na nuvem — começam depois que a grade fica usável (`GALLERY_OPEN_THUMB_*`), sem esperar a varredura de capas e sem varrer o índice antes da primeira pintura. Cada leva avisa a grade para o item entrar assim que o JPEG existe. O toque em **Sincronizar agora** interrompe essa continuação. Enquanto a leva atual ainda segura a vez, a tela Sync mostra o passo das miniaturas, a contagem e a fila. O sync começa quando essa etapa solta.
 
-O app continua até não faltar miniatura. A notificação e o status mostram o total que faltava no início, e a contagem segue somando até o fim. Com o celular em repouso, gera mais ao mesmo tempo. Enquanto a pessoa usa, gera menos. Na rolagem ou com a foto aberta, uma por vez. A grade lê a miniatura do MediaStore no aparelho, inclusive na rolagem, e a miniatura já salva na nuvem. Item só na nuvem só entra quando essa miniatura já está gravada.
+O app continua até não faltar miniatura. A notificação e o status mostram o total que faltava no início, e a contagem segue somando até o fim. O paralelo segue recursos e temperatura. Uso da galeria, rolagem e foto aberta não baixam o número de arquivos ao mesmo tempo. A grade lê a miniatura do MediaStore no aparelho, inclusive na rolagem, e a miniatura já salva na nuvem. Item só na nuvem só entra quando essa miniatura já está gravada.
 
 ### UI durante prefetch
 
@@ -49,7 +49,7 @@ O app continua até não faltar miniatura. A notificação e o status mostram o 
 
 - Progresso não lê/escreve `StateFlow` na IO thread para lista ativa — **backing list** + publish coalescido.
 - Refresh de galeria durante o prefetch em massa a cada **20 s** (`GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS`), não a cada miniatura. Fora disso, o agrupamento é **2 s**.
-- Com a galeria aberta e a lista parada, o ritmo segue o celular. Na rolagem ou com a foto aberta, **1** por vez.
+- O paralelo do sync não baixa com a galeria aberta, a rolagem ou a foto aberta. Calor e a thread principal parada descem o teto.
 - Timeouts HTTP no Graph e no Dropbox.
 
 ## Originais completos

@@ -9,7 +9,6 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
-import com.onegallery.sync.ui.gallery.GalleryGridScrollGate
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.delay
@@ -17,13 +16,14 @@ import kotlinx.coroutines.withContext
 
 /**
  * Quantos itens do sync em massa andam ao mesmo tempo.
- * Celular em repouso usa mais. Enquanto a pessoa usa o aparelho, usa menos.
+ * O número segue recursos e temperatura. Uso da galeria, rolagem e foto aberta
+ * não baixam este ritmo: a pausa por uso já espera o próximo arquivo.
  * Cada etapa ainda respeita o próprio teto.
  */
 object ThumbnailPace {
     const val RESTING = 8
     /**
-     * Teto da tela da fila e do app minimizado com o celular folgado.
+     * Teto do paralelo quando o app está minimizado e o celular folgado.
      * 16 sobe um terço acima de 12. Cada item da nuvem pode segurar 512 KiB de EXIF
      * e uma miniatura de até 1280 px. Acima disso a memória e o HTTP 429 do OneDrive
      * e do Dropbox comem o ganho. O OkHttp já limita o mesmo host, e a gravação
@@ -52,11 +52,11 @@ object ThumbnailPace {
     @Volatile
     var lastInteractionElapsed: Long = 0L
 
-    /** Tela da fila aberta: o sync em massa passa do ritmo de repouso. */
+    /** Tela da fila aberta: a pausa por uso da galeria não segura o sync. */
     @Volatile
     var syncQueueScreenVisible: Boolean = false
 
-    /** App minimizado e celular folgado: sobe para o mesmo ritmo da tela da fila. */
+    /** App minimizado e celular folgado: sobe o paralelo por recurso. */
     @Volatile
     var phoneLightlyUsed: Boolean = false
 
@@ -67,13 +67,11 @@ object ThumbnailPace {
     @Volatile
     var loadCeiling: Int = SYNC_SCREEN
 
-    fun syncScreenBoost(): Boolean =
-        syncQueueScreenVisible && appInForeground && screenInteractive
-
     fun minimizedLightBoost(): Boolean =
         !appInForeground && screenInteractive && phoneLightlyUsed
 
-    fun highPace(): Boolean = syncScreenBoost() || minimizedLightBoost()
+    /** A tela da fila não sobe o paralelo. Só o celular folgado, por recurso, sobe. */
+    fun highPace(): Boolean = minimizedLightBoost()
 
     fun stageCap(base: Int): Int {
         val wanted = if (highPace()) SYNC_SCREEN else base.coerceAtLeast(1)
@@ -93,15 +91,8 @@ object ThumbnailPace {
     fun userInteractedRecently(now: Long = nowMs()): Boolean =
         lastInteractionElapsed > 0L && now - lastInteractionElapsed < IDLE_AFTER_MS
 
-    fun currentSlots(now: Long = nowMs()): Int {
-        val wanted = when {
-            highPace() -> SYNC_SCREEN
-            GalleryGridScrollGate.shouldUseQuietThumbnailSlot() -> QUIET
-            !screenInteractive -> RESTING
-            appInForeground && now - lastInteractionElapsed < IDLE_AFTER_MS -> USER_ACTIVE
-            appInForeground -> APP_LOOKING
-            else -> OTHER_APP
-        }
+    fun currentSlots(): Int {
+        val wanted = if (highPace()) SYNC_SCREEN else RESTING
         return wanted.coerceAtMost(loadCeiling).coerceAtLeast(1)
     }
 

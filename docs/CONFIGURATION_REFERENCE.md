@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.681**, `versionCode` **708**.
+Em `app/build.gradle.kts`: `versionName` **0.8.682**, `versionCode` **709**.
 
 ## SyncCoordinator
 
@@ -30,21 +30,21 @@ Em `app/build.gradle.kts`: `versionName` **0.8.681**, `versionCode` **708**.
 | `GalleryLargeLibrary.METADATA_PREVIEW_LIMIT` | 1 500 | Prévia da galeria, sem ordenar a tabela inteira. O índice inteiro segue em páginas, numa leitura só |
 | `GALLERY_OPEN_THUMB_BATCH` | 32 | Itens por leva de miniatura com a galeria aberta |
 | `GALLERY_OPEN_THUMB_MAX_PER_PASS` | 64 | Máximo por passagem silenciosa com a galeria aberta |
-| ritmo da galeria aberta | `ThumbnailPace` | Lista parada segue o celular; rolagem ou foto aberta fica em 1 |
+| ritmo da galeria aberta | decode da grade | A rolagem ou a foto aberta decodifica uma miniatura por vez. O paralelo do sync não usa essa regra |
 | `ALBUM_COVER_REVISION_COALESCE_MS` | 280 | Agrupar revisões de capa |
 | `ACTIVE_ITEM_PROGRESS_MIN_INTERVAL_MS` | 280 | Throttle das barras de transferência |
 | `NOTIFICATION_STATUS_MIN_INTERVAL_MS` | 400 | Intervalo mínimo para atualizar o texto da notificação quando muda a operação |
 | `SyncForegroundService.FOREGROUND_READY_WAIT_MS` | 4 000 | Fora da thread principal, o pedido do serviço espera o `startForeground` antes de zerar o índice ou seguir o trabalho pesado |
 | `SyncForegroundNotifications.VISIBLE_DELAY_MS` | 5 000 | O serviço chama `startForeground` na hora com notificação silenciosa. O ícone da barra só aparece se o trabalho ainda estiver rodando depois de 5 s |
 | `RUN_QUEUE_UI_COALESCE_MS` | 250 | Janela fixa para tirar da fila os itens já concluídos. Um item seguinte não reinicia a espera |
-| `PARALLEL_UPLOADS` | 5 | Teto de envios. Na tela da fila, ou com o app minimizado e o celular folgado, sobe para 16. O ritmo do celular pode baixar |
+| `PARALLEL_UPLOADS` | 5 | Teto de envios. Com o app minimizado e o celular folgado, sobe para 16. A tela da fila não sobe. Calor e a thread principal parada podem baixar |
 | `UPLOAD_SINGLE_FILE_TIMEOUT_MS` | 45 min | Tempo máximo de um envio |
-| `PARALLEL_THUMBNAILS` | 8 | Teto. A tela apagada usa 8. A tela da fila usa 16. O app minimizado usa 8, ou 16 se o celular estiver folgado |
+| `PARALLEL_THUMBNAILS` | 8 | Teto. O app minimizado usa 16 se o celular estiver folgado. A tela da fila não sobe. Uso da galeria não baixa esse número |
 | `PARALLEL_THUMBNAILS_FOREGROUND_IDLE` | 6 | Miniaturas com o app aberto, se o modo econômico estiver ativo |
-| `ThumbnailPace` | 16 / 8 / 4 / 2 / 1 | Ritmo do sync em massa: tela da fila 16; app minimizado e celular folgado 16; tela apagada ou app minimizado 8; app parado 4; pessoa usando 2; rolagem ou foto aberta 1. O 16 é o teto desses dois reforços: cada item da nuvem pode segurar 512 KiB de EXIF e uma miniatura de até 1280 px, e acima disso a memória e o HTTP 429 comem o ganho. Os ritmos baixos de uso ficam iguais. O uso do processador é o deste app (`Process.getElapsedCpuTime()`), leitura que qualquer celular libera. Esse uso alto no cache ou no sync é trabalho normal e não baixa o teto. Temperatura moderada, ou a thread principal parada por 1,5 s, descem o teto um degrau a cada 2 s. A volta também é um degrau, depois de 3 amostras sem calor e com a tela respondendo |
-| `PARALLEL_GPS_BACKFILL` | 5 | Teto de leituras de GPS. Na tela da fila, ou com o app minimizado e o celular folgado, sobe para 16. O ritmo do celular pode baixar |
-| `PARALLEL_CLOUD_ONLY_REGISTER` | 8 | Teto de itens só na nuvem. Na tela da fila, ou com o app minimizado e o celular folgado, sobe para 16. O ritmo do celular pode baixar |
-| `MAX_THUMBNAIL_PARALLELISM` | 16 | Threads de decode e leitura de miniatura. Acompanha o teto 16 da tela da fila |
+| `ThumbnailPace` | 16 / 8, teto 16 a 1 | Ritmo do sync em massa: 16 com o app minimizado e o celular folgado; 8 nos demais casos. A tela da fila não sobe. Uso da galeria, rolagem e foto aberta não baixam. O 16 é o teto desse reforço de recurso: cada item da nuvem pode segurar 512 KiB de EXIF e uma miniatura de até 1280 px, e acima disso a memória e o HTTP 429 comem o ganho. O uso do processador é o deste app (`Process.getElapsedCpuTime()`), leitura que qualquer celular libera. Esse uso alto no cache ou no sync é trabalho normal e não baixa o teto. Temperatura moderada, ou a thread principal parada por 1,5 s, descem o teto um degrau a cada 2 s. A volta também é um degrau, depois de 3 amostras sem calor e com a tela respondendo |
+| `PARALLEL_GPS_BACKFILL` | 5 | Teto de leituras de GPS. Com o app minimizado e o celular folgado, sobe para 16. A tela da fila não sobe. Calor e a thread principal parada podem baixar |
+| `PARALLEL_CLOUD_ONLY_REGISTER` | 8 | Teto de itens só na nuvem. Com o app minimizado e o celular folgado, sobe para 16. A tela da fila não sobe. Calor e a thread principal parada podem baixar |
+| `MAX_THUMBNAIL_PARALLELISM` | 16 | Threads de decode e leitura de miniatura. Acompanha o teto 16 |
 | sessão da grade | 2/3 do large heap, até 384 MB, reserva 160 MB | Miniaturas residentes na memória da grade. O cache não come a reserva |
 | `GalleryGridPagination.pageSize` | 160 | Página seguinte da janela montada da grade |
 | `GalleryGridPagination.initialLimit` | 160 | Primeira montagem da grade, perto do que está visível |
@@ -86,9 +86,9 @@ Tolerância de timestamp na reconciliação: **2 s**. As datas do índice ficam 
 | `DEFAULT_LOCAL_IDLE_RELEASE_DAYS` | 90 | Padrão da liberação automática (1–180) |
 | `SYNC_MIN_BATTERY_PERCENT` | 30 | Padrão do limite. Ajustável de 5 a 80 em `pauseSyncBatteryPercent` |
 | `pauseSyncOnLowBattery` | ligado | Desligado, o sync ignora o nível da bateria. Ligado, só o sync automático da nuvem pausa. Sincronizar agora faz o sync completo |
-| `notificationsEnabled` | ligado | Desligado, as notificações de sync e as demais do app não aparecem. O sync continua |
+| `notificationsEnabled` | desligado | Desligado, as notificações de sync e as demais do app não aparecem. O sync continua. Ligado, os avisos aparecem |
 
-Chaves comuns: `wifiOnly` (padrão ligado; o sync automático espera o Wi‑Fi, e **Sincronizar agora** usa a rede ligada), `notificationsEnabled` (padrão ligado; desligado, os avisos do app não aparecem e o sync continua), `pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `syncMode`, `cloudProvider`, `autoFreeLocalSpaceWhenSynced`, `autoFreeLocalSpaceWhenIdle`. A grade só mostra item com miniatura pronta, a rolagem só pinta o que já está na memória, e o app prepara as miniaturas até a galeria ficar pronta. O ritmo do sync em massa sobe com o celular em repouso e baixa enquanto a pessoa usa. Na tela da fila o ritmo sobe para 16. Com o app minimizado fica em 8, ou sobe para 16 se o celular estiver folgado e sem aquecer. Se o celular apertar ou aquecer, o paralelo desce um degrau por vez até aliviar.
+Chaves comuns: `wifiOnly` (padrão ligado; o sync automático espera o Wi‑Fi, e **Sincronizar agora** usa a rede ligada), `notificationsEnabled` (padrão desligado; desligado, os avisos do app não aparecem e o sync continua), `pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `syncMode`, `cloudProvider`, `autoFreeLocalSpaceWhenSynced`, `autoFreeLocalSpaceWhenIdle`. A grade só mostra item com miniatura pronta, a rolagem só pinta o que já está na memória, e o app prepara as miniaturas até a galeria ficar pronta. O ritmo do sync em massa segue recursos e temperatura, sem baixar por uso da galeria. A tela da fila não sobe o paralelo. Com o app minimizado fica em 8, ou sobe para 16 se o celular estiver folgado e sem aquecer. Se o celular apertar ou aquecer, o paralelo desce um degrau por vez até aliviar.
 
 ## Background
 

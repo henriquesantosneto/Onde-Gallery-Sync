@@ -50,11 +50,11 @@ class SyncPreferences(context: Context) {
         set(value) = prefs.edit().putBoolean(KEY_WIFI_ONLY, value).apply()
 
     /**
-     * Notificações do app. Ligado por padrão.
+     * Notificações do app. Desligado por padrão.
      * Desligado, o sync segue e o aviso visível não aparece.
      */
     var notificationsEnabled: Boolean
-        get() = prefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, true)
+        get() = prefs.getBoolean(KEY_NOTIFICATIONS_ENABLED, false)
         set(value) = prefs.edit().putBoolean(KEY_NOTIFICATIONS_ENABLED, value).apply()
 
     /** Pausa sync e miniaturas quando a bateria está no limite ou abaixo, sem carregar. */

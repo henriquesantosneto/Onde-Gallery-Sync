@@ -187,7 +187,8 @@ fun PlacesMapScreen(
                             (hasMediaLocation || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q),
                     ) {
                         Text(
-                            if (coordinatorState.isSyncBusy) "Sincronizando…"
+                            if (coordinatorState.galleryUsePaused) "Pausado"
+                            else if (coordinatorState.isSyncBusy) "Sincronizando…"
                             else "Sincronizar agora (indexa GPS)",
                         )
                     }

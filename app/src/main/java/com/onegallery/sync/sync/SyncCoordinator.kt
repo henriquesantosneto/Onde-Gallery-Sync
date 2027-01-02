@@ -173,6 +173,8 @@ data class SyncUiState(
     val indexingCaptureDate: Boolean = false,
     /** Toque em Sincronizar agora, enquanto o serviço ainda pega o mutex. */
     val syncStartPending: Boolean = false,
+    /** Sync automático esperando o uso da galeria. A tela mostra Pausado no lugar da barra. */
+    val galleryUsePaused: Boolean = false,
 ) {
     /**
      * Sync, jobs gerenciados, preview ou data de captura em curso.
@@ -186,6 +188,7 @@ data class SyncUiState(
 
     /** Passo geral em curso. Operações de cada arquivo ficam só na fila. */
     fun currentSyncOperationName(): String {
+        if (galleryUsePaused) return "Pausado"
         if (activityHeadline.isNotBlank()) return activityHeadline
         if (progressPhase != SyncProgressPhase.IDLE) return progressPhase.runningHeadlineFallback()
         return "Sincronizando…"
@@ -193,6 +196,7 @@ data class SyncUiState(
 
     /** Linha principal na aba Ajustes → Sync. */
     fun settingsSyncStatusHeadline(): String {
+        if (galleryUsePaused) return "Pausado"
         if (!isSyncBusy) {
             return lastMessage.lineSequence().firstOrNull()?.trim().orEmpty()
         }
@@ -427,7 +431,7 @@ class SyncCoordinator(
 
     val thumbnailCache: GalleryThumbnailCache
         get() = galleryThumbnailService
-    /** Retriever/loadThumbnail bloqueiam. O teto sobe na tela da fila. */
+    /** Retriever/loadThumbnail bloqueiam. O teto do pool é 16. */
     private val thumbnailPrefetchBlocking =
         Executors.newFixedThreadPool(MAX_THUMBNAIL_PARALLELISM).asCoroutineDispatcher()
     private val lastActiveItemProgressPostMs = ConcurrentHashMap<String, Long>()
@@ -1370,29 +1374,33 @@ class SyncCoordinator(
         }
         val rowsAtPause = syncMetadataDao.countAll()
         val errorsAtPause = syncMetadataDao.getRowsWithLastError().size
-        if (_state.value.isRunning) {
-            setSyncProgress(
-                _state.value.progressPhase,
-                _state.value.activityHeadline.ifBlank { "Sincronizando…" },
-                "Galeria em uso. O sync espera e continua deste ponto.",
-                alsoUpdateLastMessage = false,
-            )
-        }
-        var lastPoll = android.os.SystemClock.uptimeMillis()
-        while (com.onegallery.sync.ui.gallery.GalleryGridScrollGate.galleryUseHoldsSync()) {
-            ensureNotCancelled()
-            kotlinx.coroutines.delay(48)
-            val now = android.os.SystemClock.uptimeMillis()
-            if (now - lastPoll < GalleryUseSyncPause.POLL_MS) continue
-            lastPoll = now
-            val rowDelta = kotlin.math.abs(syncMetadataDao.countAll() - rowsAtPause)
-            val newErrors = syncMetadataDao.getRowsWithLastError().size - errorsAtPause
-            if (GalleryUseSyncPause.shouldRestart(rowDelta, newErrors.coerceAtLeast(0))) {
-                galleryUsePauseRestart.set(true)
-                syncPreferences.resumeCloudAfterLocalPrep = false
-                throw GalleryUseSyncPause.Restart()
+        setGalleryUsePaused(true)
+        try {
+            var lastPoll = android.os.SystemClock.uptimeMillis()
+            while (com.onegallery.sync.ui.gallery.GalleryGridScrollGate.galleryUseHoldsSync()) {
+                ensureNotCancelled()
+                kotlinx.coroutines.delay(48)
+                val now = android.os.SystemClock.uptimeMillis()
+                if (now - lastPoll < GalleryUseSyncPause.POLL_MS) continue
+                lastPoll = now
+                val rowDelta = kotlin.math.abs(syncMetadataDao.countAll() - rowsAtPause)
+                val newErrors = syncMetadataDao.getRowsWithLastError().size - errorsAtPause
+                if (GalleryUseSyncPause.shouldRestart(rowDelta, newErrors.coerceAtLeast(0))) {
+                    galleryUsePauseRestart.set(true)
+                    syncPreferences.resumeCloudAfterLocalPrep = false
+                    throw GalleryUseSyncPause.Restart()
+                }
             }
+        } finally {
+            setGalleryUsePaused(false)
         }
+    }
+
+    /** Só a tela. O passo e o percentual de antes da pausa ficam guardados. */
+    private fun setGalleryUsePaused(paused: Boolean) {
+        if (_state.value.galleryUsePaused == paused) return
+        _state.update { it.copy(galleryUsePaused = paused) }
+        noteSyncNotificationStatusChanged(force = true)
     }
 
     private fun ensureSyncMayContinue() {
@@ -1457,6 +1465,7 @@ class SyncCoordinator(
     fun syncNotificationStatusText(): String {
         val state = _state.value
         if (syncNotificationIdle(state)) return ""
+        if (state.galleryUsePaused) return "Pausado"
         return syncProgressStatusText(state.currentSyncOperationName(), state.syncProgressPercent)
     }
 
@@ -1466,6 +1475,7 @@ class SyncCoordinator(
     /** Sem trabalho em curso a notificação não pode ficar com a barra girando. */
     fun syncNotificationIndeterminate(): Boolean {
         val state = _state.value
+        if (state.galleryUsePaused) return false
         return com.onegallery.sync.sync.syncNotificationProgressIndeterminate(
             percent = state.syncProgressPercent,
             isRunning = state.isRunning,

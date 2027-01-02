@@ -63,6 +63,7 @@ object GalleryGridScrollGate {
      * Solta quando não há mais o que carregar e a pessoa está sem interagir.
      */
     fun galleryUseHoldsSync(): Boolean {
+        if (com.onegallery.sync.sync.ThumbnailPace.syncQueueScreenVisible) return false
         val contentStillLoading = when {
             !galleryInUse -> false
             albumsSurfaceInUse -> albumsContentPending
@@ -79,9 +80,13 @@ object GalleryGridScrollGate {
         )
     }
 
-    /** Galeria aberta e lista parada: o ritmo do momento. */
-    fun galleryIdleParallelSlots(): Int =
-        com.onegallery.sync.sync.ThumbnailPace.currentSlots().coerceIn(1, 8)
+    /** Galeria aberta e lista parada: o decode da grade, separado do paralelo do sync. */
+    fun galleryIdleParallelSlots(): Int {
+        val pace = com.onegallery.sync.sync.ThumbnailPace
+        val looking = pace.appInForeground &&
+            pace.nowMs() - pace.lastInteractionElapsed < pace.IDLE_AFTER_MS
+        return (if (looking) pace.USER_ACTIVE else pace.APP_LOOKING).coerceIn(1, 8)
+    }
 
     /**
      * Na rolagem ou com a foto aberta, uma miniatura por vez.
