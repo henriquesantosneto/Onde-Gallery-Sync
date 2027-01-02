@@ -36,8 +36,8 @@ import kotlinx.coroutines.withContext
 import kotlin.coroutines.coroutineContext
 
 /**
- * Capa na grade de álbuns e de locais. Usa a miniatura do MediaStore,
- * a mesma da grade de Fotos. Só a escolha da foto fica salva.
+ * Capa na grade de álbuns e de locais. Pinta a mesma miniatura da grade:
+ * JPEG já gravado primeiro, depois MediaStore. Só a escolha da foto fica salva.
  */
 @Composable
 fun AlbumGridCoverImage(
@@ -50,8 +50,9 @@ fun AlbumGridCoverImage(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val mediaCache = remember(context) {
-        (context.applicationContext as OneGalleryApplication).mediaCacheRepository
+    val appContext = remember(context) { context.applicationContext }
+    val mediaCache = remember(appContext) {
+        (appContext as OneGalleryApplication).mediaCacheRepository
     }
     val cached = AlbumCoverBitmapCache.get(album.bucketId)?.model as? Bitmap
     var coverBitmap by remember(album.bucketId, coverRevision, fallbackCover) {
@@ -72,36 +73,38 @@ fun AlbumGridCoverImage(
                 coverIsVideo = hit.isVideo
                 return@LaunchedEffect
             }
-            var misses = 0
             while (coroutineContext.isActive) {
                 while (GalleryGridScrollGate.isUserScrollingGrid) {
                     kotlinx.coroutines.delay(48)
                 }
                 val live = withContext(Dispatchers.IO) { resolveLiveCover(album) }
-                val item = live.sourceItem
-                if (item == null) {
+                val candidates = buildList {
+                    live.sourceItem?.let { add(it) }
+                    addAll(live.alternates)
+                }
+                if (candidates.isEmpty()) {
                     kotlinx.coroutines.delay(240)
                     continue
                 }
-                val loaded = withContext(Dispatchers.IO) {
-                    albumCoverMediaStoreBitmap(context, item, mediaCache, sizePx = 320)
+                var painted = false
+                for (item in candidates) {
+                    val loaded = withContext(Dispatchers.IO) {
+                        albumCoverMediaStoreBitmap(appContext, item, mediaCache, sizePx = 320)
+                    } ?: continue
+                    AlbumCoverBitmapCache.put(
+                        album.bucketId,
+                        loaded,
+                        item.kind == MediaKind.VIDEO,
+                        item.canonicalPath,
+                        coverRevision,
+                    )
+                    coverBitmap = loaded
+                    coverIsVideo = item.kind == MediaKind.VIDEO
+                    painted = true
+                    break
                 }
-                if (loaded == null) {
-                    misses++
-                    if (misses >= 8) return@LaunchedEffect
-                    kotlinx.coroutines.delay(240)
-                    continue
-                }
-                AlbumCoverBitmapCache.put(
-                    album.bucketId,
-                    loaded,
-                    item.kind == MediaKind.VIDEO,
-                    item.canonicalPath,
-                    coverRevision,
-                )
-                coverBitmap = loaded
-                coverIsVideo = item.kind == MediaKind.VIDEO
-                return@LaunchedEffect
+                if (painted) return@LaunchedEffect
+                kotlinx.coroutines.delay(240)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled

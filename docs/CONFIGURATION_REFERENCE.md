@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.685**, `versionCode` **712**.
+Em `app/build.gradle.kts`: `versionName` **0.8.686**, `versionCode` **713**.
 
 ## SyncCoordinator
 
@@ -20,7 +20,7 @@ Em `app/build.gradle.kts`: `versionName` **0.8.685**, `versionCode` **712**.
 | `GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS` | 20 000 | Refresh da galeria durante prefetch em massa |
 | `GALLERY_AUTO_SYNC_DELAY_AFTER_USABLE_MS` | 25 000 | Folga após a primeira janela da galeria ficar pintada no cold start, antes do sync automático |
 | `GalleryUseSyncPause.INDEX_ROW_DELTA_LIMIT` | 8 | Durante a pausa enquanto a galeria ainda carrega, ou com rolagem, toque ou foto aberta, mudança maior que isso no índice recomeça o sync pelo aparelho |
-| `GalleryGridScrollGate.GALLERY_USE_PAUSE_MS` | 120 000 | Pausa dos processos ao lado depois do último toque na galeria. Entrar na galeria começa o contador. Qualquer toque na galeria regenera. Enquanto corre, pausam sync automático, índice em massa, GPS, miniaturas em massa e a montagem de álbuns que a tela aberta não está esperando. A janela visível segue. **Sincronizar agora** e a tela do sincronismo não entram |
+| `GalleryGridScrollGate.GALLERY_USE_PAUSE_MS` | 120 000 | Pausa dos processos ao lado depois do último toque na galeria ou no álbum. Entrar na galeria começa o contador. Qualquer toque regenera. Enquanto corre, pausam sync automático, **Sincronizar agora**, índice em massa, GPS, miniaturas em massa e a montagem de álbuns que a tela aberta não está esperando. O aviso mostra **Pausado** e o arquivo já aberto não publica percentual. A janela visível segue. A tela do sincronismo continua mostrando o andamento |
 | `ThumbnailPace.IDLE_AFTER_MS` | 8 000 | Sem toque por esse tempo, o decode da grade parada deixa o ritmo de quem está olhando. Não é o contador da pausa do uso da galeria |
 | `GalleryUseSyncPause.INCONSISTENCY_ERROR_LIMIT` | 3 | Erros novos com `lastError` durante essa pausa recomeçam o sync pelo aparelho |
 | `GalleryUseSyncPause.POLL_MS` | 500 | Intervalo da conferência do índice e dos erros enquanto o sync espera a galeria |

@@ -1760,13 +1760,13 @@ class GalleryViewModel(
         val catalog = latestCatalogItems
         if (catalog.isEmpty() && latestLibraryItems.isEmpty()) return emptyList()
         val onlyThumb = galleryPreferences.browseOnlyItemsWithThumbnail
-        return when {
+        fun from(visible: List<GalleryDisplayItem>): List<GalleryDisplayItem> = when {
             album.bucketId.startsWith("place:") -> {
                 val encoded = album.bucketId.removePrefix("place:")
                 val matchKey = PlaceMatchKey.decode(encoded)
                 itemsForPlaceAlbumGrouping(
                     catalog,
-                    latestLibraryItems,
+                    visible,
                     mediaCacheRepository,
                     onlyItemsWithThumbnail = onlyThumb,
                 ).filter { item ->
@@ -1776,11 +1776,14 @@ class GalleryViewModel(
             }
             else -> itemsForAlbumListGrouping(
                 catalog,
-                latestLibraryItems,
+                visible,
                 mediaCacheRepository,
                 onlyItemsWithThumbnail = onlyThumb,
             ).filter { it.albumName == album.filterKey }
         }
+        val fromLibrary = from(latestLibraryItems)
+        if (fromLibrary.isNotEmpty()) return fromLibrary
+        return from(emptyList())
     }
 
     fun refresh() {

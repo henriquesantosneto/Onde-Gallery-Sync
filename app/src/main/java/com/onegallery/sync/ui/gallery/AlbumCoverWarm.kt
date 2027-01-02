@@ -150,9 +150,8 @@ internal fun preparedCoverCoilModel(model: Any?): Any? {
 }
 
 /**
- * Miniatura da capa: MediaStore, como a grade. Se o MediaStore não devolver
- * a miniatura, usa o JPEG da grade que já existe. Item só na nuvem usa esse
- * JPEG. Não grava outra imagem de capa.
+ * Mesma ordem da grade: JPEG já gravado primeiro, depois a miniatura do
+ * MediaStore. Item só na nuvem usa o JPEG. Não grava outra imagem de capa.
  */
 internal suspend fun albumCoverMediaStoreBitmap(
     context: Context,
@@ -160,22 +159,20 @@ internal suspend fun albumCoverMediaStoreBitmap(
     mediaCache: MediaCacheRepository,
     sizePx: Int,
 ): Bitmap? {
-    if (item.canBrowseFromMediaStore()) {
-        val uri = item.localUri
-        if (uri != null) {
-            GalleryThumbnailModels.loadGridSystemThumbnail(
-                context = context,
-                uri = uri,
-                localMediaId = item.localMediaId,
-                kind = item.kind,
-                sizePx = sizePx,
-            )?.let { return it }
-        }
-    }
     val existing = mediaCache.gridThumbIfReady(item.canonicalPath)
         ?: item.resolvedGalleryGridThumbFile(mediaCache)
-        ?: return null
-    return GalleryThumbnailModels.decodeAlbumCoverBitmap(context, existing, sizePx)
+    if (existing != null) {
+        GalleryThumbnailModels.decodeAlbumCoverBitmap(context, existing, sizePx)?.let { return it }
+    }
+    if (!item.canBrowseFromMediaStore()) return null
+    val uri = item.localUri ?: return null
+    return GalleryThumbnailModels.loadGridSystemThumbnail(
+        context = context,
+        uri = uri,
+        localMediaId = item.localMediaId,
+        kind = item.kind,
+        sizePx = sizePx,
+    )
 }
 
 /**

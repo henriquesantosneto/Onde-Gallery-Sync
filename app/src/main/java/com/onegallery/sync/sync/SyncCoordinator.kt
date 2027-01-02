@@ -342,6 +342,12 @@ class SyncCoordinator(
                 }
             }
         }
+        backgroundScope?.launch {
+            while (true) {
+                refreshGalleryUsePausedFromHold()
+                kotlinx.coroutines.delay(120)
+            }
+        }
     }
 
     private val syncCancelRequested = AtomicBoolean(false)
@@ -563,6 +569,10 @@ class SyncCoordinator(
     ) {
         if (syncCancelRequested.get()) return
         if (syncEpoch.get() != uiEpoch.get()) return
+        if (galleryUseHoldFreezesProgress()) {
+            setGalleryUsePaused(true)
+            return
+        }
         val thumbCounts = if (
             phase == SyncProgressPhase.PREFETCH_THUMBNAILS &&
             (done == null || total == null) &&
@@ -1363,12 +1373,12 @@ class SyncCoordinator(
 
     /**
      * Antes do próximo arquivo de envio, download, nuvem, índice em massa, GPS
-     * ou prefetch automático. O arquivo já em curso termina.
-     * **Sincronizar agora** segue, mesmo com a galeria em uso.
+     * ou prefetch. O arquivo já em curso termina, sem publicar percentual.
+     * **Sincronizar agora** também espera enquanto a galeria ou o álbum está em uso.
+     * A tela do sincronismo não entra nessa espera.
      * A grade, a janela visível e as capas sob demanda não chamam isto.
      */
     internal suspend fun awaitGalleryUseBeforeNextSyncFile() {
-        if (userInitiatedSyncActive.get()) return
         if (galleryUsePauseRestart.get()) throw GalleryUseSyncPause.Restart()
         if (!com.onegallery.sync.ui.gallery.GalleryGridScrollGate.galleryUseHoldsSync()) return
         if (automaticCloudPhase.get() && syncMetadataDao.countAll() > 0) {
@@ -1403,6 +1413,21 @@ class SyncCoordinator(
         if (_state.value.galleryUsePaused == paused) return
         _state.update { it.copy(galleryUsePaused = paused) }
         noteSyncNotificationStatusChanged(force = true)
+    }
+
+    /** Galeria ou álbum em uso: o percentual não anda, mesmo no arquivo já aberto. */
+    private fun galleryUseHoldFreezesProgress(): Boolean {
+        if (!com.onegallery.sync.ui.gallery.GalleryGridScrollGate.galleryUseHoldsSync()) return false
+        val state = _state.value
+        return state.isRunning ||
+            state.prefetchingThumbnails ||
+            state.thumbnailWorkActive ||
+            state.indexingCaptureDate ||
+            state.syncStartPending
+    }
+
+    private fun refreshGalleryUsePausedFromHold() {
+        setGalleryUsePaused(galleryUseHoldFreezesProgress())
     }
 
     private fun ensureSyncMayContinue() {
