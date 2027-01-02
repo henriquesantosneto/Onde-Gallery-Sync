@@ -52,7 +52,7 @@ object ThumbnailPace {
     @Volatile
     var lastInteractionElapsed: Long = 0L
 
-    /** Tela da fila aberta: a pausa por uso da galeria não segura o sync. */
+    /** Tela da fila aberta: a pausa por uso da galeria não segura o sync, e o paralelo fica em 16. */
     @Volatile
     var syncQueueScreenVisible: Boolean = false
 
@@ -74,6 +74,7 @@ object ThumbnailPace {
     fun highPace(): Boolean = minimizedLightBoost()
 
     fun stageCap(base: Int): Int {
+        if (syncQueueScreenVisible) return SYNC_SCREEN
         val wanted = if (highPace()) SYNC_SCREEN else base.coerceAtLeast(1)
         return wanted.coerceAtMost(loadCeiling).coerceAtLeast(1)
     }
@@ -92,6 +93,7 @@ object ThumbnailPace {
         lastInteractionElapsed > 0L && now - lastInteractionElapsed < IDLE_AFTER_MS
 
     fun currentSlots(): Int {
+        if (syncQueueScreenVisible) return SYNC_SCREEN
         val wanted = if (highPace()) SYNC_SCREEN else RESTING
         return wanted.coerceAtMost(loadCeiling).coerceAtLeast(1)
     }

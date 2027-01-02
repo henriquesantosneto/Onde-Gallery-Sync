@@ -26,7 +26,9 @@ class ThumbnailPrefetchRunnerAdaptiveTest {
             GalleryGridScrollGate.inlineVideoPreviewEnabled = false
             assertEquals(8, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
             ThumbnailPace.syncQueueScreenVisible = true
-            assertEquals(8, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
+            ThumbnailPace.loadCeiling = 1
+            assertEquals(16, ThumbnailPrefetchRunner.adaptiveParallelSlots(8))
+            ThumbnailPace.loadCeiling = ThumbnailPace.SYNC_SCREEN
             ThumbnailPace.syncQueueScreenVisible = false
             ThumbnailPace.appInForeground = false
             ThumbnailPace.phoneLightlyUsed = true
@@ -90,8 +92,8 @@ class ThumbnailPrefetchRunnerAdaptiveTest {
         ThumbnailPace.appInForeground = true
         ThumbnailPace.screenInteractive = true
         try {
-            assertEquals(4, ThumbnailPace.currentSlots())
-            assertEquals(4, ThumbnailPace.stageCap(5))
+            assertEquals(16, ThumbnailPace.currentSlots())
+            assertEquals(16, ThumbnailPace.stageCap(5))
         } finally {
             ThumbnailPace.loadCeiling = ThumbnailPace.SYNC_SCREEN
             ThumbnailPace.syncQueueScreenVisible = false

@@ -135,8 +135,8 @@ Uploads em lote: **`PARALLEL_UPLOADS = 5`**, com barras de progresso na tela Syn
 | Recurso | Regra |
 |---------|--------|
 | `longTaskMutex` | Um sync completo ou enrichment longo por vez |
-| `PARALLEL_UPLOADS` | Teto de 5 envios. Com o app minimizado e o celular folgado, sobe para 16. A tela da fila não sobe. Calor e a thread principal parada podem baixar |
-| `ThumbnailPace` | Ritmo do sync em massa: 16 com o app minimizado e o celular folgado, 8 nos demais casos. A tela da fila não sobe. Uso da galeria, rolagem e foto aberta não baixam. O 16 segura a memória do EXIF e da miniatura e evita subir o HTTP 429. Aquecimento, ou a thread principal parada, descem o teto um degrau por vez. O processador alto deste app no cache ou no sync não baixa o teto. Sem calor e com a tela respondendo, o teto sobe de novo |
+| `PARALLEL_UPLOADS` | Teto de 5 envios. Com o app minimizado e o celular folgado, sobe para 16. Com a tela de sincronismo aberta, fica em 16. Fora dela, calor e a thread principal parada podem baixar |
+| `ThumbnailPace` | Ritmo do sync em massa: 16 com o app minimizado e o celular folgado, 8 nos demais casos. Com a tela de sincronismo aberta, fica em 16 e não desce. Fora dela, uso da galeria, rolagem e foto aberta não baixam. O 16 segura a memória do EXIF e da miniatura e evita subir o HTTP 429. Aquecimento, ou a thread principal parada, descem o teto um degrau por vez. O processador alto deste app no cache ou no sync não baixa o teto. Sem calor e com a tela respondendo, o teto sobe de novo |
 | `galleryMetadata` | Flow Room com debounce 450 ms. Relê quando muda a quantidade, o estado da nuvem, a data ou o GPS |
 
 ## Flag de capacidade

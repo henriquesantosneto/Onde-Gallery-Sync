@@ -30,7 +30,7 @@ No sync bidirecional, cada arquivo do aparelho é fechado de uma vez, no passo *
 | Parâmetro | Valor |
 |-----------|--------|
 | Itens por leva | 512 |
-| Paralelismo | automático: **16** com o app minimizado se o celular estiver folgado; **8** nos demais casos. A tela da fila não sobe. Uso da galeria, rolagem e foto aberta não baixam. Calor e a thread principal parada descem o teto. O 16 é o teto desse reforço de recurso |
+| Paralelismo | automático: **16** com o app minimizado se o celular estiver folgado; **8** nos demais casos. Com a tela de sincronismo aberta, fica em **16** e não desce. Fora dela, uso da galeria, rolagem e foto aberta não baixam. Calor e a thread principal parada descem o teto. O 16 é o teto desse reforço de recurso |
 | Máx. fotos locais na leva depois do sync | 1.200 |
 | Máx. itens só na nuvem nessa leva | 400 |
 | Continuação em segundo plano | levas de 800, algumas passagens |
@@ -49,7 +49,7 @@ O app continua até não faltar miniatura. A notificação e o status mostram o 
 
 - Progresso não lê/escreve `StateFlow` na IO thread para lista ativa — **backing list** + publish coalescido.
 - Refresh de galeria durante o prefetch em massa a cada **20 s** (`GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS`), não a cada miniatura. Fora disso, o agrupamento é **2 s**.
-- O paralelo do sync não baixa com a galeria aberta, a rolagem ou a foto aberta. Calor e a thread principal parada descem o teto.
+- O paralelo do sync não baixa com a galeria aberta, a rolagem ou a foto aberta. Com a tela de sincronismo aberta, fica em 16. Fora dela, calor e a thread principal parada descem o teto.
 - Timeouts HTTP no Graph e no Dropbox.
 
 ## Originais completos

@@ -31,7 +31,7 @@ Caminhos relativos à raiz do repo: `app/src/main/java/com/onegallery/sync/`.
 | Watcher MediaStore | `sync/MediaLibraryChangeWatcher.kt` |
 | Saneamento índice | `sync/SyncIndexMaintenance.kt` |
 | App em foreground | `sync/AppForegroundState.kt` |
-| Ritmo do sync em massa | `sync/ThumbnailPace.kt` |
+| Ritmo do sync em massa | `sync/ThumbnailPace.kt`. Com a tela de sincronismo aberta, o paralelo fica em 16 e não desce |
 | Pausa do sync com a galeria em uso | `sync/GalleryUseSyncPause.kt`, `GalleryGridScrollGate.galleryUseHoldsSync` — o contador dura 2 minutos sem toque e qualquer toque na galeria ou no álbum regenera. Enquanto corre, pausam sync automático, **Sincronizar agora**, índice em massa, GPS, miniaturas em massa e a montagem de álbuns que a tela aberta não está esperando. A janela visível segue. O aviso mostra **Pausado** e o arquivo já aberto não publica percentual. Na tela do sincronismo a pausa não entra. O primeiro sincronismo não pausa pelo uso |
 | Exclusão pending enum | `sync/PendingDeleteTarget.kt` |
 | Exclusão na nuvem espelhada no aparelho | `sync/CloudDeletionPolicy.kt` |
