@@ -24,7 +24,6 @@ object SyncForegroundNotifications {
     const val CHANNEL_ID = "onegallery_sync_v2"
     /** Canal silencioso: o serviço sobe na hora, sem ícone na barra. */
     const val QUIET_CHANNEL_ID = "onegallery_sync_quiet_v2"
-    private const val LEGACY_QUIET_CHANNEL_ID = "onegallery_sync_quiet"
     const val NOTIFICATION_ID = 4101
     /** A notificação visível só entra se o trabalho ainda estiver rodando depois disso. */
     const val VISIBLE_DELAY_MS = 5_000L
@@ -56,11 +55,8 @@ object SyncForegroundNotifications {
             setShowBadge(true)
         }
         manager.createNotificationChannel(channel)
-        manager.deleteNotificationChannel(LEGACY_QUIET_CHANNEL_ID)
-        val existingQuiet = manager.getNotificationChannel(QUIET_CHANNEL_ID)
-        if (existingQuiet != null && existingQuiet.importance > NotificationManager.IMPORTANCE_MIN) {
-            manager.deleteNotificationChannel(QUIET_CHANNEL_ID)
-        }
+        // Não apagar canal: com o serviço em primeiro plano o Android recusa e o app cai.
+        // createNotificationChannel não baixa a importância de um canal que já existe.
         val quiet = NotificationChannel(
             QUIET_CHANNEL_ID,
             context.getString(R.string.sync_notification_channel),
