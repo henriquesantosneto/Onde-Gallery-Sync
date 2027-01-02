@@ -92,7 +92,7 @@ A grade (`GalleryBlitGridView`) desenha numa view só. Com o dedo na tela ou no 
 
 - copia na hora a miniatura que já está na memória;
 - não decodifica e não consulta disco (`isFile` / `length`) na thread principal; a célula sem bitmap na memória fica no quadrado reservado;
-- o prefetch que ainda gera arquivo espera a lista parar; com a grade parada o ritmo segue o celular, e na rolagem volta a 1;
+- o prefetch automático que ainda gera arquivo espera enquanto a galeria carrega ou a pessoa interage; com a galeria livre o ritmo segue o celular, e na rolagem volta a 1;
 - desliga o filtro bilinear e liga de novo quando a lista para;
 - a barra de data atualiza no máximo a cada 48 ms.
 

@@ -1357,11 +1357,12 @@ class SyncCoordinator(
     }
 
     /**
-     * Antes do próximo arquivo de envio, download, nuvem ou prefetch.
-     * O arquivo já em curso termina. Sync manual também espera.
+     * Antes do próximo arquivo de envio, download, nuvem ou prefetch automático.
+     * O arquivo já em curso termina. **Sincronizar agora** segue, mesmo com a galeria em uso.
      * A grade, a janela visível e as capas sob demanda não chamam isto.
      */
     internal suspend fun awaitGalleryUseBeforeNextSyncFile() {
+        if (userInitiatedSyncActive.get()) return
         if (galleryUsePauseRestart.get()) throw GalleryUseSyncPause.Restart()
         if (!com.onegallery.sync.ui.gallery.GalleryGridScrollGate.galleryUseHoldsSync()) return
         if (automaticCloudPhase.get() && syncMetadataDao.countAll() > 0) {
