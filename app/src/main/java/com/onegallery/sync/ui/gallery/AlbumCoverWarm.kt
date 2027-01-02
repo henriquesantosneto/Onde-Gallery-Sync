@@ -22,6 +22,10 @@ internal data class AlbumCoverDiskRead(
     val stamp: AlbumCoverDiskStamp,
 )
 
+/** Revisão 0 é a abertura: o JPEG salvo ainda vale até a capa mudar nesta sessão. */
+internal fun albumCoverDiskRevisionMatches(savedRevision: Long, requestedRevision: Long): Boolean =
+    requestedRevision == 0L || savedRevision == requestedRevision
+
 internal fun albumCoverDiskName(bucketId: String): String {
     val digest = MessageDigest.getInstance("SHA-1").digest(bucketId.toByteArray(Charsets.UTF_8))
     return digest.joinToString(separator = "") { byte -> "%02x".format(byte) }
@@ -50,7 +54,7 @@ internal class AlbumCoverDiskStore(private val root: File) {
         val stampFile = stampFile(bucketId)
         if (!image.isFile || image.length() < 128L || !stampFile.isFile) return null
         val stamp = decodeAlbumCoverStamp(stampFile.readText()) ?: return null
-        if (stamp.revision != revision) return null
+        if (!albumCoverDiskRevisionMatches(stamp.revision, revision)) return null
         return AlbumCoverDiskRead(image, stamp)
     }
 
@@ -185,17 +189,14 @@ internal class AlbumCoverWarmer(
             }
             val saved = disk.read(album.bucketId, revision)
             if (saved != null) {
-                val decoded = GalleryThumbnailModels.decodeAlbumCoverBitmap(context, saved.file, 480)
-                if (decoded != null && !decoded.isRecycled) {
-                    AlbumCoverBitmapCache.put(
-                        album.bucketId,
-                        decoded,
-                        saved.stamp.isVideo,
-                        saved.stamp.cacheKey.ifBlank { album.bucketId },
-                        revision,
-                    )
-                    continue
-                }
+                AlbumCoverBitmapCache.put(
+                    album.bucketId,
+                    saved.file,
+                    saved.stamp.isVideo,
+                    saved.stamp.cacheKey.ifBlank { album.bucketId },
+                    revision,
+                )
+                continue
             }
             val live = liveCover(album)
             val prepared = decodePreparedAlbumCover(context, album, mediaCache, live)

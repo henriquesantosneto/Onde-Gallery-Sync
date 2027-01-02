@@ -101,21 +101,27 @@ fun AlbumGridCoverImage(
             }
             return@LaunchedEffect
         }
+        val saved = withContext(Dispatchers.IO) {
+            coverDisk.read(album.bucketId, coverRevision)
+        }
+        if (saved != null) {
+            val cacheKey = saved.stamp.cacheKey.ifBlank { album.bucketId }
+            AlbumCoverBitmapCache.put(
+                album.bucketId,
+                saved.file,
+                saved.stamp.isVideo,
+                cacheKey,
+                coverRevision,
+            )
+            displayModel = saved.file
+            coverIsVideo = saved.stamp.isVideo
+            coverCacheKey = cacheKey
+            return@LaunchedEffect
+        }
         GalleryGridScrollGate.awaitIdleIfZeroDecodeEnabled(true, maxWaitMs = 2_500L)
         val outcome = albumCoverResolveSlots.withPermit {
             GalleryGridScrollGate.awaitIdleIfZeroDecodeEnabled(true, maxWaitMs = 2_500L)
             withContext(Dispatchers.IO) {
-                val saved = coverDisk.read(album.bucketId, coverRevision)
-                if (saved != null) {
-                    val decoded = GalleryThumbnailModels.decodeAlbumCoverBitmap(context, saved.file, 480)
-                    if (decoded != null && !decoded.isRecycled) {
-                        return@withContext PreparedAlbumCover(
-                            model = decoded,
-                            isVideo = saved.stamp.isVideo,
-                            cacheKey = saved.stamp.cacheKey.ifBlank { album.bucketId },
-                        )
-                    }
-                }
                 val live = resolveLiveCover(album)
                 val prepared = decodePreparedAlbumCover(context, album, mediaCacheRepository, live)
                 val bitmap = prepared.model as? Bitmap

@@ -16,7 +16,8 @@ import kotlinx.coroutines.withContext
 object GallerySessionAlbumListsSpill {
     private const val FILE_NAME = "gallery_album_lists_v1.gz"
     private const val FORMAT_MAGIC = 0x4F47414C // OGAL
-    private const val FORMAT_VERSION = 3
+    private const val FORMAT_VERSION = 4
+    private const val FORMAT_VERSION_PATH_CHECKSUM = 3
     private const val MAX_ALBUMS = 4_000
     private const val MAX_CACHE_BYTES = 8L * 1024L * 1024L
 
@@ -66,6 +67,7 @@ object GallerySessionAlbumListsSpill {
                 out.writeInt(entry.fingerprint.rowCount)
                 out.writeLong(entry.fingerprint.maxModifiedSeconds)
                 out.writeLong(entry.fingerprint.pathChecksum)
+                out.writeLong(entry.fingerprint.locationChecksum)
                 writeAlbumList(out, albums)
                 writeAlbumList(out, places)
             }
@@ -82,19 +84,22 @@ object GallerySessionAlbumListsSpill {
             DataInputStream(gzip).use { input ->
                 if (input.readInt() != FORMAT_MAGIC) return null
                 val formatVersion = input.readInt()
-                if (formatVersion != FORMAT_VERSION) return null
+                if (formatVersion != FORMAT_VERSION && formatVersion != FORMAT_VERSION_PATH_CHECKSUM) {
+                    return null
+                }
                 val localRevision = input.readLong()
                 val coverRevisionStamp = input.readLong()
                 val sort = AlbumListSort.entries.getOrNull(input.readInt()) ?: AlbumListSort.NAME_A_Z
                 val rowCount = input.readInt()
                 val maxMod = input.readLong()
-                val fingerprint = if (formatVersion >= 2) {
-                    GalleryCatalogFingerprint(rowCount, input.readLong(), maxMod)
-                } else {
-                    val head = readNullableUtf(input)
-                    val tail = readNullableUtf(input)
-                    GalleryCatalogFingerprint.legacyFromSpill(rowCount, head, tail, maxMod)
-                }
+                val pathChecksum = input.readLong()
+                val locationChecksum = if (formatVersion >= FORMAT_VERSION) input.readLong() else 0L
+                val fingerprint = GalleryCatalogFingerprint(
+                    rowCount = rowCount,
+                    pathChecksum = pathChecksum,
+                    maxModifiedSeconds = maxMod,
+                    locationChecksum = locationChecksum,
+                )
                 val albums = readAlbumList(input)
                 val placeAlbums = readAlbumList(input)
                 GalleryProcessAlbumListsCache.Entry(
@@ -173,11 +178,11 @@ object GallerySessionAlbumListsSpill {
             itemCount = input.readInt(),
             photoCount = input.readInt(),
             videoCount = input.readInt(),
-            coverModel = readCoverModel(input),
             sortTimestamp = input.readLong(),
             isUserManaged = input.readBoolean(),
             userAlbumId = readNullableUtf(input),
             createdAtEpoch = readNullableLong(input),
+            coverModel = readCoverModel(input),
         )
 
     private fun writeNullableUtf(out: DataOutputStream, value: String?) {

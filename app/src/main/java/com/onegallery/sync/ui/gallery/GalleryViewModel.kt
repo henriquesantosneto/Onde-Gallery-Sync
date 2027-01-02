@@ -31,7 +31,6 @@ import com.onegallery.sync.sync.GalleryThumbnailCache
 import com.onegallery.sync.sync.SyncCoordinator
 import com.onegallery.sync.sync.SyncPaths
 import com.onegallery.sync.ui.AppUserMessages
-import com.onegallery.sync.util.GalleryPerfLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -55,13 +54,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.update
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicReference
-import kotlinx.coroutines.supervisorScope
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
 import java.util.concurrent.ConcurrentHashMap
 
 /** Foco inicial ao abrir o mapa de locais a partir dos detalhes de uma foto. */
@@ -1663,11 +1657,6 @@ class GalleryViewModel(
             if (album == null) GalleryBrowseFilter.All else GalleryBrowseFilter.AlbumFolder(album),
         )
         clearSelection()
-        if (album != null) {
-            viewModelScope.launch(Dispatchers.IO) {
-                prefetchBrowseThumbnailsForFolder(album)
-            }
-        }
     }
 
     fun setPlaceFilter(displayName: String?, matchKey: String? = null) {
@@ -1680,11 +1669,6 @@ class GalleryViewModel(
             },
         )
         clearSelection()
-        if (placeKey != null) {
-            viewModelScope.launch(Dispatchers.IO) {
-                prefetchBrowseThumbnailsForPlace(placeKey, displayName)
-            }
-        }
     }
 
     /** Abre filtro a partir do rótulo salvo na foto (mapa / detalhes). */
@@ -1822,122 +1806,11 @@ class GalleryViewModel(
         return changed
     }
 
-    private suspend fun prefetchBrowseThumbnailsForFolder(albumName: String) {
-        val items = latestLibraryItems.filter { it.albumName == albumName }
-        prefetchBrowseThumbnails(items, coverBucketId = "album:$albumName")
-    }
-
-    private suspend fun prefetchBrowseThumbnailsForPlace(encodedMatchKey: String, albumTitle: String? = null) {
-        val items = collapseItemsForPlaceAlbums(latestLibraryItems).filter { item ->
-            if (encodedMatchKey.isNotBlank()) {
-                item.matchesPlaceAlbumBucket(encodedMatchKey)
-            } else {
-                albumTitle != null && item.locationLabel == albumTitle
-            }
-        }
-        prefetchBrowseThumbnails(items, coverBucketId = "place:$encodedMatchKey")
-    }
-
-    private suspend fun prefetchBrowseThumbnails(
-        items: List<GalleryDisplayItem>,
-        coverBucketId: String,
-    ) {
-        if (items.isEmpty()) return
-        val ordered = items.sortedBy(sortOrder.value)
-        val paths = linkedSetOf<String>()
-        ordered.firstOrNull { itemNeedsGeneratedThumbnail(it) }?.canonicalPath?.let { paths.add(it) }
-        resolveAlbumCoverItem(items, mediaCacheRepository)
-            ?.takeIf { itemNeedsGeneratedThumbnail(it) }
-            ?.canonicalPath
-            ?.let { paths.add(it) }
-        ordered
-            .asSequence()
-            .filter { itemNeedsGeneratedThumbnail(it) }
-            .take(48)
-            .forEach { paths.add(it.canonicalPath) }
-        prefetchThumbnailPathsParallel(paths.toList())
-        if (paths.isNotEmpty()) {
-            syncCoordinator.bumpAlbumCoverRevisionsForBucketIds(setOf(coverBucketId))
-        }
-    }
-
     /** Miniaturas não são baixadas na rolagem — só o sincronismo grava JPEG. */
     fun prefetchGridThumbnails(canonicalPaths: List<String>) = Unit
 
-    private suspend fun prefetchThumbnailPathsParallel(
-        paths: List<String>,
-        lightweightPrefetch: Boolean = false,
-        videoAggressive: Boolean = false,
-    ) {
-        if (paths.isEmpty()) return
-        var cachedCount = 0
-        supervisorScope {
-            val semaphore = Semaphore(GRID_THUMB_PREFETCH_PARALLEL)
-            paths.map { path ->
-                async {
-                    semaphore.withPermit {
-                        val row = latestCatalogItems.find { it.canonicalPath == path }
-                        val cloudOnly = row != null &&
-                            row.isCloudBackedGalleryItem() &&
-                            row.localUri == null
-                        galleryThumbnailCache.ensureThumbnailCached(
-                            path,
-                            preferCloudFirst = cloudOnly,
-                            lightweightPrefetch = lightweightPrefetch,
-                            cloudVideoAggressive = videoAggressive ||
-                                row?.kind == MediaKind.VIDEO,
-                        ).getOrNull()
-                        if (gridThumbnailCached(path)) {
-                            cachedCount++
-                            GalleryThumbRevisionBus.onThumbnailCommitted(path)
-                        }
-                    }
-                }
-            }.awaitAll()
-        }
-        GalleryPerfLogger.log(
-            "grid-thumb-prefetch count=${paths.size} cached=$cachedCount",
-        )
-    }
-
     private companion object {
-        const val GRID_THUMB_PREFETCH_PARALLEL = 3
-        const val GRID_THUMB_PREFETCH_BATCH = 24
         const val DEFER_ALBUM_LISTS_MIN_ITEMS = 800
-    }
-
-    private fun gridThumbnailCached(canonicalPath: String): Boolean {
-        val item = latestCatalogItems.find { it.canonicalPath == canonicalPath }
-        if (item == null) {
-            return mediaCacheRepository.displayableThumbnailIfCached(canonicalPath) != null
-        }
-        if (item.kind == MediaKind.VIDEO) {
-            return item.resolvedGalleryGridThumbFile(mediaCacheRepository) != null
-        }
-        if (item.localUri != null) return true
-        return mediaCacheRepository.displayableThumbnailIfCached(
-            item.canonicalPath,
-            item.oneDriveItemId,
-        ) != null
-    }
-
-    private fun itemNeedsGeneratedThumbnail(item: GalleryDisplayItem): Boolean {
-        if (!GalleryMapper.supportsGeneratedThumbnail(item.displayName)) return false
-        val isVideo = item.kind == com.onegallery.sync.data.local.MediaKind.VIDEO
-        if (
-            mediaCacheRepository.galleryThumbnailResolved(
-                item.canonicalPath,
-                item.oneDriveItemId,
-                requireVideoAcceptable = isVideo,
-            ) != null
-        ) {
-            return false
-        }
-        if (!isVideo && item.localUri != null) return false
-        if (item.oneDriveItemId != null) return true
-        if (item.localMediaId != null) return true
-        if (item.localUri != null) return true
-        return false
     }
 
     private fun itemsForAlbumCover(album: MediaAlbum): List<GalleryDisplayItem> {

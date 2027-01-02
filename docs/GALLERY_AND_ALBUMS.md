@@ -57,7 +57,7 @@ Ao trazer um arquivo da nuvem, `SyncPaths.galleryFolderFromCanonicalForImport` g
 - `buildAlbums()` → `MediaAlbum` com contagem foto/vídeo, `sortTimestamp`, capa.
 - Capa: `AlbumCoverLocalIndex` + `resolveAlbumCoverItem` (prioriza item com miniatura local recente).
 - Tile na `AlbumsScreen` usa `coverRevision` e `liveAlbumCoverFor()` para capa ao vivo ao rolar.
-- A aba Álbuns mostra nome e quantidade da lista. A `LazyVerticalGrid` monta as células; a capa só decodifica quando a célula entra na janela visível, com folga curta de `AlbumCoverLoadWindow.preloadBelow` (6) álbuns abaixo. O estado da capa (`displayModel`, `coverIsVideo`, `coverCacheKey`) só é lido e gravado na composição, no dispatcher principal. A gravação da capa em disco leva cópias desses valores e não lê `mutableStateOf` em `Dispatchers.IO`. A abertura não pré-decodifica a capa de todos os álbuns. `AlbumCoverBitmapCache` guarda só as capas vistas há pouco (`MAX_ENTRIES` 32).
+- A aba Álbuns mostra nome e quantidade da lista. O spill das listas grava `pathChecksum` e `locationChecksum`. Se essa assinatura casa com o catálogo, a reabertura mostra a lista salva de pastas e de locais, sem remontar. A `LazyVerticalGrid` monta as células. Se o JPEG da última capa ainda vale, a célula mostra esse arquivo e não decodifica a miniatura de novo. A revisão 0 da abertura aceita o JPEG salvo. Capa nova só é escolhida quando esse JPEG não vale. A capa só entra quando a célula chega na janela visível, com folga curta de `AlbumCoverLoadWindow.preloadBelow` (6) álbuns abaixo. O estado da capa (`displayModel`, `coverIsVideo`, `coverCacheKey`) só é lido e gravado na composição, no dispatcher principal. A gravação da capa em disco leva cópias desses valores e não lê `mutableStateOf` em `Dispatchers.IO`. A abertura não pré-decodifica a capa de todos os álbuns. `AlbumCoverBitmapCache` guarda só as capas vistas há pouco (`MAX_ENTRIES` 32).
 
 ## Álbuns de lugar
 
@@ -127,4 +127,4 @@ A miniatura residente é RGB_565 e, quando o aparelho aceita, vira bitmap de har
 
 ## Navegação aninhada
 
-Ver [UI_NAVIGATION.md](UI_NAVIGATION.md): filtro `GalleryBrowseFilter.AlbumFolder` / `Place` reutiliza `GalleryScreen` dentro da aba Álbuns. O toque no álbum abre só os itens daquele álbum. Com biblioteca grande, a grade não mostra a lista inteira de Fotos enquanto a ordenação ainda sai da tela.
+Ver [UI_NAVIGATION.md](UI_NAVIGATION.md): filtro `GalleryBrowseFilter.AlbumFolder` / `Place` reutiliza `GalleryScreen` dentro da aba Álbuns. O toque no álbum ou no local abre só os itens daquele filtro, na mesma grade de Fotos: janela de 160 e página seguinte na rolagem. Abrir o álbum ou o local não pede miniatura. A grade pinta o que já está no aparelho ou no cache, e o sync grava o JPEG que faltar. Com biblioteca grande, a grade não mostra a lista inteira de Fotos enquanto a ordenação ainda sai da tela.
