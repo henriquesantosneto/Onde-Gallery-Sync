@@ -29,6 +29,9 @@ internal fun galleryGridScopeKey(
     return "browse"
 }
 
+/** Álbum e local abrem no começo. Só a grade de Fotos restaura a rolagem. */
+internal fun galleryGridRestoresScroll(scopeKey: String): Boolean = scopeKey == "photos"
+
 /**
  * A lista guardada só volta se a ordenação é a mesma e nenhuma foto dela saiu da grade.
  * Foto nova pode faltar no primeiro quadro; a montagem seguinte completa.

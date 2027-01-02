@@ -24,6 +24,14 @@ class GalleryGridReturnStateTest {
     }
 
     @Test
+    fun albumAndPlaceOpenAtStart() {
+        assertTrue(galleryGridRestoresScroll("photos"))
+        assertTrue(!galleryGridRestoresScroll("album:Camera"))
+        assertTrue(!galleryGridRestoresScroll("place:rio"))
+        assertTrue(!galleryGridRestoresScroll("browse"))
+    }
+
+    @Test
     fun savedEntriesReturnWhenSortMatchesAndPhotosRemain() {
         val hold = hold(photo("a"), photo("b"))
         val reused = galleryGridEntriesReusable(

@@ -440,8 +440,15 @@ fun GalleryScreen(
                         ),
                     )
                 }
-                // Reabrir o app começa no topo. A rolagem só volta na troca de aba.
-                val restoreScroll = remember(gridScopeKey) { viewModel.savedGridScroll(gridScopeKey) }
+                // Reabrir o app começa no topo. A rolagem só volta na troca de aba de Fotos.
+                // Álbum e local abrem sempre no começo.
+                val restoreScroll = remember(gridScopeKey) {
+                    if (galleryGridRestoresScroll(gridScopeKey)) {
+                        viewModel.savedGridScroll(gridScopeKey)
+                    } else {
+                        null
+                    }
+                }
                 val restoreThumbs = remember(gridScopeKey) {
                     val tabThumbs = viewModel.takeVisibleGridThumbs(gridScopeKey)
                     if (tabThumbs.isNotEmpty() || gridScopeKey != "photos") {

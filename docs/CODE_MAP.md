@@ -106,7 +106,7 @@ Ver [MULTICLOUD.md](MULTICLOUD.md) e [DROPBOX_INTEGRATION.md](DROPBOX_INTEGRATIO
 | Modelo item | `ui/gallery/GalleryDisplayItem.kt` |
 | Visibilidade cloud | `ui/gallery/GalleryBrowseVisibility.kt` |
 | Dedupe | `ui/gallery/GalleryDisplayDedupe.kt` |
-| Grade | `ui/gallery/GalleryScreen.kt`, `ui/gallery/GalleryBlitGrid.kt`, `ui/gallery/GalleryGridReturnState.kt` |
+| Grade | `ui/gallery/GalleryScreen.kt`, `ui/gallery/GalleryBlitGrid.kt`, `ui/gallery/GalleryGridReturnState.kt`. Álbum e local abrem no começo; só Fotos restaura a rolagem |
 | Célula thumb | `ui/gallery/GalleryThumbnailImage.kt` |
 | Detalhe | `ui/gallery/MediaDetailScreen.kt` |
 | Capas álbum | `ui/gallery/AlbumCoverModel.kt`, `AlbumCoverLocalIndex.kt`, `AlbumCoverThumbnailPlanner.kt`, `AlbumCoverBucketKeys.kt` |
