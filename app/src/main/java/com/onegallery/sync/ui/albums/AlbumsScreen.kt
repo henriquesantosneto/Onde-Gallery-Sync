@@ -52,7 +52,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,7 +65,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavBackStackEntry
 import coil.compose.AsyncImage
 import com.onegallery.sync.data.local.MediaAlbum
-import com.onegallery.sync.ui.gallery.AlbumCoverLoadWindow
 import com.onegallery.sync.ui.gallery.AlbumGridCoverImage
 import com.onegallery.sync.ui.gallery.ProvideGalleryGridScrollState
 import com.onegallery.sync.ui.gallery.LiveAlbumCover
@@ -86,7 +84,6 @@ import com.onegallery.sync.ui.gallery.albumMediaCountBadgeInnerPadding
 import com.onegallery.sync.ui.gallery.gridAdaptiveMinSize
 import com.onegallery.sync.ui.gallery.gridOverlayPadding
 import com.onegallery.sync.ui.gallery.rememberGalleryGridZoom
-import kotlinx.coroutines.flow.distinctUntilChanged
 
 private enum class AlbumsBrowseTab {
     ALBUMS,
@@ -308,28 +305,6 @@ fun AlbumsScreen(
                         lastAlbumsScrollToTopHandled = albumsScrollToTop
                         albumGridState.scrollToItem(0)
                     }
-                }
-                LaunchedEffect(albumGridState, gridEntries, state.albumCoverRevisions) {
-                    snapshotFlow {
-                        val visible = albumGridState.layoutInfo.visibleItemsInfo
-                        Triple(
-                            visible.firstOrNull()?.index ?: -1,
-                            visible.lastOrNull()?.index ?: -1,
-                            albumGridState.isScrollInProgress,
-                        )
-                    }
-                        .distinctUntilChanged()
-                        .collect { (first, last, scrolling) ->
-                            if (scrolling || first < 0 || last < 0) return@collect
-                            val range = AlbumCoverLoadWindow.indices(first, last, gridEntries.size)
-                            val windowAlbums = range.mapNotNull { index ->
-                                (gridEntries.getOrNull(index) as? AlbumsGridEntry.Album)?.album
-                            }
-                            viewModel.warmAlbumCoversInWindow(
-                                windowAlbums,
-                                state.albumCoverRevisions,
-                            )
-                        }
                 }
                 val railAlbums = when (selectedTab) {
                     AlbumsBrowseTab.ALBUMS -> sortMediaAlbums(state.albums, activeAlbumSort)

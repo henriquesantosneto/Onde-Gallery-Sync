@@ -55,7 +55,6 @@ import kotlinx.coroutines.flow.update
 import kotlin.coroutines.coroutineContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.ConcurrentHashMap
 
 /** Foco inicial ao abrir o mapa de locais a partir dos detalhes de uma foto. */
@@ -156,9 +155,6 @@ class GalleryViewModel(
     private val folderAlbumCoverSignature = mutableMapOf<String, Long>()
     private val placeAlbumCoverSignature = mutableMapOf<String, Long>()
     private val albumCoverChoiceFile = File(appContext.filesDir, "album-cover-choices-v1.txt")
-    private val albumCoverWarmer = AlbumCoverWarmer(appContext, mediaCacheRepository)
-    private val albumWarmPending = AtomicReference<AlbumWarmRequest?>(null)
-    private var albumWarmJob: Job? = null
     @Volatile
     private var initialLibrarySnapshotApplied = false
     private var galleryUsableReported = false
@@ -1086,26 +1082,6 @@ class GalleryViewModel(
             )
             awaitIdleGridForAlbumLists()
             publish(skeletonAlbums, skeletonPlaces)
-            awaitIdleGridForAlbumLists()
-            publish(
-                buildAlbums(
-                    albumItems,
-                    userAlbums,
-                    albumSort,
-                    albumCoverLocalIndex,
-                    mediaCacheRepository,
-                    resolveCoverModels = true,
-                ),
-                sortPlaceAlbums(
-                    buildPlaceAlbums(
-                        placeItems,
-                        albumCoverLocalIndex,
-                        mediaCacheRepository,
-                        resolveCoverModels = true,
-                    ),
-                    albumSort,
-                ),
-            )
             albumCoverResolveCompleted = true
         }
         val localAlbumJob = albumListsBuildJob
@@ -1114,9 +1090,15 @@ class GalleryViewModel(
         }
     }
 
-    /** A grade de fotos não espera. A lista de álbuns espera a rolagem parar. */
+    /**
+     * A grade de fotos não espera. A lista de álbuns espera a rolagem parar
+     * e, durante os 2 minutos de uso, espera se a tela aberta não está pedindo essa lista.
+     */
     private suspend fun awaitIdleGridForAlbumLists() {
-        while (GalleryGridScrollGate.isUserScrollingGrid) {
+        while (
+            GalleryGridScrollGate.isUserScrollingGrid ||
+            GalleryGridScrollGate.albumListAssemblyShouldWait()
+        ) {
             delay(48)
         }
     }
@@ -1294,28 +1276,6 @@ class GalleryViewModel(
             )
             awaitIdleGridForAlbumLists()
             publishLists(skeletonAlbums, skeletonPlaces, coverRevisionStamp)
-            awaitIdleGridForAlbumLists()
-            val withCovers = GalleryAlbumIndexBuilder.buildFolderAlbums(
-                metadata = metadata,
-                userAlbums = userAlbums,
-                sort = albumSort,
-                albumCoverLocalIndex = albumCoverLocalIndex,
-                mediaCacheRepository = mediaCacheRepository,
-                localMediaRepository = localMediaRepository,
-                onlyItemsWithThumbnail = onlyThumb,
-                resolveCoverModels = true,
-            )
-            val placesWithCovers = GalleryAlbumIndexBuilder.buildPlaceAlbums(
-                metadata = metadata,
-                sort = albumSort,
-                albumCoverLocalIndex = albumCoverLocalIndex,
-                mediaCacheRepository = mediaCacheRepository,
-                localMediaRepository = localMediaRepository,
-                onlyItemsWithThumbnail = onlyThumb,
-                resolveCoverModels = true,
-            )
-            awaitIdleGridForAlbumLists()
-            publishLists(withCovers, placesWithCovers, coverRevisionStamp)
             albumCoverResolveCompleted = true
         }
         val metadataAlbumJob = albumListsBuildJob
@@ -1324,16 +1284,14 @@ class GalleryViewModel(
         }
     }
 
-    /** Lista em cache sem nenhuma foto de capa ainda precisa do passe que escolhe a miniatura. */
+    /**
+     * A célula da aba Álbuns escolhe a foto e pede a miniatura do MediaStore.
+     * A lista salva não remonta só para gravar um modelo de capa.
+     */
     private fun albumListsNeedCoverPass(
         albums: List<MediaAlbum>,
         placeAlbums: List<MediaAlbum>,
-    ): Boolean {
-        if (albumCoverResolveCompleted) return false
-        if (albums.any { it.coverModel.isPaintableAlbumCoverModel() }) return false
-        if (placeAlbums.any { it.coverModel.isPaintableAlbumCoverModel() }) return false
-        return true
-    }
+    ): Boolean = false
 
     private fun albumListsForUi(
         albumLists: DeferredAlbumLists,
@@ -1711,26 +1669,11 @@ class GalleryViewModel(
         syncCoordinator.notifyGalleryDisplayRefresh()
     }
 
-    private data class AlbumWarmRequest(
-        val albums: List<MediaAlbum>,
-        val revisions: Map<String, Long>,
-    )
-
-    /** Pede a miniatura já existente das capas visíveis, com a grade de álbuns parada. */
+    /** A célula visível pede a capa. Não há segunda leitura da janela inteira. */
     fun warmAlbumCoversInWindow(
         albums: List<MediaAlbum>,
         revisions: Map<String, Long>,
-    ) {
-        if (albums.isEmpty()) return
-        albumWarmPending.set(AlbumWarmRequest(albums, revisions))
-        if (albumWarmJob?.isActive == true) return
-        albumWarmJob = viewModelScope.launch(Dispatchers.IO) {
-            while (true) {
-                val request = albumWarmPending.getAndSet(null) ?: break
-                albumCoverWarmer.warm(request.albums, request.revisions, ::liveAlbumCoverFor)
-            }
-        }
-    }
+    ) = Unit
 
     /** Capa ao rolar a grade: foto ou vídeo com miniatura local mais recente (sem rede). */
     suspend fun liveAlbumCoverFor(album: MediaAlbum): LiveAlbumCover {
@@ -1748,7 +1691,8 @@ class GalleryViewModel(
             album.bucketId,
             items,
             mediaCacheRepository,
-        )
+        ) ?: items.firstOrNull { it.canBrowseFromMediaStore() }
+            ?: items.firstOrNull { it.hasCheapAlbumCoverSource(mediaCacheRepository) }
         val resolved = item?.let { resolveGalleryCoverModel(it, mediaCacheRepository) }
         val model = resolved ?: if (removed.isEmpty()) album.coverModel else null
         val primaryPath = item?.canonicalPath

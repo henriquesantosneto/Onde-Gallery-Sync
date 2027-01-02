@@ -1134,6 +1134,7 @@ class SyncCoordinator(
                         activeItems = emptyList(),
                     )
                     refreshSyncNotification()
+                    awaitGalleryUseBeforeNextSyncFile()
                     val items = localMediaRepository.loadAllMedia()
                     indexPassLocalItemsById = items.associateBy { it.id }
                     val seenLocalIds = items.map { it.id }.toSet()
@@ -1361,8 +1362,9 @@ class SyncCoordinator(
     }
 
     /**
-     * Antes do próximo arquivo de envio, download, nuvem ou prefetch automático.
-     * O arquivo já em curso termina. **Sincronizar agora** segue, mesmo com a galeria em uso.
+     * Antes do próximo arquivo de envio, download, nuvem, índice em massa, GPS
+     * ou prefetch automático. O arquivo já em curso termina.
+     * **Sincronizar agora** segue, mesmo com a galeria em uso.
      * A grade, a janela visível e as capas sob demanda não chamam isto.
      */
     internal suspend fun awaitGalleryUseBeforeNextSyncFile() {
@@ -1857,6 +1859,7 @@ class SyncCoordinator(
      * Não apaga linha e não espera o sync da nuvem nem a leva de miniaturas.
      */
     private suspend fun indexNewLocalMediaWithoutWaitingForSync() {
+        awaitGalleryUseBeforeNextSyncFile()
         localMediaRepository.invalidateLocalGallerySnapshot()
         val items = localMediaRepository.loadLocalGallerySnapshot()
         if (items.isEmpty()) return
@@ -2339,6 +2342,7 @@ class SyncCoordinator(
             runCatching {
             ensureNotCancelled()
             coroutineContext.ensureActive()
+            awaitGalleryUseBeforeNextSyncFile()
             val items = localMediaRepository.loadAllMedia()
             if (_state.value.isRunning) {
                 setSyncProgress(
@@ -2461,6 +2465,7 @@ class SyncCoordinator(
         items: List<LocalMediaItem>,
         lightMetadataOnly: Boolean,
     ): LocalIndexPassResult {
+        awaitGalleryUseBeforeNextSyncFile()
         val existingRows = syncMetadataDao.getAll()
         val existingByCanonical = existingRows.associateBy { it.canonicalPath }
         val existingByLocalId = existingRows.mapNotNull { row ->
@@ -2498,6 +2503,7 @@ class SyncCoordinator(
                     if (index % 64 == 0) {
                         ensureNotCancelled()
                         coroutineContext.ensureActive()
+                        awaitGalleryUseBeforeNextSyncFile()
                         yield()
                     }
                     val canonical = SyncPaths.canonicalFromLocal(item)
@@ -2561,6 +2567,7 @@ class SyncCoordinator(
                                 ThumbnailPace.withPermit {
                                     ensureNotCancelled()
                                     coroutineContext.ensureActive()
+                                    awaitGalleryUseBeforeNextSyncFile()
                                     val canonical = SyncPaths.canonicalFromLocal(item)
                                     try {
                                         if (canonical in userDeletedPaths) {

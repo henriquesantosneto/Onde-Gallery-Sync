@@ -32,7 +32,7 @@ Caminhos relativos à raiz do repo: `app/src/main/java/com/onegallery/sync/`.
 | Saneamento índice | `sync/SyncIndexMaintenance.kt` |
 | App em foreground | `sync/AppForegroundState.kt` |
 | Ritmo do sync em massa | `sync/ThumbnailPace.kt` |
-| Pausa do sync com a galeria em uso | `sync/GalleryUseSyncPause.kt`, `GalleryGridScrollGate.galleryUseHoldsSync` — o sync automático e o prefetch esperam enquanto Fotos ou Álbuns ainda carregam, ou com rolagem, toque ou foto aberta. Enquanto espera, a tela mostra **Pausado** no lugar da barra e, ao soltar, volta o status anterior. **Sincronizar agora** não espera. Na tela do sincronismo a pausa não entra |
+| Pausa do sync com a galeria em uso | `sync/GalleryUseSyncPause.kt`, `GalleryGridScrollGate.galleryUseHoldsSync` — o contador dura 2 minutos sem toque e qualquer toque na galeria regenera. Enquanto corre, pausam sync automático, índice em massa, GPS, miniaturas em massa e a montagem de álbuns que a tela aberta não está esperando. A janela visível segue. Enquanto espera, a tela mostra **Pausado** no lugar da barra e, ao soltar, volta o status anterior. **Sincronizar agora** não espera. Na tela do sincronismo a pausa não entra |
 | Exclusão pending enum | `sync/PendingDeleteTarget.kt` |
 | Exclusão na nuvem espelhada no aparelho | `sync/CloudDeletionPolicy.kt` |
 

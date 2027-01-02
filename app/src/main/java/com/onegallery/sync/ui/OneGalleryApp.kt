@@ -427,7 +427,7 @@ fun OneGalleryApp(
     val currentRoute = backStack?.destination?.route
     val showBottomBar = showsMainBottomBar(currentRoute)
     SideEffect {
-        GalleryGridScrollGate.galleryInUse = routeKeepsSyncQuiet(currentRoute)
+        GalleryGridScrollGate.noteGallerySurface(routeKeepsSyncQuiet(currentRoute))
         GalleryGridScrollGate.photosSurfaceInUse = currentRoute == MainTab.Gallery.route
         GalleryGridScrollGate.albumsSurfaceInUse =
             albumsTabSelected(currentRoute) || currentRoute == PLACES_MAP_ROUTE

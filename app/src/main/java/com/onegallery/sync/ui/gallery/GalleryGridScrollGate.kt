@@ -43,6 +43,30 @@ object GalleryGridScrollGate {
     @Volatile
     var albumsSurfaceInUse: Boolean = false
 
+    /**
+     * Pausa dos processos ao lado depois do último toque na galeria.
+     * Qualquer toque na galeria regenera este contador.
+     */
+    const val GALLERY_USE_PAUSE_MS = 120_000L
+
+    @Volatile
+    var lastGalleryTouchElapsed: Long = 0L
+
+    fun noteGalleryTouch(now: Long = com.onegallery.sync.sync.ThumbnailPace.nowMs()) {
+        lastGalleryTouchElapsed = now
+    }
+
+    fun galleryTouchWithinPauseWindow(
+        now: Long = com.onegallery.sync.sync.ThumbnailPace.nowMs(),
+    ): Boolean =
+        lastGalleryTouchElapsed > 0L && now - lastGalleryTouchElapsed < GALLERY_USE_PAUSE_MS
+
+    /** Entra na galeria: o contador de 2 minutos começa. Toque seguinte regenera. */
+    fun noteGallerySurface(inUse: Boolean) {
+        if (inUse && !galleryInUse) noteGalleryTouch()
+        galleryInUse = inUse
+    }
+
     private val browseThumbnailPermit = Semaphore(1)
     private val idleLock = Any()
     private var idleActive = 0
@@ -58,26 +82,24 @@ object GalleryGridScrollGate {
         isUserScrollingGrid || !inlineVideoPreviewEnabled
 
     /**
-     * O próximo arquivo secundário espera enquanto Fotos ou Álbuns ainda carregam
-     * para o uso atual, ou enquanto há rolagem, toque recente ou foto aberta.
-     * Solta quando não há mais o que carregar e a pessoa está sem interagir.
+     * Processos ao lado esperam enquanto o contador de 2 minutos corre,
+     * ou enquanto a grade ainda está rolando. Na tela do sincronismo não segura.
+     * A janela visível da tela aberta não chama isto.
      */
     fun galleryUseHoldsSync(): Boolean {
         if (com.onegallery.sync.sync.ThumbnailPace.syncQueueScreenVisible) return false
-        val contentStillLoading = when {
-            !galleryInUse -> false
-            albumsSurfaceInUse -> albumsContentPending
-            photosSurfaceInUse -> photosContentPending || albumsContentPending
-            else -> photosContentPending || albumsContentPending
-        }
-        return galleryUseHoldsNextSyncFile(
-            galleryInUse = galleryInUse,
-            contentStillLoading = contentStillLoading,
-            scrolling = isUserScrollingGrid,
-            photoOpen = !inlineVideoPreviewEnabled,
-            touching = galleryInUse &&
-                com.onegallery.sync.sync.ThumbnailPace.userInteractedRecently(),
-        )
+        if (!galleryInUse) return false
+        return galleryTouchWithinPauseWindow() || isUserScrollingGrid
+    }
+
+    /**
+     * Montagem da lista de álbuns que a tela aberta não está esperando.
+     * Na aba Álbuns, com a lista ainda no indicador, a montagem segue.
+     */
+    fun albumListAssemblyShouldWait(): Boolean {
+        if (!galleryUseHoldsSync()) return false
+        if (albumsSurfaceInUse && albumsContentPending) return false
+        return true
     }
 
     /** Galeria aberta e lista parada: o decode da grade, separado do paralelo do sync. */
@@ -192,6 +214,7 @@ fun ProvideGalleryGridScrollState(
                     GalleryGridScrollGate.isUserScrollingGrid = scrolling
                     if (scrolling) {
                         com.onegallery.sync.sync.ThumbnailPace.noteInteraction()
+                        GalleryGridScrollGate.noteGalleryTouch()
                     }
                     DebugCrashLog.mark(if (scrolling) "rolagem-inicio" else "rolagem-fim")
                     if (!scrolling) {

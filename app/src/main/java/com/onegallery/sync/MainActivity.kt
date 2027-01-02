@@ -58,6 +58,9 @@ class MainActivity : ComponentActivity() {
 
     override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
         ThumbnailPace.noteInteraction()
+        if (com.onegallery.sync.ui.gallery.GalleryGridScrollGate.galleryInUse) {
+            com.onegallery.sync.ui.gallery.GalleryGridScrollGate.noteGalleryTouch()
+        }
         return super.dispatchTouchEvent(ev)
     }
 

@@ -31,7 +31,9 @@ import com.onegallery.sync.data.local.MediaKind
 import com.onegallery.sync.debug.DebugCrashLog
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.coroutineContext
 
 /**
  * Capa na grade de álbuns e de locais. Usa a miniatura do MediaStore,
@@ -70,23 +72,37 @@ fun AlbumGridCoverImage(
                 coverIsVideo = hit.isVideo
                 return@LaunchedEffect
             }
-            while (GalleryGridScrollGate.isUserScrollingGrid) {
-                kotlinx.coroutines.delay(48)
+            var misses = 0
+            while (coroutineContext.isActive) {
+                while (GalleryGridScrollGate.isUserScrollingGrid) {
+                    kotlinx.coroutines.delay(48)
+                }
+                val live = withContext(Dispatchers.IO) { resolveLiveCover(album) }
+                val item = live.sourceItem
+                if (item == null) {
+                    kotlinx.coroutines.delay(240)
+                    continue
+                }
+                val loaded = withContext(Dispatchers.IO) {
+                    albumCoverMediaStoreBitmap(context, item, mediaCache, sizePx = 320)
+                }
+                if (loaded == null) {
+                    misses++
+                    if (misses >= 8) return@LaunchedEffect
+                    kotlinx.coroutines.delay(240)
+                    continue
+                }
+                AlbumCoverBitmapCache.put(
+                    album.bucketId,
+                    loaded,
+                    item.kind == MediaKind.VIDEO,
+                    item.canonicalPath,
+                    coverRevision,
+                )
+                coverBitmap = loaded
+                coverIsVideo = item.kind == MediaKind.VIDEO
+                return@LaunchedEffect
             }
-            val live = withContext(Dispatchers.IO) { resolveLiveCover(album) }
-            val item = live.sourceItem ?: return@LaunchedEffect
-            val loaded = withContext(Dispatchers.IO) {
-                albumCoverMediaStoreBitmap(context, item, mediaCache, sizePx = 480)
-            } ?: return@LaunchedEffect
-            AlbumCoverBitmapCache.put(
-                album.bucketId,
-                loaded,
-                item.kind == MediaKind.VIDEO,
-                item.canonicalPath,
-                coverRevision,
-            )
-            coverBitmap = loaded
-            coverIsVideo = item.kind == MediaKind.VIDEO
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {

@@ -7,9 +7,6 @@ import com.onegallery.sync.data.local.MediaCacheRepository
 import com.onegallery.sync.data.local.MediaKind
 import java.io.File
 import java.security.MessageDigest
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.ensureActive
-import kotlin.coroutines.coroutineContext
 
 internal data class AlbumCoverDiskStamp(
     val revision: Long,
@@ -153,8 +150,9 @@ internal fun preparedCoverCoilModel(model: Any?): Any? {
 }
 
 /**
- * Miniatura da capa: MediaStore, como a grade. Item só na nuvem usa o JPEG
- * que já está no cache. Não grava outra imagem de capa.
+ * Miniatura da capa: MediaStore, como a grade. Se o MediaStore não devolver
+ * a miniatura, usa o JPEG da grade que já existe. Item só na nuvem usa esse
+ * JPEG. Não grava outra imagem de capa.
  */
 internal suspend fun albumCoverMediaStoreBitmap(
     context: Context,
@@ -163,48 +161,34 @@ internal suspend fun albumCoverMediaStoreBitmap(
     sizePx: Int,
 ): Bitmap? {
     if (item.canBrowseFromMediaStore()) {
-        val uri = item.localUri ?: return null
-        return GalleryThumbnailModels.loadGridSystemThumbnail(
-            context = context,
-            uri = uri,
-            localMediaId = item.localMediaId,
-            kind = item.kind,
-            sizePx = sizePx,
-        )
+        val uri = item.localUri
+        if (uri != null) {
+            GalleryThumbnailModels.loadGridSystemThumbnail(
+                context = context,
+                uri = uri,
+                localMediaId = item.localMediaId,
+                kind = item.kind,
+                sizePx = sizePx,
+            )?.let { return it }
+        }
     }
-    val existing = item.resolvedGalleryGridThumbFile(mediaCache) ?: return null
+    val existing = mediaCache.gridThumbIfReady(item.canonicalPath)
+        ?: item.resolvedGalleryGridThumbFile(mediaCache)
+        ?: return null
     return GalleryThumbnailModels.decodeAlbumCoverBitmap(context, existing, sizePx)
 }
 
 /**
- * Com a lista parada, busca a miniatura do MediaStore das capas visíveis.
- * Não grava JPEG próprio da capa. A abertura não percorre a lista inteira.
+ * A célula visível pede a própria capa. Não há segunda leitura do MediaStore
+ * para a janela inteira.
  */
 internal class AlbumCoverWarmer(
-    private val context: Context,
-    private val mediaCache: MediaCacheRepository,
+    context: Context,
+    mediaCache: MediaCacheRepository,
 ) {
     suspend fun warm(
         albums: List<MediaAlbum>,
         revisions: Map<String, Long>,
         liveCover: suspend (MediaAlbum) -> LiveAlbumCover,
-    ) {
-        for (album in albums) {
-            coroutineContext.ensureActive()
-            while (GalleryGridScrollGate.isUserScrollingGrid) delay(48)
-            val revision = revisions[album.bucketId] ?: 0L
-            val memory = AlbumCoverBitmapCache.get(album.bucketId)?.model as? Bitmap
-            if (memory != null && !memory.isRecycled) continue
-            val live = liveCover(album)
-            val item = live.sourceItem ?: continue
-            val loaded = albumCoverMediaStoreBitmap(context, item, mediaCache, sizePx = 480) ?: continue
-            AlbumCoverBitmapCache.put(
-                album.bucketId,
-                loaded,
-                item.kind == MediaKind.VIDEO,
-                item.canonicalPath,
-                revision,
-            )
-        }
-    }
+    ) = Unit
 }

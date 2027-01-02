@@ -2,6 +2,7 @@ package com.onegallery.sync.sync
 
 import com.onegallery.sync.ui.gallery.GalleryGridScrollGate
 import com.onegallery.sync.ui.gallery.galleryUseHoldsNextSyncFile
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -90,6 +91,55 @@ class GalleryUseSyncPauseTest {
             GalleryGridScrollGate.photosContentPending = false
             GalleryGridScrollGate.isUserScrollingGrid = false
             GalleryGridScrollGate.inlineVideoPreviewEnabled = true
+            GalleryGridScrollGate.lastGalleryTouchElapsed = 0L
+            ThumbnailPace.syncQueueScreenVisible = false
+        }
+    }
+
+    @Test
+    fun galleryTouchHoldsSideWorkForTwoMinutes() {
+        assertEquals(120_000L, GalleryGridScrollGate.GALLERY_USE_PAUSE_MS)
+        GalleryGridScrollGate.galleryInUse = true
+        GalleryGridScrollGate.isUserScrollingGrid = false
+        ThumbnailPace.syncQueueScreenVisible = false
+        val now = ThumbnailPace.nowMs()
+        try {
+            GalleryGridScrollGate.lastGalleryTouchElapsed = now
+            assertTrue(GalleryGridScrollGate.galleryUseHoldsSync())
+            GalleryGridScrollGate.lastGalleryTouchElapsed = now - 119_000L
+            assertTrue(GalleryGridScrollGate.galleryTouchWithinPauseWindow(now))
+            GalleryGridScrollGate.lastGalleryTouchElapsed = now - 120_000L
+            assertFalse(GalleryGridScrollGate.galleryTouchWithinPauseWindow(now))
+            assertFalse(GalleryGridScrollGate.galleryUseHoldsSync())
+            GalleryGridScrollGate.noteGalleryTouch()
+            assertTrue(GalleryGridScrollGate.galleryUseHoldsSync())
+            ThumbnailPace.syncQueueScreenVisible = true
+            assertFalse(GalleryGridScrollGate.galleryUseHoldsSync())
+        } finally {
+            GalleryGridScrollGate.galleryInUse = false
+            GalleryGridScrollGate.isUserScrollingGrid = false
+            GalleryGridScrollGate.lastGalleryTouchElapsed = 0L
+            ThumbnailPace.syncQueueScreenVisible = false
+        }
+    }
+
+    @Test
+    fun albumAssemblyWaitsUnlessOpenAlbumsScreenNeedsTheList() {
+        GalleryGridScrollGate.galleryInUse = true
+        GalleryGridScrollGate.albumsSurfaceInUse = false
+        GalleryGridScrollGate.albumsContentPending = true
+        GalleryGridScrollGate.isUserScrollingGrid = false
+        ThumbnailPace.syncQueueScreenVisible = false
+        GalleryGridScrollGate.noteGalleryTouch()
+        try {
+            assertTrue(GalleryGridScrollGate.albumListAssemblyShouldWait())
+            GalleryGridScrollGate.albumsSurfaceInUse = true
+            assertFalse(GalleryGridScrollGate.albumListAssemblyShouldWait())
+        } finally {
+            GalleryGridScrollGate.galleryInUse = false
+            GalleryGridScrollGate.albumsSurfaceInUse = false
+            GalleryGridScrollGate.albumsContentPending = false
+            GalleryGridScrollGate.lastGalleryTouchElapsed = 0L
             ThumbnailPace.syncQueueScreenVisible = false
         }
     }
