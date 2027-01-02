@@ -342,6 +342,7 @@ class SyncCoordinator(
 
     private val syncCancelRequested = AtomicBoolean(false)
     private val userInitiatedSyncActive = AtomicBoolean(false)
+    private val galleryUsePauseRestart = AtomicBoolean(false)
     private val automaticCloudPhase = AtomicBoolean(false)
     private val syncCancelReason = AtomicReference(SyncCancelReason.NONE)
     private val syncEpoch = AtomicInteger(0)
@@ -1355,6 +1356,44 @@ class SyncCoordinator(
         return activeLongTaskJob.get() == job
     }
 
+    /**
+     * Antes do próximo arquivo de envio, download, nuvem ou prefetch.
+     * O arquivo já em curso termina. Sync manual também espera.
+     * A grade, a janela visível e as capas sob demanda não chamam isto.
+     */
+    internal suspend fun awaitGalleryUseBeforeNextSyncFile() {
+        if (galleryUsePauseRestart.get()) throw GalleryUseSyncPause.Restart()
+        if (!com.onegallery.sync.ui.gallery.GalleryGridScrollGate.galleryUseHoldsSync()) return
+        if (automaticCloudPhase.get() && syncMetadataDao.countAll() > 0) {
+            syncPreferences.resumeCloudAfterLocalPrep = true
+        }
+        val rowsAtPause = syncMetadataDao.countAll()
+        val errorsAtPause = syncMetadataDao.getRowsWithLastError().size
+        if (_state.value.isRunning) {
+            setSyncProgress(
+                _state.value.progressPhase,
+                _state.value.activityHeadline.ifBlank { "Sincronizando…" },
+                "Galeria em uso. O sync espera e continua deste ponto.",
+                alsoUpdateLastMessage = false,
+            )
+        }
+        var lastPoll = android.os.SystemClock.uptimeMillis()
+        while (com.onegallery.sync.ui.gallery.GalleryGridScrollGate.galleryUseHoldsSync()) {
+            ensureNotCancelled()
+            kotlinx.coroutines.delay(48)
+            val now = android.os.SystemClock.uptimeMillis()
+            if (now - lastPoll < GalleryUseSyncPause.POLL_MS) continue
+            lastPoll = now
+            val rowDelta = kotlin.math.abs(syncMetadataDao.countAll() - rowsAtPause)
+            val newErrors = syncMetadataDao.getRowsWithLastError().size - errorsAtPause
+            if (GalleryUseSyncPause.shouldRestart(rowDelta, newErrors.coerceAtLeast(0))) {
+                galleryUsePauseRestart.set(true)
+                syncPreferences.resumeCloudAfterLocalPrep = false
+                throw GalleryUseSyncPause.Restart()
+            }
+        }
+    }
+
     private fun ensureSyncMayContinue() {
         ensureNotCancelled()
         if (wifiPausesAutomaticCloud()) {
@@ -1705,6 +1744,7 @@ class SyncCoordinator(
     /** Retoma miniaturas pendentes (ex.: ao abrir a tela Sync com milhares no índice). */
     fun kickThumbnailPrefetchIfIdle() {
         if (automaticSyncDeferredForGalleryStartup()) return
+        if (com.onegallery.sync.ui.gallery.GalleryGridScrollGate.galleryUseHoldsSync()) return
         if (_state.value.isRunning || _state.value.syncStartPending) return
         if (backgroundThumbPrefetchJob?.isActive == true) return
         scheduleBackgroundThumbnailPrefetchIfNeeded()
@@ -2956,7 +2996,9 @@ class SyncCoordinator(
                         syncPreferences.resumeCloudAfterLocalPrep = false
                     }
                     var summary: SyncSummary? = null
+                    galleryUsePauseRestart.set(false)
                     while (summary == null) {
+                    try {
                     ensureNotCancelled()
                     val localLibraryMutated = if (resumeCloud) {
                         setSyncProgress(
@@ -3000,6 +3042,7 @@ class SyncCoordinator(
                         ) ?: 14,
                     )
                     flushLegacyPendingDeletes()
+                    awaitGalleryUseBeforeNextSyncFile()
                     ensureSyncMayContinue()
                     val indexBeforeRemote = syncMetadataDao.countAll()
                     clearRunQueueAndActiveTransfers()
@@ -3012,6 +3055,7 @@ class SyncCoordinator(
                         done = 0,
                         total = indexBeforeRemote.coerceAtLeast(1),
                     )
+                    awaitGalleryUseBeforeNextSyncFile()
                     ensureSyncMayContinue()
                     val remoteListing = listRemoteFiles(
                         userInitiated = userInitiated,
@@ -3131,6 +3175,7 @@ class SyncCoordinator(
                     }
 
                     for (incoming in rowsProcessingOrder) {
+                        awaitGalleryUseBeforeNextSyncFile()
                         ensureSyncMayContinue()
                         if (incoming.canonicalPath in userDeletedPaths) {
                             removeFromRunQueue(incoming.canonicalPath)
@@ -3309,6 +3354,7 @@ class SyncCoordinator(
                                 List(ThumbnailPace.SYNC_SCREEN) {
                                     async {
                                         while (true) {
+                                            awaitGalleryUseBeforeNextSyncFile()
                                             val next = cloudOnlyFeed.next() ?: break
                                             val (path, remote) = next
                                             ThumbnailPace.withPermit(ThumbnailPace.stageCap(PARALLEL_CLOUD_ONLY_REGISTER)) {
@@ -3443,6 +3489,18 @@ class SyncCoordinator(
                     // Envios e índice já fecharam. O status solta aqui; miniaturas e a contagem seguem depois.
                     finishBidirectionalSyncAndRelease(coreSyncMessage)
                     summary = SyncSummary(uploaded, pendingDownloadPlaceholders, cloudOnly)
+                    } catch (restart: GalleryUseSyncPause.Restart) {
+                        galleryUsePauseRestart.set(false)
+                        resumeCloud = false
+                        syncPreferences.resumeCloudAfterLocalPrep = false
+                        automaticCloudPhase.set(false)
+                        setSyncProgress(
+                            SyncProgressPhase.INDEXING_LOCAL,
+                            "Indexando arquivos do aparelho…",
+                            "A galeria mudou além do limite. O sync recomeça pelo aparelho.",
+                        )
+                        continue
+                    }
                     }
                     summary ?: error("Sync sem resultado")
                 }.onFailure { error ->
@@ -4388,6 +4446,7 @@ class SyncCoordinator(
             return 0
         }
         if (scope == AutoReleaseSyncedScope.UPLOADED_THIS_SESSION) {
+            awaitGalleryUseBeforeNextSyncFile()
             ensureSyncMayContinue()
         }
         val rows = syncMetadataDao.getAll().filter { row ->
@@ -4417,6 +4476,7 @@ class SyncCoordinator(
     }
 
     private suspend fun autoReleaseIdleLocalCopies(allowSystemDialog: Boolean): Int {
+        awaitGalleryUseBeforeNextSyncFile()
         ensureSyncMayContinue()
         if (syncPreferences.syncMode == SyncMode.LOCAL_ONLY) return 0
         val idleDays = syncPreferences.localCopyIdleReleaseDays
@@ -5082,6 +5142,7 @@ class SyncCoordinator(
                 supervisorScope {
                     missing.map { row ->
                         async {
+                            awaitGalleryUseBeforeNextSyncFile()
                             ThumbnailPace.withPermit {
                                 ensureNotCancelled()
                                 coroutineContext.ensureActive()
@@ -5159,6 +5220,7 @@ class SyncCoordinator(
                 supervisorScope {
                     missing.map { row ->
                         async {
+                            awaitGalleryUseBeforeNextSyncFile()
                             ThumbnailPace.withPermit(ThumbnailPace.stageCap(PARALLEL_CLOUD_ONLY_REGISTER)) {
                                 ensureNotCancelled()
                                 coroutineContext.ensureActive()
@@ -5245,6 +5307,7 @@ class SyncCoordinator(
         supervisorScope {
             rows.map { row ->
                 async {
+                    awaitGalleryUseBeforeNextSyncFile()
                     ThumbnailPace.withPermit {
                         ensureNotCancelled()
                         coroutineContext.ensureActive()
@@ -5680,6 +5743,7 @@ class SyncCoordinator(
         if (pending.isEmpty()) return
         val healed = mutableListOf<SyncMetadataEntity>()
         for (row in pending) {
+            awaitGalleryUseBeforeNextSyncFile()
             ensureNotCancelled()
             val remote = indexedRemoteFile(row.canonicalPath)
                 ?: resolveRemoteForUploadCandidate(row)
@@ -5742,6 +5806,7 @@ class SyncCoordinator(
         if (pending.isEmpty()) return
         val healed = mutableListOf<SyncMetadataEntity>()
         for (row in pending) {
+            awaitGalleryUseBeforeNextSyncFile()
             val remote = indexedRemoteFile(row.canonicalPath) ?: remoteFingerprintFromIndexedRow(row)
             val work = ensureLocalContentFingerprint(row)
             if (remote != null) {
@@ -5910,6 +5975,7 @@ class SyncCoordinator(
         val toUpload = mutableListOf<SyncMetadataEntity>()
         val queued = HashSet<String>()
         for (row in syncMetadataDao.getPendingUploadRows()) {
+            awaitGalleryUseBeforeNextSyncFile()
             ensureSyncMayContinue()
             val remote = indexedRemoteFile(row.canonicalPath)
                 ?: resolveRemoteForUploadCandidate(row)
@@ -5993,6 +6059,7 @@ class SyncCoordinator(
         return supervisorScope {
             rows.map { row ->
                 async {
+                    awaitGalleryUseBeforeNextSyncFile()
                     ThumbnailPace.withPermit(ThumbnailPace.stageCap(PARALLEL_UPLOADS)) {
                         val result = uploadLocalRow(row)
                         val done = finished.incrementAndGet()
@@ -6088,6 +6155,7 @@ class SyncCoordinator(
         val pending = syncMetadataDao.getPendingDeleteRows()
         if (pending.isEmpty()) return
         pending.forEach { row ->
+            awaitGalleryUseBeforeNextSyncFile()
             ensureSyncMayContinue()
             if (row.pendingDeleteTarget == PendingDeleteTarget.LOCAL && rowWasOnCloud(row)) {
                 val gone = cloudCopyConfirmedGone(row)
@@ -6368,7 +6436,7 @@ class SyncCoordinator(
         ) {
             return ScheduledThumbnailContinuation(moreRemain = false, stalled = false, busy = false)
         }
-        if (com.onegallery.sync.ui.gallery.GalleryGridScrollGate.shouldDeferBulkThumbnailPrefetch() ||
+        if (com.onegallery.sync.ui.gallery.GalleryGridScrollGate.galleryUseHoldsSync() ||
             com.onegallery.sync.ui.gallery.GalleryGridScrollGate.galleryInUse ||
             hasActiveBackgroundThumbnailPrefetchJob() ||
             _state.value.isRunning ||
@@ -6455,7 +6523,7 @@ class SyncCoordinator(
                     return@launch
                 }
                 if (_state.value.isRunning || _state.value.syncStartPending) return@launch
-                if (com.onegallery.sync.ui.gallery.GalleryGridScrollGate.shouldDeferBulkThumbnailPrefetch()) {
+                if (com.onegallery.sync.ui.gallery.GalleryGridScrollGate.galleryUseHoldsSync()) {
                     delay(180)
                     continue
                 }
@@ -6532,6 +6600,9 @@ class SyncCoordinator(
                     }
                 } catch (cancelled: CancellationException) {
                     throw cancelled
+                } catch (_: GalleryUseSyncPause.Restart) {
+                    galleryUsePauseRestart.set(false)
+                    return@launch
                 } catch (error: Throwable) {
                     if (error.message?.contains("Wi‑Fi", ignoreCase = true) == true) {
                         return@launch
@@ -6877,6 +6948,7 @@ class SyncCoordinator(
         supervisorScope {
             work.map { item ->
                 async {
+                    awaitGalleryUseBeforeNextSyncFile()
                     ThumbnailPace.withPermit(ThumbnailPace.stageCap(PARALLEL_GPS_BACKFILL)) {
                         try {
                             ensureNotCancelled()
@@ -7535,6 +7607,7 @@ class SyncCoordinator(
         if (candidates.isEmpty()) return
         val confirmed = ArrayList<SyncMetadataEntity>()
         for (row in candidates.values) {
+            awaitGalleryUseBeforeNextSyncFile()
             ensureSyncMayContinue()
             if (!networkMonitor.isOnline()) return
             val gone = cloudCopyConfirmedGone(row)
@@ -7665,6 +7738,7 @@ class SyncCoordinator(
         }
         val onListed: (suspend (Int, List<com.onegallery.sync.data.cloud.RemoteCloudFile>) -> Unit) =
             { listed, files ->
+                awaitGalleryUseBeforeNextSyncFile()
                 if (publishListingProgress) {
                     val total = maxOf(estimatedTotal, listed, 1)
                     setSyncProgress(
@@ -7917,6 +7991,9 @@ class SyncCoordinator(
         override suspend fun ensureNotCancelled() = this@SyncCoordinator.ensureNotCancelled()
 
         override suspend fun ensureSyncMayContinue() = this@SyncCoordinator.ensureSyncMayContinue()
+
+        override suspend fun awaitGalleryUseBeforeNextSyncFile() =
+            this@SyncCoordinator.awaitGalleryUseBeforeNextSyncFile()
 
         override fun shouldPublishSyncActivityUi(): Boolean =
             this@SyncCoordinator.shouldPublishSyncActivityUi()

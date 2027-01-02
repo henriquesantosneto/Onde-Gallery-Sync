@@ -32,6 +32,7 @@ Caminhos relativos à raiz do repo: `app/src/main/java/com/onegallery/sync/`.
 | Saneamento índice | `sync/SyncIndexMaintenance.kt` |
 | App em foreground | `sync/AppForegroundState.kt` |
 | Ritmo do sync em massa | `sync/ThumbnailPace.kt` |
+| Pausa do sync com a galeria em uso | `sync/GalleryUseSyncPause.kt`, `GalleryGridScrollGate.galleryUseHoldsSync` |
 | Exclusão pending enum | `sync/PendingDeleteTarget.kt` |
 | Exclusão na nuvem espelhada no aparelho | `sync/CloudDeletionPolicy.kt` |
 

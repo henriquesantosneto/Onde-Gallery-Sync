@@ -42,6 +42,9 @@ object GalleryGridScrollGate {
     fun shouldUseQuietThumbnailSlot(): Boolean =
         isUserScrollingGrid || !inlineVideoPreviewEnabled
 
+    /** Rolagem ou foto aberta: o sync e o prefetch não pegam o próximo arquivo. */
+    fun galleryUseHoldsSync(): Boolean = shouldUseQuietThumbnailSlot()
+
     /** Galeria aberta e lista parada: o ritmo do momento. */
     fun galleryIdleParallelSlots(): Int =
         com.onegallery.sync.sync.ThumbnailPace.currentSlots().coerceIn(1, 8)

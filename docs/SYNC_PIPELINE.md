@@ -39,7 +39,7 @@ flowchart TD
 
 ### 1. Indexação local (`INDEXING_LOCAL`)
 
-O sync começa pelo que já está no aparelho, antes da validação da nuvem. Se o sync parou depois dessa passagem e o índice ainda existe, a retomada conclui a etapa da nuvem e só então recomeça pelo aparelho. Zerar o índice e qualquer troca de modo, pasta ou provedor usam a mesma `clearSyncIndex`. O sync que vem em seguida é o mesmo `runBidirectionalSync`, então a indexação local não tem outro caminho.
+O sync começa pelo que já está no aparelho, antes da validação da nuvem. Se o sync parou depois dessa passagem e o índice ainda existe, a retomada conclui a etapa da nuvem e só então recomeça pelo aparelho. Na rolagem ou com a foto aberta, o sync automático e **Sincronizar agora** não pegam o próximo arquivo de envio, download ou nuvem. O arquivo já aberto termina e `resumeCloudAfterLocalPrep` guarda a etapa. Quando o uso para, a mesma passagem continua. Usar a grade não recomeça pelo aparelho. Se durante essa espera o índice mudar mais de 8 linhas, ou surgirem 3 erros novos, a passagem atual é cancelada e recomeça pelo aparelho, sem o cooldown do **Parar**. A listagem a partir de `sync_metadata`, a grade, as miniaturas da janela visível, as capas sob demanda e a releitura da grade não esperam. Zerar o índice e qualquer troca de modo, pasta ou provedor usam a mesma `clearSyncIndex`. O sync que vem em seguida é o mesmo `runBidirectionalSync`, então a indexação local não tem outro caminho.
 
 - Se a pasta da nuvem mudou, o índice é recriado e em seguida a biblioteca local é indexada de novo.
 - `LocalMediaRepository` varre **imagens e vídeos** via MediaStore.

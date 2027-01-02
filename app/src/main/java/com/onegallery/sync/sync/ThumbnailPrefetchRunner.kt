@@ -20,6 +20,7 @@ internal interface ThumbnailPrefetchHost {
     fun isSyncCancelRequested(): Boolean
     suspend fun ensureNotCancelled()
     suspend fun ensureSyncMayContinue()
+    suspend fun awaitGalleryUseBeforeNextSyncFile()
     fun shouldPublishSyncActivityUi(): Boolean
     suspend fun publishFullPendingThumbnailQueueToUi(): Int
     suspend fun publishThumbnailBatchAtFront(batch: List<SyncMetadataEntity>): Int
@@ -148,6 +149,7 @@ internal class ThumbnailPrefetchRunner(
             rows.map { row ->
                 async {
                     // currentSlots() relê o teto a cada espera. A leva não prende o N do início.
+                    host.awaitGalleryUseBeforeNextSyncFile()
                     ThumbnailPace.withPermit {
                         try {
                             if (honorSyncCancel) {
@@ -237,6 +239,8 @@ internal class ThumbnailPrefetchRunner(
                             if (hit) 1 else 0
                         } catch (cancelled: CancellationException) {
                             throw cancelled
+                        } catch (restart: GalleryUseSyncPause.Restart) {
+                            throw restart
                         } catch (_: Throwable) {
                             0
                         } finally {
