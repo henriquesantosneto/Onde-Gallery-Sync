@@ -1039,6 +1039,20 @@ class SyncCoordinator(
         galleryUiStartedForAutoSync.set(true)
     }
 
+    /**
+     * Sync, prefetch e varredura esperam a janela visível quando a galeria abriu.
+     * Sem tela, não segura o processo. Sincronizar agora não passa por aqui.
+     */
+    suspend fun awaitGalleryVisibleBeforeCompetingWork() {
+        val started = android.os.SystemClock.uptimeMillis()
+        while (android.os.SystemClock.uptimeMillis() - started < 15_000L) {
+            val uiStarted = galleryUiStartedForAutoSync.get()
+            if (uiStarted && galleryMarkedUsableForAutoSync.get()) return
+            if (!uiStarted && android.os.SystemClock.uptimeMillis() - started >= 2_000L) return
+            kotlinx.coroutines.delay(40)
+        }
+    }
+
     /** Expõe a trava de cold start para testes. */
     internal fun automaticSyncDeferredForGalleryStartup(): Boolean =
         galleryStartupHoldsAutoSync(
@@ -3742,6 +3756,7 @@ class SyncCoordinator(
      */
     suspend fun retryImpossibleThumbnailsAfterGalleryOpen() {
         if (!impossibleThumbRetryStarted.compareAndSet(false, true)) return
+        awaitGalleryVisibleBeforeCompetingWork()
         withContext(Dispatchers.IO) {
             var waits = 0
             while (_state.value.isRunning && waits < 40) {

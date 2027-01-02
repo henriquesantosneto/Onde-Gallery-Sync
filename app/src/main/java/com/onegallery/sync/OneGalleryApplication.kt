@@ -13,6 +13,7 @@ import coil.Coil
 import coil.ImageLoader
 import coil.decode.VideoFrameDecoder
 import com.onegallery.sync.ui.gallery.CachedThumbImageDecoderFactory
+import com.onegallery.sync.ui.gallery.GalleryReopenGrid
 import com.onegallery.sync.ui.gallery.DiskThumbFetcher
 import com.onegallery.sync.ui.gallery.OneDriveCloudThumbnailFetcher
 import com.onegallery.sync.sync.GalleryThumbnailCache
@@ -132,6 +133,8 @@ class OneGalleryApplication : Application() {
 
     val galleryProcessAlbumListsCache = GalleryProcessAlbumListsCache()
 
+    internal val galleryReopenGrid = GalleryReopenGrid()
+
     private val gallerySpillHydrated = CompletableDeferred<Unit>()
 
     private var sessionSpillWriteJob: kotlinx.coroutines.Job? = null
@@ -146,6 +149,7 @@ class OneGalleryApplication : Application() {
         sessionSpillWriteJob = null
         galleryProcessCatalogCache.clear()
         galleryProcessAlbumListsCache.clear()
+        galleryReopenGrid.clear()
         GallerySessionCatalogSpill.clear(this)
         GallerySessionAlbumListsSpill.clear(this)
     }
@@ -212,18 +216,16 @@ class OneGalleryApplication : Application() {
                     this@OneGalleryApplication,
                     galleryProcessAlbumListsCache,
                 )
+                galleryReopenGrid.prepare(
+                    this@OneGalleryApplication,
+                    galleryProcessCatalogCache.peek(),
+                    galleryPreferences,
+                )
             } finally {
                 gallerySpillHydrated.complete(Unit)
             }
         }
         mediaCacheRepository = MediaCacheRepository(this)
-        applicationScope.launch(kotlinx.coroutines.Dispatchers.IO) {
-            mediaCacheRepository.warmThumbnailExistsCache()
-            // A varredura do MediaStore espera o spill: a primeira grade da sessão
-            // anterior não precisa dela, e as duas leituras no mesmo instante atrasam o disco.
-            awaitGallerySpillHydrated()
-            runCatching { localMediaRepository.loadLocalGallerySnapshot() }
-        }
         val saOneDriveRepository = SaOneDriveRepository(this, oneDriveFolderPreferences)
         val localMirrorRepository = LocalMirrorRepository(this)
         val cloudSyncBackendRegistry = CloudSyncBackendRegistry(
@@ -251,6 +253,14 @@ class OneGalleryApplication : Application() {
             appForegroundState = appForegroundState,
             backgroundScope = applicationScope,
         )
+        applicationScope.launch(Dispatchers.IO) {
+            // A primeira grade usa o spill. MediaStore e o cache de existência
+            // esperam a janela visível, para não disputar o disco da abertura.
+            awaitGallerySpillHydrated()
+            syncCoordinator.awaitGalleryVisibleBeforeCompetingWork()
+            mediaCacheRepository.warmThumbnailExistsCache()
+            runCatching { localMediaRepository.loadLocalGallerySnapshot() }
+        }
         syncTaskLauncher = SyncTaskLauncher(this, syncCoordinator)
         mediaLibraryChangeWatcher = MediaLibraryChangeWatcher(
             context = applicationContext,

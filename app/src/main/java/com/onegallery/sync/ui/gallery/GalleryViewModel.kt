@@ -869,12 +869,13 @@ class GalleryViewModel(
         val app = appContext.applicationContext as OneGalleryApplication
         val cacheEntry = app.galleryProcessCatalogCache.peek()
         if (cacheEntry?.isCompleteCatalog == true &&
-            inputs.fingerprint.matchesIndex(cacheEntry.fingerprint)
+            GalleryLibrarySession.spillFingerprintMatches(cacheEntry.fingerprint, inputs.fingerprint)
         ) {
             return
         }
         backgroundFullCatalogRebuildJob?.cancel()
         backgroundFullCatalogRebuildJob = viewModelScope.launch(Dispatchers.IO) {
+            syncCoordinator.awaitGalleryVisibleBeforeCompetingWork()
             delay(500)
             runCatching {
                 buildLibrarySnapshot(

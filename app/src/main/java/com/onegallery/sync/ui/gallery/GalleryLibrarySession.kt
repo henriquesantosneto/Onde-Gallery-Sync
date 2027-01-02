@@ -40,7 +40,7 @@ object GalleryLibrarySession {
         if (!entry.isRestorable()) return null
         if (!sessionThumbsStillOnDisk(entry.visibleItems)) return null
         val fingerprint = fingerprintOf(metadata)
-        if (!entry.fingerprint.matchesIndex(fingerprint)) return null
+        if (!spillFingerprintMatches(entry.fingerprint, fingerprint)) return null
         val bundle = entry.toSnapshotBundle().copy(
             userAlbums = userAlbums,
             localRevision = localRevision,
@@ -78,6 +78,20 @@ object GalleryLibrarySession {
         return ResolvedCatalog(bundle, ResolvedCatalog.Source.SESSION_CACHE)
     }
 
+    /**
+     * Spill da versão 4 não gravava o GPS. Se o resto do índice casa, a lista salva vale.
+     * A versão 5 grava [GalleryCatalogFingerprint.locationChecksum] e exige igualdade.
+     */
+    fun spillFingerprintMatches(
+        spill: GalleryCatalogFingerprint,
+        index: GalleryCatalogFingerprint,
+    ): Boolean {
+        if (spill.matchesIndex(index)) return true
+        return spill.locationChecksum == 0L &&
+            spill.rowCount == index.rowCount &&
+            spill.pathChecksum == index.pathChecksum
+    }
+
     /** Depois de zerar o índice o JPEG some. A sessão antiga não pode voltar só com o caminho. */
     fun sessionThumbsStillOnDisk(items: List<GalleryDisplayItem>): Boolean {
         if (items.isEmpty()) return false
@@ -109,7 +123,7 @@ object GalleryLibrarySession {
     ): Boolean {
         if (metadata.isEmpty()) return true
         val fingerprint = fingerprintOf(metadata)
-        if (!resolved.bundle.fingerprint.matchesIndex(fingerprint)) return false
+        if (!spillFingerprintMatches(resolved.bundle.fingerprint, fingerprint)) return false
         val visible = resolved.bundle.visibleItems.size
         val catalog = resolved.bundle.catalogItems.size
         if (visible >= metadata.size || catalog >= metadata.size) return true

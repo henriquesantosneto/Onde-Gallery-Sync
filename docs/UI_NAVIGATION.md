@@ -24,7 +24,7 @@ Controlado por `SyncPreferences.hasCompletedSetup` e passos de nuvem:
 | Escolher pasta Dropbox | `DropboxCloudBrowserScreen` |
 | Alternativa SAF | `OneDriveSafBrowserScreen` |
 
-Após setup: **três abas** (`MainTab`: Galeria, Álbuns, Ajustes). Sair de Fotos para Ajustes desmonta a grade. Voltar restaura a lista já montada, a posição de rolagem e as miniaturas da janela visível. Não cai no topo e não mostra a grade em branco enquanto a lista remonta.
+Após setup: **três abas** (`MainTab`: Galeria, Álbuns, Ajustes). Sair de Fotos para Ajustes desmonta a grade. Voltar restaura a lista já montada, a posição de rolagem e as miniaturas da janela visível. Não cai no topo e não mostra a grade em branco enquanto a lista remonta. Reabrir o app mostra a lista salva e as miniaturas da janela visível, no topo, sem esperar a remontagem pelo Room.
 
 ## Abas principais
 

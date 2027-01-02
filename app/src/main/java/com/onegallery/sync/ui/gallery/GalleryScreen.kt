@@ -421,9 +421,17 @@ fun GalleryScreen(
                     fullBrowseGridItems.mapTo(HashSet(fullBrowseGridItems.size)) { it.canonicalPath }
                 }
                 var libraryGridEntries by remember(gridScopeKey) {
+                    val tabHold = viewModel.cachedLibraryGridEntries(gridScopeKey)
+                    val reopenHold = if (gridScopeKey == "photos") {
+                        (context.applicationContext as? com.onegallery.sync.OneGalleryApplication)
+                            ?.galleryReopenGrid
+                            ?.entriesHold()
+                    } else {
+                        null
+                    }
                     mutableStateOf(
                         galleryGridEntriesReusable(
-                            hold = viewModel.cachedLibraryGridEntries(gridScopeKey),
+                            hold = tabHold ?: reopenHold,
                             scopeKey = gridScopeKey,
                             sort = activeSort,
                             grouping = timelineGrouping,
@@ -432,8 +440,19 @@ fun GalleryScreen(
                         ),
                     )
                 }
+                // Reabrir o app começa no topo. A rolagem só volta na troca de aba.
                 val restoreScroll = remember(gridScopeKey) { viewModel.savedGridScroll(gridScopeKey) }
-                val restoreThumbs = remember(gridScopeKey) { viewModel.takeVisibleGridThumbs(gridScopeKey) }
+                val restoreThumbs = remember(gridScopeKey) {
+                    val tabThumbs = viewModel.takeVisibleGridThumbs(gridScopeKey)
+                    if (tabThumbs.isNotEmpty() || gridScopeKey != "photos") {
+                        tabThumbs
+                    } else {
+                        (context.applicationContext as? com.onegallery.sync.OneGalleryApplication)
+                            ?.galleryReopenGrid
+                            ?.takeThumbs()
+                            .orEmpty()
+                    }
+                }
                 LaunchedEffect(
                     fullBrowseGridItems,
                     activeSort,

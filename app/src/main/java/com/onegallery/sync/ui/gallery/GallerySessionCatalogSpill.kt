@@ -24,7 +24,8 @@ import kotlinx.coroutines.withContext
 object GallerySessionCatalogSpill {
     private const val FILE_NAME = "gallery_session_v1.gz"
     private const val FORMAT_MAGIC = 0x4F475353 // OGSS
-    private const val FORMAT_VERSION = 4
+    private const val FORMAT_VERSION = 5
+    private const val FORMAT_VERSION_PATH_CHECKSUM = 4
     private const val MAX_PERSISTED_ITEMS = 8_000
     private const val MAX_CACHE_BYTES = 24L * 1024L * 1024L
 
@@ -50,10 +51,8 @@ object GallerySessionCatalogSpill {
 
     private suspend fun load(context: Context): GalleryProcessCatalogCache.Entry? =
         withContext(Dispatchers.IO) {
-            runCatching { readFile(context) }.getOrElse {
-                runCatching { cacheFile(context).delete() }
-                null
-            }
+            // Falha de formato não apaga o arquivo. A próxima gravação substitui.
+            runCatching { readFile(context) }.getOrNull()
         }
 
     private fun cacheFile(context: Context) = File(context.filesDir, FILE_NAME)
@@ -74,6 +73,7 @@ object GallerySessionCatalogSpill {
                 out.writeInt(bundle.fingerprint.rowCount)
                 out.writeLong(bundle.fingerprint.maxModifiedSeconds)
                 out.writeLong(bundle.fingerprint.pathChecksum)
+                out.writeLong(bundle.fingerprint.locationChecksum)
                 out.writeInt(toPersist.size)
                 for (item in toPersist) {
                     writeItem(out, item)
@@ -93,21 +93,20 @@ object GallerySessionCatalogSpill {
             DataInputStream(gzip).use { input ->
                 if (input.readInt() != FORMAT_MAGIC) return null
                 val formatVersion = input.readInt()
-                if (formatVersion != FORMAT_VERSION) return null
+                if (formatVersion != FORMAT_VERSION && formatVersion != FORMAT_VERSION_PATH_CHECKSUM) {
+                    return null
+                }
                 val localRevision = input.readLong()
                 val rowCount = input.readInt()
                 val maxMod = input.readLong()
-                val fingerprint = when (formatVersion) {
-                    3 -> {
-                        val checksum = input.readLong()
-                        GalleryCatalogFingerprint(rowCount, checksum, maxMod)
-                    }
-                    else -> {
-                        val head = readNullableUtf(input)
-                        val tail = readNullableUtf(input)
-                        GalleryCatalogFingerprint.legacyFromSpill(rowCount, head, tail, maxMod)
-                    }
-                }
+                val pathChecksum = input.readLong()
+                val locationChecksum = if (formatVersion >= FORMAT_VERSION) input.readLong() else 0L
+                val fingerprint = GalleryCatalogFingerprint(
+                    rowCount = rowCount,
+                    pathChecksum = pathChecksum,
+                    maxModifiedSeconds = maxMod,
+                    locationChecksum = locationChecksum,
+                )
                 val count = input.readInt()
                 if (count <= 0 || count > MAX_PERSISTED_ITEMS) return null
                 val items = ArrayList<GalleryDisplayItem>(count)
