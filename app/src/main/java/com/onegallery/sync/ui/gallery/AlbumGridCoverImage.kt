@@ -2,6 +2,7 @@ package com.onegallery.sync.ui.gallery
 
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
+import android.os.Looper
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -226,21 +227,34 @@ fun AlbumGridCoverImage(
                                         stored.recycle()
                                         return@listener
                                     }
-                                    AlbumCoverBitmapCache.put(
-                                        album.bucketId,
-                                        stored,
-                                        coverIsVideo,
-                                        coverCacheKey,
-                                        coverRevision,
-                                    )
-                                    scope.launch(Dispatchers.IO) {
-                                        coverDisk.write(
+                                    // Estado do Compose só na composição. A gravação em disco
+                                    // leva cópias, sem ler mutableStateOf em Dispatchers.IO.
+                                    val applyStoredCover = {
+                                        val video = coverIsVideo
+                                        val cacheKey = coverCacheKey
+                                        AlbumCoverBitmapCache.put(
                                             album.bucketId,
                                             stored,
-                                            AlbumCoverDiskStamp(coverRevision, coverIsVideo, coverCacheKey),
+                                            video,
+                                            cacheKey,
+                                            coverRevision,
                                         )
+                                        scope.launch(Dispatchers.IO) {
+                                            coverDisk.write(
+                                                album.bucketId,
+                                                stored,
+                                                AlbumCoverDiskStamp(coverRevision, video, cacheKey),
+                                            )
+                                        }
+                                        displayModel = stored
                                     }
-                                    displayModel = stored
+                                    if (Looper.myLooper() == Looper.getMainLooper()) {
+                                        applyStoredCover()
+                                    } else {
+                                        scope.launch(Dispatchers.Main.immediate) {
+                                            applyStoredCover()
+                                        }
+                                    }
                                 } catch (error: Exception) {
                                     DebugCrashLog.mark(
                                         "capa-bitmap ${album.bucketId} ${error.javaClass.simpleName}",

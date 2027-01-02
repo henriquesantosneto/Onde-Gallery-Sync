@@ -57,7 +57,7 @@ Ao trazer um arquivo da nuvem, `SyncPaths.galleryFolderFromCanonicalForImport` g
 - `buildAlbums()` → `MediaAlbum` com contagem foto/vídeo, `sortTimestamp`, capa.
 - Capa: `AlbumCoverLocalIndex` + `resolveAlbumCoverItem` (prioriza item com miniatura local recente).
 - Tile na `AlbumsScreen` usa `coverRevision` e `liveAlbumCoverFor()` para capa ao vivo ao rolar.
-- A aba Álbuns mostra nome e quantidade da lista. A `LazyVerticalGrid` monta as células; a capa só decodifica quando a célula entra na janela visível, com folga curta de `AlbumCoverLoadWindow.preloadBelow` (6) álbuns abaixo. A abertura não pré-decodifica a capa de todos os álbuns. `AlbumCoverBitmapCache` guarda só as capas vistas há pouco (`MAX_ENTRIES` 32).
+- A aba Álbuns mostra nome e quantidade da lista. A `LazyVerticalGrid` monta as células; a capa só decodifica quando a célula entra na janela visível, com folga curta de `AlbumCoverLoadWindow.preloadBelow` (6) álbuns abaixo. O estado da capa (`displayModel`, `coverIsVideo`, `coverCacheKey`) só é lido e gravado na composição, no dispatcher principal. A gravação da capa em disco leva cópias desses valores e não lê `mutableStateOf` em `Dispatchers.IO`. A abertura não pré-decodifica a capa de todos os álbuns. `AlbumCoverBitmapCache` guarda só as capas vistas há pouco (`MAX_ENTRIES` 32).
 
 ## Álbuns de lugar
 
