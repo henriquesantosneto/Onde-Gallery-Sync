@@ -23,7 +23,8 @@ object SyncForegroundNotifications {
     /** v2: IMPORTANCE_DEFAULT para aparecer na barra de status (v1 era LOW). */
     const val CHANNEL_ID = "onegallery_sync_v2"
     /** Canal silencioso: o serviço sobe na hora, sem ícone na barra. */
-    const val QUIET_CHANNEL_ID = "onegallery_sync_quiet"
+    const val QUIET_CHANNEL_ID = "onegallery_sync_quiet_v2"
+    private const val LEGACY_QUIET_CHANNEL_ID = "onegallery_sync_quiet"
     const val NOTIFICATION_ID = 4101
     /** A notificação visível só entra se o trabalho ainda estiver rodando depois disso. */
     const val VISIBLE_DELAY_MS = 5_000L
@@ -55,6 +56,11 @@ object SyncForegroundNotifications {
             setShowBadge(true)
         }
         manager.createNotificationChannel(channel)
+        manager.deleteNotificationChannel(LEGACY_QUIET_CHANNEL_ID)
+        val existingQuiet = manager.getNotificationChannel(QUIET_CHANNEL_ID)
+        if (existingQuiet != null && existingQuiet.importance > NotificationManager.IMPORTANCE_MIN) {
+            manager.deleteNotificationChannel(QUIET_CHANNEL_ID)
+        }
         val quiet = NotificationChannel(
             QUIET_CHANNEL_ID,
             context.getString(R.string.sync_notification_channel),
@@ -87,19 +93,31 @@ object SyncForegroundNotifications {
         val builder = NotificationCompat.Builder(context, if (visible) CHANNEL_ID else QUIET_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_stat_sync)
             .setContentTitle(context.getString(R.string.sync_notification_title))
-            .setContentText(message)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setContentIntent(openApp)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setSilent(!visible)
-        if (percent != null) {
-            builder.setProgress(100, percent, false)
-        } else if (indeterminate) {
-            builder.setProgress(0, 0, true)
+            .setShowWhen(visible)
+            .setLocalOnly(!visible)
+            .setPriority(
+                if (visible) NotificationCompat.PRIORITY_DEFAULT
+                else NotificationCompat.PRIORITY_MIN,
+            )
+        if (visible) {
+            builder
+                .setContentText(message)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            if (percent != null) {
+                builder.setProgress(100, percent, false)
+            } else if (indeterminate) {
+                builder.setProgress(0, 0, true)
+            }
+        } else {
+            // O Android exige a notificação do serviço. Sem a chave, sem passo e sem percentual.
+            builder.setContentText(" ")
         }
         builder
-            .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setVisibility(
                 if (visible) NotificationCompat.VISIBILITY_PUBLIC
                 else NotificationCompat.VISIBILITY_SECRET,

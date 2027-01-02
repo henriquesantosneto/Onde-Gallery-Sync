@@ -348,6 +348,18 @@ class SyncCoordinator(
                 kotlinx.coroutines.delay(120)
             }
         }
+        refreshFirstSyncPending()
+    }
+
+    /** Sem sync concluído, o uso da galeria não segura o primeiro sincronismo. */
+    private fun refreshFirstSyncPending() {
+        com.onegallery.sync.ui.gallery.GalleryGridScrollGate.firstSyncPending =
+            syncPreferences.lastBidirectionalSyncCompletedAtMs <= 0L
+    }
+
+    private fun markBidirectionalSyncCompleted() {
+        syncPreferences.lastBidirectionalSyncCompletedAtMs = System.currentTimeMillis()
+        com.onegallery.sync.ui.gallery.GalleryGridScrollGate.firstSyncPending = false
     }
 
     private val syncCancelRequested = AtomicBoolean(false)
@@ -2946,7 +2958,7 @@ class SyncCoordinator(
             if (userInitiated) {
                 indexLocalLibrary(userInitiated = true)
             }
-            syncPreferences.lastBidirectionalSyncCompletedAtMs = System.currentTimeMillis()
+            markBidirectionalSyncCompleted()
             clearAbandonedSyncStart()
             return Result.success(SyncSummary(0, 0, 0))
         }
@@ -2996,6 +3008,7 @@ class SyncCoordinator(
                     return@withSyncForeground Result.failure(cancelled)
                 }
                 bindActiveLongTaskJob()
+                refreshFirstSyncPending()
                 userInitiatedSyncActive.set(userInitiated)
                 automaticCloudPhase.set(false)
                 if (!userInitiated) {
@@ -5110,7 +5123,7 @@ class SyncCoordinator(
         val pendingCount = syncMetadataDao.countPendingOperations()
         val transferPending = syncMetadataDao.countPendingUploadOperations() +
             syncMetadataDao.countPendingDownloadOperations()
-        syncPreferences.lastBidirectionalSyncCompletedAtMs = System.currentTimeMillis()
+        markBidirectionalSyncCompleted()
         syncPreferences.cachedPendingTransferCount = transferPending
         endGroupedSyncProcess()
         _state.value = _state.value.copy(
@@ -6060,7 +6073,7 @@ class SyncCoordinator(
     /** Depois de 5 tentativas com HTTP 429, espera o intervalo e recomeça pelo aparelho. */
     private fun deferCloudRateLimitUntilInterval() {
         syncPreferences.resumeCloudAfterLocalPrep = false
-        syncPreferences.lastBidirectionalSyncCompletedAtMs = System.currentTimeMillis()
+        markBidirectionalSyncCompleted()
         val intervalMs = syncPreferences.backgroundSyncIntervalMinutes * 60_000L
         val alreadyWaitingMs = syncPreferences.millisUntilBackgroundSyncAllowed()
         BackgroundSyncScheduler.enqueueDeferredAutoSync(

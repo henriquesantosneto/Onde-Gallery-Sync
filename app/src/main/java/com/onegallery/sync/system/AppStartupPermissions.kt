@@ -36,7 +36,10 @@ object AppStartupPermissions {
             if (!hasPermission(context, Manifest.permission.READ_MEDIA_VIDEO)) {
                 missing.add(Manifest.permission.READ_MEDIA_VIDEO)
             }
-            if (!hasPermission(context, Manifest.permission.POST_NOTIFICATIONS)) {
+            val wantsNotifications = (context.applicationContext as? com.onegallery.sync.OneGalleryApplication)
+                ?.syncPreferencesOrNull()
+                ?.notificationsEnabled == true
+            if (wantsNotifications && !hasPermission(context, Manifest.permission.POST_NOTIFICATIONS)) {
                 missing.add(Manifest.permission.POST_NOTIFICATIONS)
             }
         } else {

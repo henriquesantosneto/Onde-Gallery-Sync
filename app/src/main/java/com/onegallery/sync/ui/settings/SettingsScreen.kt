@@ -557,12 +557,14 @@ fun SettingsScreen(
                     summary = if (notificationsEnabled) {
                         "Mostra o andamento do sync e os outros avisos do app"
                     } else {
-                        "Os avisos não aparecem. O sync continua."
+                        "O aviso some o quanto o Android permitir. O sync continua."
                     },
                     info = SettingsInfoDialog(
                         title = "Notificações",
                         body = "Desligado por padrão. Ligado, as notificações de sync e as demais do app aparecem. " +
-                            "O sync continua. O Android ainda segura o processo em primeiro plano, sem o aviso na barra.",
+                            "Desligado, o aviso some o quanto o Android permitir e o sync continua. " +
+                            "O serviço de primeiro plano segue, para o app não fechar. " +
+                            "Se a permissão de notificação já foi concedida, o Android ainda pode manter a notificação mínima desse serviço.",
                     ),
                     checked = notificationsEnabled,
                     onInfoClick = { settingsInfo = it },
@@ -570,6 +572,10 @@ fun SettingsScreen(
                         notificationsEnabled = enabled
                         syncPreferences.notificationsEnabled = enabled
                         SyncForegroundService.applyNotificationPreference()
+                        if (enabled) {
+                            val missing = AppStartupPermissions.missingNotifications(context)
+                            if (missing.isNotEmpty()) runtimePermissionLauncher.launch(missing)
+                        }
                     },
                 )
             }

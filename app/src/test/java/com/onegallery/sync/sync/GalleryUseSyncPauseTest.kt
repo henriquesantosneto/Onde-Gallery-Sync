@@ -97,6 +97,26 @@ class GalleryUseSyncPauseTest {
     }
 
     @Test
+    fun firstSyncDoesNotHoldForGalleryUse() {
+        GalleryGridScrollGate.galleryInUse = true
+        GalleryGridScrollGate.isUserScrollingGrid = true
+        GalleryGridScrollGate.firstSyncPending = true
+        ThumbnailPace.syncQueueScreenVisible = false
+        GalleryGridScrollGate.noteGalleryTouch()
+        try {
+            assertFalse(GalleryGridScrollGate.galleryUseHoldsSync())
+            GalleryGridScrollGate.firstSyncPending = false
+            assertTrue(GalleryGridScrollGate.galleryUseHoldsSync())
+        } finally {
+            GalleryGridScrollGate.galleryInUse = false
+            GalleryGridScrollGate.isUserScrollingGrid = false
+            GalleryGridScrollGate.firstSyncPending = false
+            GalleryGridScrollGate.lastGalleryTouchElapsed = 0L
+            ThumbnailPace.syncQueueScreenVisible = false
+        }
+    }
+
+    @Test
     fun galleryTouchHoldsSideWorkForTwoMinutes() {
         assertEquals(120_000L, GalleryGridScrollGate.GALLERY_USE_PAUSE_MS)
         GalleryGridScrollGate.galleryInUse = true

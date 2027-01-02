@@ -4,7 +4,7 @@ Valores implementados no código. A versão atual do app está em `app/build.gra
 
 ## Versão do app
 
-Em `app/build.gradle.kts`: `versionName` **0.8.686**, `versionCode` **713**.
+Em `app/build.gradle.kts`: `versionName` **0.8.687**, `versionCode` **714**.
 
 ## SyncCoordinator
 
@@ -20,7 +20,7 @@ Em `app/build.gradle.kts`: `versionName` **0.8.686**, `versionCode` **713**.
 | `GALLERY_DISPLAY_REFRESH_DURING_PREFETCH_MS` | 20 000 | Refresh da galeria durante prefetch em massa |
 | `GALLERY_AUTO_SYNC_DELAY_AFTER_USABLE_MS` | 25 000 | Folga após a primeira janela da galeria ficar pintada no cold start, antes do sync automático |
 | `GalleryUseSyncPause.INDEX_ROW_DELTA_LIMIT` | 8 | Durante a pausa enquanto a galeria ainda carrega, ou com rolagem, toque ou foto aberta, mudança maior que isso no índice recomeça o sync pelo aparelho |
-| `GalleryGridScrollGate.GALLERY_USE_PAUSE_MS` | 120 000 | Pausa dos processos ao lado depois do último toque na galeria ou no álbum. Entrar na galeria começa o contador. Qualquer toque regenera. Enquanto corre, pausam sync automático, **Sincronizar agora**, índice em massa, GPS, miniaturas em massa e a montagem de álbuns que a tela aberta não está esperando. O aviso mostra **Pausado** e o arquivo já aberto não publica percentual. A janela visível segue. A tela do sincronismo continua mostrando o andamento |
+| `GalleryGridScrollGate.GALLERY_USE_PAUSE_MS` | 120 000 | Pausa dos processos ao lado depois do último toque na galeria ou no álbum. Entrar na galeria começa o contador. Qualquer toque regenera. Enquanto corre, pausam sync automático, **Sincronizar agora**, índice em massa, GPS, miniaturas em massa e a montagem de álbuns que a tela aberta não está esperando. O aviso mostra **Pausado** e o arquivo já aberto não publica percentual. A janela visível segue. A tela do sincronismo continua mostrando o andamento. O primeiro sincronismo, enquanto `lastBidirectionalSyncCompletedAtMs` ainda é 0, não pausa pelo uso |
 | `ThumbnailPace.IDLE_AFTER_MS` | 8 000 | Sem toque por esse tempo, o decode da grade parada deixa o ritmo de quem está olhando. Não é o contador da pausa do uso da galeria |
 | `GalleryUseSyncPause.INCONSISTENCY_ERROR_LIMIT` | 3 | Erros novos com `lastError` durante essa pausa recomeçam o sync pelo aparelho |
 | `GalleryUseSyncPause.POLL_MS` | 500 | Intervalo da conferência do índice e dos erros enquanto o sync espera a galeria |
@@ -87,9 +87,9 @@ Tolerância de timestamp na reconciliação: **2 s**. As datas do índice ficam 
 | `DEFAULT_LOCAL_IDLE_RELEASE_DAYS` | 90 | Padrão da liberação automática (1–180) |
 | `SYNC_MIN_BATTERY_PERCENT` | 30 | Padrão do limite. Ajustável de 5 a 80 em `pauseSyncBatteryPercent` |
 | `pauseSyncOnLowBattery` | ligado | Desligado, o sync ignora o nível da bateria. Ligado, só o sync automático da nuvem pausa. Sincronizar agora faz o sync completo |
-| `notificationsEnabled` | desligado | Desligado, as notificações de sync e as demais do app não aparecem. O sync continua. Ligado, os avisos aparecem |
+| `notificationsEnabled` | desligado | Desligado, o aviso some o quanto o Android permitir. O `startForeground` segue, sem passo e sem percentual. Ligado, os avisos aparecem |
 
-Chaves comuns: `wifiOnly` (padrão ligado; o sync automático espera o Wi‑Fi, e **Sincronizar agora** usa a rede ligada), `notificationsEnabled` (padrão desligado; desligado, os avisos do app não aparecem e o sync continua), `pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `syncMode`, `cloudProvider`, `autoFreeLocalSpaceWhenSynced`, `autoFreeLocalSpaceWhenIdle`. A grade só mostra item com miniatura pronta, a rolagem só pinta o que já está na memória, e o app prepara as miniaturas até a galeria ficar pronta. O ritmo do sync em massa segue recursos e temperatura, sem baixar por uso da galeria. A tela da fila não sobe o paralelo. Com o app minimizado fica em 8, ou sobe para 16 se o celular estiver folgado e sem aquecer. Se o celular apertar ou aquecer, o paralelo desce um degrau por vez até aliviar.
+Chaves comuns: `wifiOnly` (padrão ligado; o sync automático espera o Wi‑Fi, e **Sincronizar agora** usa a rede ligada), `notificationsEnabled` (padrão desligado; desligado, o aviso some o quanto o Android permitir e o sync continua), `pauseSyncOnLowBattery`, `pauseSyncBatteryPercent`, `backgroundSyncAlwaysEnabled`, `hasCompletedSetup`, `syncMode`, `cloudProvider`, `autoFreeLocalSpaceWhenSynced`, `autoFreeLocalSpaceWhenIdle`. A grade só mostra item com miniatura pronta, a rolagem só pinta o que já está na memória, e o app prepara as miniaturas até a galeria ficar pronta. O ritmo do sync em massa segue recursos e temperatura, sem baixar por uso da galeria. A tela da fila não sobe o paralelo. Com o app minimizado fica em 8, ou sobe para 16 se o celular estiver folgado e sem aquecer. Se o celular apertar ou aquecer, o paralelo desce um degrau por vez até aliviar.
 
 ## Background
 

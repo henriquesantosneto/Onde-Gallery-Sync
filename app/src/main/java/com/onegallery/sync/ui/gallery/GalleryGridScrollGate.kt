@@ -52,6 +52,13 @@ object GalleryGridScrollGate {
     @Volatile
     var lastGalleryTouchElapsed: Long = 0L
 
+    /**
+     * Primeiro sincronismo ainda não terminou. A pausa pelo uso não entra,
+     * para a grade ter o que exibir. Depois desse sync, a pausa volta.
+     */
+    @Volatile
+    var firstSyncPending: Boolean = false
+
     fun noteGalleryTouch(now: Long = com.onegallery.sync.sync.ThumbnailPace.nowMs()) {
         lastGalleryTouchElapsed = now
     }
@@ -87,6 +94,7 @@ object GalleryGridScrollGate {
      * A janela visível da tela aberta não chama isto.
      */
     fun galleryUseHoldsSync(): Boolean {
+        if (firstSyncPending) return false
         if (com.onegallery.sync.sync.ThumbnailPace.syncQueueScreenVisible) return false
         if (!galleryInUse) return false
         return galleryTouchWithinPauseWindow() || isUserScrollingGrid

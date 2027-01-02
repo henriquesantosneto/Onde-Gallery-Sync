@@ -38,6 +38,7 @@ class SyncForegroundService : Service() {
     private val serviceScope = CoroutineScope(serviceJob + Dispatchers.Default)
     private val mainHandler = Handler(Looper.getMainLooper())
     private var destroying = false
+    private var quietForegroundPosted = false
     private val revealVisibleNotification = Runnable {
         if (!foregroundReady.get() || destroying) return@Runnable
         if (!SyncForegroundNotifications.notificationsEnabled(this)) return@Runnable
@@ -148,6 +149,7 @@ class SyncForegroundService : Service() {
         if (liveService === this) liveService = null
         mainHandler.removeCallbacks(revealVisibleNotification)
         SyncForegroundNotifications.visibleNotificationAllowed = false
+        quietForegroundPosted = false
         if (foregroundReady.getAndSet(false)) {
             runCatching { stopForeground(STOP_FOREGROUND_REMOVE) }
         }
@@ -194,9 +196,16 @@ class SyncForegroundService : Service() {
     private fun promoteNow() {
         SyncForegroundNotifications.ensureChannel(this)
         val immediate = getString(R.string.sync_notification_message)
-        if (postForeground(immediate, percent = null, indeterminate = true)) {
+        val quiet = !SyncForegroundNotifications.notificationsEnabled(this)
+        val posted = if (quiet) {
+            postForeground(" ", percent = null, indeterminate = false)
+        } else {
+            postForeground(immediate, percent = null, indeterminate = true)
+        }
+        if (posted) {
             foregroundReady.set(true)
             foregroundGate.open()
+            quietForegroundPosted = quiet
             scheduleVisibleNotification()
         }
     }
@@ -229,6 +238,15 @@ class SyncForegroundService : Service() {
             }
             return
         }
+        if (!SyncForegroundNotifications.notificationsEnabled(this)) {
+            // Serviço já em primeiro plano: não republica o aviso a cada passo.
+            if (quietForegroundPosted) return
+            if (postForeground(" ", percent = null, indeterminate = false)) {
+                quietForegroundPosted = true
+            }
+            return
+        }
+        quietForegroundPosted = false
         val live = syncNotificationMessage(message)
         if (live.isBlank() || notificationTextIsIdleReady(live)) return
         postForeground(live, currentSyncPercent(), currentSyncIndeterminate())
@@ -439,6 +457,8 @@ class SyncForegroundService : Service() {
                 percent,
                 indeterminate,
             )
+            // Com a chave desligada, o startForeground já segura o processo. Republicar reabre o aviso.
+            if (!SyncForegroundNotifications.notificationsEnabled(context)) return
             context.getSystemService(android.app.NotificationManager::class.java)
                 ?.notify(SyncForegroundNotifications.NOTIFICATION_ID, notification)
         }
@@ -451,8 +471,10 @@ class SyncForegroundService : Service() {
                 if (!SyncForegroundNotifications.notificationsEnabled(service)) {
                     service.mainHandler.removeCallbacks(service.revealVisibleNotification)
                     SyncForegroundNotifications.visibleNotificationAllowed = false
+                    service.quietForegroundPosted = false
                     service.promote(service.syncNotificationMessage(null))
                 } else {
+                    service.quietForegroundPosted = false
                     service.scheduleVisibleNotification()
                 }
             }
